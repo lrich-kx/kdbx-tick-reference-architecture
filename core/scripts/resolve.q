@@ -191,7 +191,7 @@
   e[`select]:.res.nsel[who;e`select];
   e[`files]:.res.strs e`files;
   e[`stage]:`$.res.s e`stage;
-  if[not e[`stage] in `process`early`all;.res.fail who,": stage must be process, early or all"];
+  if[not e[`stage] in `process`all;.res.fail who,": stage must be process or all"];
   e[`args]:$[100h=type e`args;e`args;.res.litems e`args];
   e[`needs]:.res.nneeds[who;e`needs];
   if[count e`set;
@@ -381,7 +381,7 @@
 // ---- extension binding --------------------------------------------------------------------------
 .res.bind:{[]
   n:.res.n; S:.res.S;
-  .res.xf:n#enlist (); .res.xy:n#enlist (); .res.xa:n#enlist (); .res.xn:n#enlist (); .res.xe:n#enlist ();
+  .res.xf:n#enlist (); .res.xa:n#enlist (); .res.xn:n#enlist (); .res.xe:n#enlist ();
   .res.allFiles:();
   k:0;
   while[k<count .res.D;
@@ -398,7 +398,6 @@
         r:.res.row i;
         if[e[`when][r;S];
           if[e[`stage]=`process;.res.xf[i]:.res.xf[i],e`files];
-          if[e[`stage]=`early;.res.xy[i]:.res.xy[i],e`files];
           .res.xa[i]:.res.xa[i],$[100h=type e`args;enlist (e`args;::);.res.litems e`args];
           .res.xn[i]:.res.xn[i],e`needs;
           .res.xe[i]:.res.xe[i],enlist (e`env;::);
@@ -467,7 +466,6 @@
   ev:(`symbol$())!();
   f:.res.xf i;
   if[count f;ev[`$"RA_EXT_",nm]:" " sv f];
-  if[(kd=`q)&count y:.res.xy i;ev[`$"RA_EXT_EARLY_",nm]:" " sv y];
   if[(kd=`q)&count .res.allFiles;ev[`RA_EXT_ALL]:" " sv .res.allFiles];
   es:enlist (r`env;::);
   es,:.res.xe i;

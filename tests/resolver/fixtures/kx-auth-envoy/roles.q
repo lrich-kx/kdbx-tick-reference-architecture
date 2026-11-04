@@ -1,18 +1,12 @@
 // kx-auth-envoy fixture: the kx-auth Envoy-gateway demo as an out-of-repo component. Its contract matches the
 // real add-on's (kx-auth public/demos/envoy-gateway/roles.q); only the two .q files are stubs.
-//   - two extensions on the gateway provider: the modules at stage `early (before the GW defines analytics
-//     that kx.auth wraps at definition), then activation at stage `process (at .ra.extend[], after the GW
-//     has set its handlers); with the mounts, uid and healthcheck the GW needs
+//   - an extension on the gateway provider, loaded at .ra.extend[] after the GW has set its handlers, with
+//     the mounts, uid and healthcheck the GW needs
 //   - `internal on every rest-adapter: the proxy is a boundary only if it is the sole way in
 //   - ENVOY and KEYCLOAK: `command roles (any program, in its own image), Envoy the only public instance
 //
 // .res.dir is this directory while the file loads, so every path below is absolute.
 d:.res.dir;
-
-.res.ext `select`files`stage!(
-  (enlist `provides)!enlist `gateway;
-  enlist d,"/auth-early.q";
-  `early);
 
 // --nocompile is aimeta's: the real auth-ext.q compiles the GW's -analyticsDir itself, because aimeta's init[]
 // would compile the GW script's own directory (core/src), not the add-on's analytics.

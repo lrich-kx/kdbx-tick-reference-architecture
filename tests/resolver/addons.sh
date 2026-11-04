@@ -44,9 +44,7 @@ f += ok(L["ENVOY"]["env"].get("KX_GATEWAY_ADDR") == "localhost:5013", "ENVOY get
 f += ok(S["ENVOY"]["env"].get("KX_GATEWAY_ADDR") == "gw:5013", "ENVOY gets the GW address by env (service): " + S["ENVOY"]["env"].get("KX_GATEWAY_ADDR", "-"))
 f += ok("GW" in L["ENVOY"]["after"], "ENVOY starts after the GW")
 f += ok(any("auth-ext.q" in v for v in L["GW"]["env"].get("RA_EXT_GW", "").split()), "the GW carries the auth extension in RA_EXT_GW")
-early = {n: r["env"]["RA_EXT_EARLY_" + n] for n, r in L.items() if "RA_EXT_EARLY_" + n in r["env"]}
-f += ok(list(early) == ["GW"] and early["GW"].endswith("/auth-early.q"), "only the GW carries an early file, in RA_EXT_EARLY_GW: " + json.dumps(early))
-f += ok("auth-early.q" not in L["GW"]["env"].get("RA_EXT_GW", "") and "auth-early.q" not in L["GW"]["env"].get("RA_EXT_ALL", ""), "the early file is in neither RA_EXT_GW nor RA_EXT_ALL")
+f += ok(not any(k.startswith("RA_EXT_EARLY_") for r in L.values() for k in r["env"]), "no instance carries an RA_EXT_EARLY_ variable (the stage is gone)")
 f += ok("--nocompile" in L["GW"]["cmd"], "the GW carries the add-on's arg (--nocompile)")
 f += ok(L["REST_GW_0"]["expose"] == "internal" and L["GW"]["expose"] == "loopback", "REST_GW_0 is internal, and the GW loopback only")
 f += ok(L["ENVOY"]["env"].get("KX_REST_ADDR") == "localhost:5019" and S["ENVOY"]["env"].get("KX_IDP_ADDR") == "keycloak:8081", "ENVOY's optional REST need is filled, and the IdP is the compose-network address")

@@ -9,11 +9,9 @@
 //   6. tls.q        — .tls.dial / .cli.host so every peer address is host- and TLS-aware
 //   7. metrics.q    — opt-in /metrics /health /ready on the process port (METRICS_ENABLED=1)
 //   8. catalog.q    — the mandatory deployment catalog (loaded, not yet validated)
-//   9. all-process extensions (RA_EXT_ALL / -extAll) — component files every process needs, e.g.
+//   9. catalog files (RA_EXT_ALL / -extAll) — component files every process needs, e.g.
 //      a component that adds a query tier appends it to .catalog.tiers here
-//  10. early process extensions (RA_EXT_EARLY_<PROCNAME> / -extEarly) — files this process needs
-//      before it defines itself, e.g. a module its analytics use at definition
-//  11. .catalog.validate[] — internal consistency of the catalog, fail-loud
+//  10. .catalog.validate[] — internal consistency of the catalog, fail-loud
 //
 // Each process then defines itself and, at its documented extension point, calls
 // .ra.extend[] to load its per-process extensions (-ext and RA_EXT_<PROCNAME>). The
@@ -105,13 +103,11 @@ CLI_ARGS:.Q.opt .z.x;
  };
 
 // ── Extensions ───────────────────────────────────────────────────────────
-// Components attach to core processes by supplying extension files. Three stages:
-//   all    — RA_EXT_ALL (env, space-separated) and -extAll (CLI): loaded right after the
-//            catalog, in EVERY process, before validation. For catalog extensions.
-//   early  — RA_EXT_EARLY_<PROCNAME> (env) and -extEarly (CLI): loaded next, in this process
-//            only, before the process script defines anything. For files its definitions need.
+// Components attach to core processes by supplying files:
+//   catalog — RA_EXT_ALL (env, space-separated) and -extAll (CLI): loaded right after the
+//            catalog, in EVERY process, before validation. A component's .comp.catalog.
 //   process — RA_EXT_<PROCNAME> (env) and -ext (CLI): loaded when the process calls
-//            .ra.extend[] at its extension point.
+//            .ra.extend[] at its extension point, in component order, then row order.
 // Paths are repository-relative or absolute. A missing file is fatal: a component that was
 // asked for but is not there must not be silently skipped.
 .ra.i.splitList:{[s] s where 0<count each s:" " vs s};
@@ -138,7 +134,6 @@ CLI_ARGS:.Q.opt .z.x;
 
 .ra.load .ra.corePath"utils/catalog.q";
 .ra.loadExtensions .ra.i.extFiles[`extAll; `RA_EXT_ALL];
-.ra.loadExtensions .ra.i.extFiles[`extEarly; `$"RA_EXT_EARLY_",.ra.procName];
 .catalog.validate[];
 
 .z.exit:{.log.info[("%s process ended with exit code: %r";.ra.procName;x)]};
