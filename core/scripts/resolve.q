@@ -6,7 +6,7 @@
 // Loads core/component.q, each component's component.q (the -components closure over .comp.requires, then
 // each -extra dir) and unions their .comp.roles, .comp.needs and .comp.extend tables in that order. Then it
 // composes the settings (each .comp.defaults, overridden by the environment), expands every instance, fills
-// its needs, binds the extensions, validates, and writes stack.tsv, stack.env, stack.prepare, stack.modules
+// its needs, binds the extensions, validates, and writes stack.tsv, stack.env, stack.modules
 // and stack.json into <dir>; -show prints the resolved stack (-show settings, the settings and their source).
 // Exits 0, or 1 with "resolve: <message>" on stderr.
 
@@ -61,9 +61,6 @@
 .res.when:{[c;t] `tag`cond`tokens!(`when;c;.res.strs t)};               // a conditional argument: c is a setting name
 .res.fn:{$[.res.isfn x;1b;(t:type x) in 0 98 99h;any .res.fn each $[t=0h;x;t=99h;value x;value flip x];0b]};  // a lambda, at any depth
 .res.litems:{$[(type x) in 10 -10 99h;enlist x;x]};                     // an args cell -> its items
-// Prepare steps take {[i;s]} lambdas: the one exemption from the no-lambda rule, as ticket 12 deletes prepare.
-.res.P:();
-.res.prepare:{[d] .res.P,:enlist (.res.from;d)};
 .res.lbl:{$[10h=type x;x;(type x) in -11 11h;" " sv string (),x;""]};    // a row's first cell, to name it
 .res.at:{[c;k;i;l] "component ",(string c),", .comp.",(string k)," row ",(string i),$[count l;" (",l,")";""]};
 
@@ -94,7 +91,7 @@
 .res.loadc:{[c;f;dir;core]
   .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:();
   .comp.roles:.comp.needs:.comp.extend:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
-  .comp.dir:dir; .res.from:c; .res.ld f;
+  .comp.dir:dir; .res.ld f;
   if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name];
   cc:.res.s .comp.core;
   if[not .res.semver cc;.res.fail "component ",(string c),": ",f," lacks a semver .comp.core:\"x.y.z\" (the core it was written against)"];
@@ -150,7 +147,7 @@
 
 .res.ok:{$[null x;1b;.res.on x]};                                       // an extension's `when: none, or its setting is on
 .res.isset:{not (x~`)|0=count x};                                       // an override column a row sets
-// the instances an extension (or prepare) `role cell names: role or instance names, or "$SETTING" holding them
+// the instances an extension's `role cell names: role or instance names, or "$SETTING" holding them
 .res.hit:{[x] tg:$[10h=type x;`$.res.split ssr[.res.xp x;",";" "];.res.syms x]; where (.res.I[`role] in tg)|.res.I[`name] in tg};
 
 // ---- extensions: their files, args and env, and the deployment columns they override --------------------
@@ -239,12 +236,6 @@
 .res.xpv:{[v] t:type v; $[t=10h;.res.xp v;t=99h;(key v)!.res.xpv each value v;(t=0h)&0<count v;.res.xpv each v;v]};
 .res.wr:{[p;l] $[count l;(hsym `$p) 0: l;system "printf '' > \"",p,"\""]};
 
-.res.prepSteps:{[]
-  raze {[x] p:x 1; ar:p`args; wh:$[`when in key p;p`when;{[s] 1b}];
-    if[not `role in key p;:$[wh .res.S;enlist (string p`op;$[100h=type ar;ar .res.S;.res.xp each ar]);()]];
-    ix:.res.hit p`role; ix:ix where {[wh;i] wh[.res.I i;.res.S]}[wh] each ix;
-    {[p;ar;i] (string p`op;$[100h=type ar;.res.strs ar[.res.I i;.res.S];.res.xp each ar])}[p;ar] each ix} each .res.P};
-
 .res.main:{[]
   a:.Q.opt .z.x; show_:`show in key a;
   opt:{[a;k] $[k in key a;{x where 0<count each x} raze "," vs' a k;()]}[a];   // -k a,b c -> ("a";"b";"c")
@@ -299,12 +290,11 @@
   if[count b:where not ((.res.X`expose) in .res.EXPOSE)|null .res.X`expose;.res.fail .res.at[.res.X[`comp] b 0;`extend;.res.X[`row] b 0;""],": expose must be one of ",.res.list .res.EXPOSE];
   if[count b:where (null .res.N`provides)|0=count each .res.N`arg;.res.fail .res.at[.res.N[`comp] b 0;`needs;.res.N[`row] b 0;""],": a need names its flag (arg) and what it needs (provides)"];
   .res.R:R;
-  // instances, then what prepare's lambdas see (until ticket 12): one row per instance before extensions bind
+  // instances: one row per instance, before extensions bind
   I:.res.expand R;
   pt:{[R;r;i] .res.port[R[`port] r;i;.res.at[R[`comp] r;`roles;R[`row] r;string R[`name] r]]}[R]'[I`r;I`index];
   hs:$[.res.mode~"service";.res.svc each I`name;(count I)#enlist ""];
   .res.I:update token:pt[;0], port:pt[;1], provides:R[`provides] r, host:hs from I;
-  .res.S:select name, role, index, provides from .res.I;
   .res.bind[];
   res:.res.build each til count .res.I;
   .res.validate[];
@@ -328,8 +318,6 @@
   // shell, such as a container, gets them from here. $RA_HOME in a value is still symbolic.
   rv:.res.decl where 0<count each .res.env each .res.decl;
   .res.wr[od,"/stack.env";{(string x),"=",.res.env x} each rv];
-  steps:.res.prepSteps[];
-  .res.wr[od,"/stack.prepare";{.res.US sv (enlist x 0),x 1} each steps];
   // KDB-X modules the components declare: checked by whatever runs the stack, on the host that runs it
   .res.wr[od,"/stack.modules";string .res.mods];
   js:{[T;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!
@@ -337,7 +325,7 @@
     if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
     p:`provides`writes`mounts`ready`resources`placement; p:p where 0<count each r p;
     .j.j d,p!.res.xpv each r p}[T] each til count T`name;
-  top:"{\"instances\":[",(",\n" sv js),"],\"prepare\":[",(",\n" sv {.j.j `op`args!x} each steps),"],\"env\":",(.j.j rv!.res.env each rv),
+  top:"{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
     ",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
   .res.wr[od,"/stack.json";enlist top];};
 

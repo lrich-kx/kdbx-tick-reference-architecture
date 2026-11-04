@@ -43,7 +43,8 @@ STACK_DIR="$PROCESS_LOG_DIR/.stack"
 PID_DIR="$PROCESS_LOG_DIR/.pids"
 # up installs the new stack; down/status act on the installed one; print shows what these options resolve to
 if [ "$action" = up ] || { [ "$action" != print ] && [ ! -f "$STACK_DIR/stack.tsv" ]; }; then
-  ra_ensure_dirs; mkdir -p "$PID_DIR"
+  # the runner's own state; every process creates the directories it uses itself
+  mkdir -p "$PROCESS_LOG_DIR" "$PID_DIR" || exit 1
   rm -rf "$STACK_DIR"; mkdir -p "$STACK_DIR"; cp "$NEW"/stack.* "$STACK_DIR/"
 fi
 [ "$action" = print ] && STACK_DIR="$NEW"
@@ -91,23 +92,11 @@ case $action in
     done ;;
 
   up)
-    # the host must have every KDB-X module the components declare, then stack.prepare, then the processes
+    # the host must have every KDB-X module the components declare; then the processes, which set themselves up
     if [ "${RA_SKIP_MODULE_CHECK:-0}" != 1 ]; then
       while IFS= read -r m; do
         [ -z "$m" ] || ra_module_present "$m" || { echo "ERROR: KDB-X module $m not found under: $(ra_module_roots | tr '\n' ' ')" >&2; exit 1; }
       done < "$STACK_DIR/stack.modules"
-    fi
-    if [ -f "$STACK_DIR/stack.prepare" ]; then
-      while IFS= read -r line; do
-        [ -n "$line" ] || continue
-        split_list "$line"; op=${LIST[0]}; a1=$(expand_home "${LIST[1]}"); a2=$(expand_home "${LIST[2]:-}")
-        case $op in
-          mkdir) mkdir -p "$a1" ;;
-          link)  ln -sfn "$a1" "$a2" ;;
-          rm)    case $a1 in ''|/) echo "refusing rm of '$a1'" >&2 ;; *) rm -rf "$a1" ;; esac ;;
-          *) echo "Unknown prepare op: $op" >&2; exit 1 ;;
-        esac
-      done < "$STACK_DIR/stack.prepare"
     fi
     for line in "${ROWS[@]}"; do
       read_row "$line"

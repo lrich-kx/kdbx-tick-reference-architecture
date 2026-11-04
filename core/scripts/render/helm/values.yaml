@@ -1,5 +1,5 @@
 # Defaults only. `helm install x <chart> -f values.json` layers render.q's values.json on top: its `instances`
-# (one row per process), `env` (stack-level settings) and `prepareCmd` are the real inputs.
+# (one row per process) and `env` (stack-level settings) are the real inputs.
 image: portal.dl.kx.com/kdbx-q:5.0.20260723-rocky9-r1   # used when an instance row has no `image`; must contain
                                                        # the repo at raHome (core/scripts/render/docker --target app)
 imagePullPolicy: IfNotPresent
@@ -14,6 +14,5 @@ dataClaim: ""
 dataSize: 10Gi
 dataAccessMode: ReadWriteOnce
 dataStorageClass: ""
-prepareCmd: ""           # shell command creating the data directories; run once per release revision
 instances: []
 env: {}

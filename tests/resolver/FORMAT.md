@@ -140,10 +140,12 @@ Query-scaling's GW `-noRest 1` is an extension row with `when` `` `REST_GW_COUNT
 
 - `.comp.catalog`: q files every q process loads (`RA_EXT_ALL`), in component order.
 - `.comp.defaults`: §1a.
-- `.res.prepare` `` `op`args `` (stack-level, `when {[s]}` optional) or `` `op`role`when`args `` (per
-  instance; `when` and `args` may be `{[i;s]}`, with `i` the instance, `` name role index r token port provides
-  host ``, and `s` the stack, `` name role index provides ``). Ops: `mkdir`, `link`, `rm`, `unlink`. The one
-  place a lambda is still allowed, because ticket 12 removes prepare.
+
+There is no prepare step: **processes set themselves up**. Each creates the directories and links it uses
+at start-up (the HDB and IDB the HDB root, the TP its log directory, the writedown RDB `IDB_DIR`, a
+dual-mode reader HDB its index link), so no runner, Compose service or Kubernetes Job prepares the data.
+`writes` stays only for the single-writer check. `compose-live.sh` and `helm-live.sh` check, on the running
+stack, that every `writes` directory exists and that each reader's link is in place (`live_setup`).
 
 ## 3. Universal suffix
 
@@ -174,9 +176,8 @@ it), `load` (its `RA_EXT_<NAME>` files) and `cmd`.
   breaking ties): `NAME  PORT  AFTER  ENV  CMD`. `ENV` holds `RA_EXT_<NAME>`, `RA_EXT_ALL` and the
   per-process env, as `K=V`.
 - `stack.env`: `K=V` for every runtime setting, `$RA_HOME` still literal.
-- `stack.prepare`: one line per prepare step, `op\x1farg\x1farg…`.
 - `stack.modules`: the KDB-X modules the components declare, one per line; the runner checks them.
-- `stack.json`: `{"instances":[…], "prepare":[…], "env":{…}, "hostMode", "components", "modules", "extras"}`.
+- `stack.json`: `{"instances":[…], "env":{…}, "hostMode", "components", "modules", "extras"}`.
   Each instance has `name role port token svc expose from load after env cmd`, `index` and `host` where they
   apply, and `provides writes mounts ready resources placement` when set (with `$VAR` expanded).
 
@@ -205,7 +206,7 @@ prefix). One service, unit or program per instance, from its row:
 
 | Target | Resolved with | Output |
 |---|---|---|
-| `compose` | `service` | `compose.yaml`: `command` = CMD; `environment` = ENV + `stack.env`; `depends_on` from AFTER (`service_healthy` when the dependency has a healthcheck); `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts`, plus each `-extra` directory the instance refers to, at its own path; `healthcheck` from `` ready (`cmd) ``; the repo, licence and data volume, `working_dir` and the `prepare` dependency |
+| `compose` | `service` | `compose.yaml`: `command` = CMD; `environment` = ENV + `stack.env`; `depends_on` from AFTER (`service_healthy` when the dependency has a healthcheck); `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts`, plus each `-extra` directory the instance refers to, at its own path; `healthcheck` from `` ready (`cmd) ``; the repo, licence and data volume, and `working_dir`. No prepare service |
 | `helm` | `service` | A generic chart (`core/scripts/render/helm/`) looping over `.Values.instances` (`values.json`). An instance's `mounts` (and the `-extra` directories it refers to) are baked into an image of its own (`images/<svc>/Dockerfile`, `images/build.sh`; ticket 13 replaces this) |
 | `systemd` | `local` | One `<prefix>-<name>.service` per instance, plus `<prefix>.target` |
 | `supervisord` | `local` | `[group]` plus one `[program:<name>]` per instance |

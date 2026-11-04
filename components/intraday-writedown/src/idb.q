@@ -29,6 +29,7 @@ system"l ",.ra.i.core,"/utils/main.q";
 
 // Change directory to the HDB root and load the sym vector for enumeration resolution. On a fresh
 // install the sym file does not exist yet — the first reload after the first flush loads it.
+system "mkdir -p '",.idb.hdb,"'";
 system"cd ",.idb.hdb;
 @[{`sym set get`:sym};`;{.log.info["IDB: sym file not loaded yet (will load on first reload)"]}];
 

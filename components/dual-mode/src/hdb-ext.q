@@ -7,7 +7,7 @@
 //   -buildIndex 1     hold the indexes in RAM
 //   -vectorWriter 1   this HDB builds and persists the shared on-disk index (AIUROOT); other
 //                     vector HDBs are READERS that load the writer's copy (their AIUROOT
-//                     default/ is a symlink the launcher creates)
+//                     default/ is a symlink each reader creates at start-up, .hdb.aiu.links)
 // Env: AIU_LIB (ai_utilities.q path), EMBED_DIMS, EMBED_METRIC (CS|L2|IP), EMBED_HNSW_M,
 //      EMBED_HNSW_EFC, EMBED_HNSW_EFSEARCH (optional).
 //
@@ -26,6 +26,20 @@ BUILD_INDEX:(`buildIndex in key CLI_ARGS) and 1=first "J"$CLI_ARGS[`buildIndex];
 // Sole on-disk index owner. Only meaningful when BUILD_INDEX=1. The writer
 // builds/appends/persists; readers (BUILD_INDEX=1, VECTOR_WRITER=0) only load.
 VECTOR_WRITER:BUILD_INDEX and (`vectorWriter in key CLI_ARGS) and 1=first "J"$CLI_ARGS[`vectorWriter];
+// A worker HDB sets up its own index directory before it loads the index (nothing prepares it). A vector
+// HDB_k, k>0, that is not its own writer shares HDB_0's persisted index: it creates <root> (its AIUROOT,
+// <dirname HDB_DIR>/aiu/HDB_k), removes any default/ there and links default -> ../HDB_0/default. With
+// INDEX_PER_HDB=1 every vector HDB is its own writer, so it removes a leftover default link (only a link).
+//   root: the AIUROOT path (string); nm: -procName; own: INDEX_PER_HDB is 1
+.hdb.aiu.links:{[root;nm;own]
+    k:$[nm like "HDB_*"; "J"$4_nm; 0N];
+    if[not k>0; :()];
+    df:root,"/default";
+    $[own; system "if [ -L '",df,"' ]; then rm -f '",df,"'; fi";
+        system "mkdir -p '",root,"' && rm -rf '",df,"' && ln -sfn ../HDB_0/default '",df,"'"];
+    .log.info[("Index directory %s: %s"; root; $[own; "own index"; "default -> ../HDB_0/default"])];
+    };
+
 if[BUILD_INDEX;
     AIU_LIB:getenv `AIU_LIB;
     if[0=count AIU_LIB; .log.fatal["BUILD_INDEX requested but AIU_LIB unset"]; exit 1];
@@ -43,6 +57,7 @@ if[BUILD_INDEX;
     // `dirname` (slash-insensitive), so the two also disagreed.
     .hdb.i.hdbDirNorm:{[d] while[(1<count d) and "/"=last d; d:-1_d]; d};
     .aiu.AIUROOT:hsym `$("/" sv -1_"/" vs .hdb.i.hdbDirNorm first CLI_ARGS[`hdbDir]),"/aiu/",first CLI_ARGS[`procName];
+    .hdb.aiu.links[1_string .aiu.AIUROOT; first CLI_ARGS`procName; (1#"1")~getenv`INDEX_PER_HDB];
     system"l ",AIU_LIB;
     .log.info[("Loaded ai_utilities from [%s]"; AIU_LIB)];
 

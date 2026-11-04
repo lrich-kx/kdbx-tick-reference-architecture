@@ -18,7 +18,7 @@
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
 // The indexes live on the worker HDBs when query-scaling runs any (RA_SCALE > 0), otherwise on the core HDB.
 // The computed settings at the end of the defaults name them (DM_VECTOR_HDBS, DM_WRITER_HDBS) and the shape
-// (DM_SCALED, DM_UNSCALED); the extensions, the reader links and the readiness check target those settings.
+// (DM_SCALED, DM_UNSCALED); the extensions and the readiness check target those settings.
 
 // Settings (component.env keeps a copy for launch.sh). The producer (scripts/embed_text.py) and the query side
 // (scripts/embed_query.py, the MCP server) must agree on model, dimension, metric and prefixes; set EMBED_MODEL,
@@ -71,15 +71,5 @@
   (`QR;               (); (); `DM_SCALED;   (`q;"0<count select from WORKERS where alive, {`vectorCapable in x} each caps"));
   (`HDB;              (); (); `DM_UNSCALED; (`q;"1b~.hdb.capability[`vectorCapable]")));
 
-// ---- reader index links (comp_dual_mode_i_reader_links; ticket 12 moves these into the HDB itself) ----
-// Prepare's lambdas are the one exemption from "contracts are data", until ticket 12 deletes prepare.
-// Readers share the writer's persisted index: <HDB_DIR>/../aiu/HDB_k/default -> ../HDB_0/default.
-.dm.ownIndex:{[] (1#"1")~.res.env`INDEX_PER_HDB};
-.dm.reader:{[i;s] (i[`index]>0) and i[`name] in `$" " vs .res.env`DM_VECTOR_HDBS};
-// <dirname HDB_DIR>/aiu/<name>. Lambda-returned args are not $VAR-expanded, so the env is read here.
-.dm.aiu:{[i] d:.res.env`HDB_DIR; d:$["/"~last d; -1_d; d]; ((d til last where d="/"),"/aiu/"),string i`name};
-.res.prepare `op`role`when`args!(`mkdir;  `HDB_N; {[i;s] .dm.reader[i;s] and not .dm.ownIndex[]}; {[i;s] enlist .dm.aiu i});
-.res.prepare `op`role`when`args!(`rm;     `HDB_N; {[i;s] .dm.reader[i;s] and not .dm.ownIndex[]}; {[i;s] enlist .dm.aiu[i],"/default"});
-.res.prepare `op`role`when`args!(`link;   `HDB_N; {[i;s] .dm.reader[i;s] and not .dm.ownIndex[]}; {[i;s] ("../HDB_0/default"; .dm.aiu[i],"/default")});
-// INDEX_PER_HDB=1: every reader is its own writer; drop a leftover shared symlink, and only a symlink
-.res.prepare `op`role`when`args!(`unlink; `HDB_N; {[i;s] .dm.reader[i;s] and .dm.ownIndex[]}; {[i;s] enlist .dm.aiu[i],"/default"});
+// Reader index links: a vector worker HDB that is not the writer links its index to HDB_0's at start-up
+// (hdb-ext.q, .hdb.aiu.links), so there is nothing to prepare here.

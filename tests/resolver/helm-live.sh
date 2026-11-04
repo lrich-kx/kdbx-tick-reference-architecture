@@ -45,14 +45,15 @@ k create secret generic kx-license --from-file=kc.lic="$LIC" --dry-run=client -o
 
 echo "── helm install ──"
 helm uninstall "$REL" --wait >/dev/null 2>&1; k delete pvc "$REL-data" --wait >/dev/null 2>&1
-helm install "$REL" "$RA_HOME/core/scripts/render/helm" -f "$OUT/values.json" --wait --wait-for-jobs --timeout 5m >/dev/null 2>"$OUT/install.err"
-check $? "every Deployment ready and the prepare Job complete (helm install --wait --wait-for-jobs)"
+helm install "$REL" "$RA_HOME/core/scripts/render/helm" -f "$OUT/values.json" --wait --timeout 5m >/dev/null 2>"$OUT/install.err"
+check $? "every Deployment ready (helm install --wait)"
 [ -s "$OUT/install.err" ] && sed 's/^/        /' "$OUT/install.err" | tail -5
 
 want=$(live_services "$OUT")
 ready=$(k get deploy -l app.kubernetes.io/instance=$REL -o jsonpath='{range .items[?(@.status.readyReplicas==1)]}{.metadata.name}{"\n"}{end}' | sort | tr '\n' ' ' | sed 's/ $//')
 [ "$ready" = "$want" ]; check $? "ready Deployments = the resolved stack: $ready"
-[ "$(k get job "$REL-prepare-1" -o jsonpath='{.status.succeeded}')" = 1 ]; check $? "prepare Job created the data directories"
+kexec() { k exec "deploy/$1" -c main -- sh -c "$2"; }
+live_setup "$OUT" kexec
 k get pods -l app.kubernetes.io/instance=$REL -o jsonpath='{range .items[*]}{.spec.containers[0].image}{"\n"}{end}' | sort -u | grep -qvx "$IMAGE"; [ $? -ne 0 ]; check $? "every pod runs $IMAGE (no repo mount)"
 
 # Reach the GW and REST through port-forwards on their own numbers

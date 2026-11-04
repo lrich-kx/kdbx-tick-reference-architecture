@@ -28,7 +28,7 @@ docker build -q --target runtime -t "$IMAGE" -f "$RA_HOME/core/scripts/render/do
 echo "── resolve $STACK${EXTRAS:+ + $EXTRAS} for containers (service host mode) ──"
 live_resolve "$STACK" "$OUT" "$EXTRAS" || { echo "resolve failed"; exit 1; }
 "$Q" "$RA_HOME/core/scripts/render.q" -in "$OUT" -target compose -out "$OUT" -image "$IMAGE" -unitPrefix "$PROJECT" < /dev/null >/dev/null || { echo "render failed"; exit 1; }
-echo "  rendered $OUT/compose.yaml ($(grep -c '^  [a-z0-9-]*:$' "$OUT/compose.yaml") services incl. prepare)"
+echo "  rendered $OUT/compose.yaml ($(grep -c '^  [a-z0-9-]*:$' "$OUT/compose.yaml") services)"
 
 dc() { RA_REPO="$RA_HOME" docker compose -p "$PROJECT" -f "$OUT/compose.yaml" "$@"; }
 dc down -v --remove-orphans >/dev/null 2>&1
@@ -40,7 +40,8 @@ dc up -d --wait --wait-timeout 120 >/dev/null 2>"$OUT/up.err"; check $? "every s
 want=$(live_services "$OUT")
 running=$(dc ps --status running --format '{{.Service}}' | sort | tr '\n' ' ' | sed 's/ $//')
 [ "$running" = "$want" ]; check $? "running containers = the resolved stack: $running"
-dc ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' | grep '^prepare ' | grep -q 'exited 0'; check $? "prepare created the data directories and exited 0"
+dexec() { dc exec -T "$1" sh -c "$2"; }
+live_setup "$OUT" dexec
 
 # Public ports are published on the same number, so the host reaches them directly
 live_probe "$OUT" "$(live_port "$OUT" gw)" "$(live_port "$OUT" rest)"

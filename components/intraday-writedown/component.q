@@ -61,5 +61,3 @@
   (`CHAINED_RDB; enlist "components/intraday-writedown/src/rdb-chained.q"));
 
 .comp.catalog:enlist "components/intraday-writedown/src/catalog-ext.q";
-
-.res.prepare `op`args!(`mkdir; enlist "$IDB_DIR");

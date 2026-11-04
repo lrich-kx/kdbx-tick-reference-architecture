@@ -30,6 +30,9 @@ MAIN_FLAG:1b;
 // @desc HDB root (hsym) — sym enumeration domain when writing int-partitions
 .rdb.hdb:hsym `$.rdb.hdbDir;
 
+// The writedown RDB is the IDB directory's one writer, so it creates it (nothing prepares it)
+system "mkdir -p '",(first CLI_ARGS`idbDir),"'";
+
 // @desc Staging directory (hsym) — root of <idbDir>/today/<i>/<table>/
 .rdb.tmp:` sv (hsym `$first CLI_ARGS[`idbDir]),`today;
 

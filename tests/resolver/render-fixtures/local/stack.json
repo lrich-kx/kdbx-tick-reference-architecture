@@ -276,13 +276,5 @@
  ],
  "env": {
   "SCHEMA_DIR": "/data/schemas:$RA_HOME/components/dual-mode/schemas"
- },
- "prepare": [
-  {
-   "op": "mkdir",
-   "args": [
-    "/data/tplogs"
-   ]
-  }
- ]
+ }
 }

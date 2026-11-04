@@ -47,3 +47,29 @@ PROBE
 
 # live_no_errors LOGFILE — no error lines in any process log
 live_no_errors() { grep -qiE "error|fatal|'[a-z]+$" "$1"; [ $? -ne 0 ]; check $? "no error lines in any process log"; }
+
+# live_setup OUT EXEC — the processes set themselves up (nothing prepares the data volume): every directory an
+# instance declares in `writes exists, and each dual-mode reader HDB_k (k>0, -buildIndex, not its own writer)
+# has linked <dirname HDB_DIR>/aiu/HDB_k/default -> ../HDB_0/default; with INDEX_PER_HDB=1 there is no link.
+# EXEC SVC CMD runs a shell command in that instance's container.
+live_setup() {
+  local out="$1" exec="$2" svc cmd what
+  while IFS='|' read -r svc cmd what; do
+    $exec "$svc" "$cmd" </dev/null >/dev/null 2>&1; check $? "$what"
+  done < <(python3 - "$out/stack.json" <<'PY'
+import json, os, sys
+j = json.load(open(sys.argv[1])); env = j["env"]
+for r in j["instances"]:
+    for w in r.get("writes") or []:
+        d = env.get(w, "")
+        if d: print(f"{r['svc']}|test -d '{d}'|{w} ({d}), which {r['name']} writes, exists")
+    n = r["name"]
+    if n.startswith("HDB_") and n[4:].isdigit() and int(n[4:]) > 0 and "-buildIndex" in r["cmd"]:
+        df = os.path.dirname(env["HDB_DIR"].rstrip("/")) + "/aiu/" + n + "/default"
+        if env.get("INDEX_PER_HDB") == "1":
+            print(f"{r['svc']}|test ! -L '{df}'|{n} keeps its own index: {df} is not a link (INDEX_PER_HDB=1)")
+        else:
+            print(f"{r['svc']}|test \"$(readlink '{df}')\" = ../HDB_0/default|{n} linked {df} -> ../HDB_0/default")
+PY
+)
+}

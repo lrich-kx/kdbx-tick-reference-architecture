@@ -27,9 +27,6 @@
   ks:asc distinct (p[;0]),n[;0];
   rows:{[p;n;k] (.cat.c string k;", " sv string distinct p[where k=p[;0];1];", " sv string distinct n[where k=n[;0];1])}[p;n] each ks;
   (.cat.row ("Provides";"Offered by";"Needed by");.cat.row 3#enlist "---"),.cat.row each rows};
-.cat.prep:{[]
-  rows:{[x] p:x 1; (string x 0;string p`op;.cat.v[p`args],$[`role in key p;" on ",string p`role;""])} each .res.P;
-  (.cat.row ("Component";"Op";"What");.cat.row 3#enlist "---"),.cat.row each rows};
 .cat.settings:{[]
   rows:raze {[c] d:.res.man[c]`defaults; {[c;n;v] (.cat.c string n;.cat.c .cat.v v;string c)}[c]'[key d;value d]} each key .res.man;
   (.cat.row ("Setting";"Default, as written";"Declared by");.cat.row 3#enlist "---"),.cat.row each rows};
@@ -45,7 +42,6 @@
   l,:("## Capabilities";"";"Every name a role provides or a need asks for. Reuse one before inventing another.";""),.cat.vocab[],enlist "";
   l,:("## Extensions (`.comp.extend`)";"";"What components add to roles they don't own, in load order.";""),
     .cat.table[.res.X;`comp`role`load`args`env`when`mounts`ready`expose`resources`placement],enlist "";
-  l,:("## Prepare steps";""),.cat.prep[],enlist "";
   l,:("## Settings";"";"Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` is the repo). A function is computed after every plain default; the environment overrides either.";""),.cat.settings[];
   (hsym `$f) 0: l;
   -1 "catalogue: ",f};

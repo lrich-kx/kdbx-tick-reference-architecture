@@ -34,7 +34,9 @@ system"l ",.ra.i.core,"/utils/main.q";
 {[tn] t:value tn; if[not `date in cols t; t:update date:`date$() from t]; tn set `date xcols t;} each .catalog.partitioned inter tables`.;
 @[;`sym;`g#] each tables`.;
 
-// Mount the on-disk historical database (partitioned tables override the empty in-mem schema)
+// Mount the on-disk historical database (partitioned tables override the empty in-mem schema). On a fresh
+// install the RDB has not saved a day yet, so the HDB creates the (empty) root itself.
+system "mkdir -p '",(first CLI_ARGS`hdbDir),"'";
 system"l ",first CLI_ARGS[`hdbDir];
 
 // ── Capabilities and index discovery ─────────────────────────────────────

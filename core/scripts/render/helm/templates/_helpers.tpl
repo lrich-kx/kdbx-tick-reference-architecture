@@ -25,18 +25,14 @@
 restartPolicy: Always
 securityContext:
   fsGroup: {{ $root.Values.fsGroup }}
+{{- if $waits }}
 initContainers:
-  {{- /* the prepare Job's marker for this revision first (Compose: service_completed_successfully), then the after deps */}}
+  {{- /* start after the instances this one waits for (Compose: depends_on) */}}
   - name: wait-for-deps
     image: {{ $root.Values.image | quote }}
     imagePullPolicy: {{ $root.Values.imagePullPolicy }}
-    env:
-      - name: RA_REVISION
-        value: {{ $root.Release.Revision | quote }}
-    command: ["bash", "-c", "until [ \"$(cat {{ $root.Values.dataDir }}/.ra-prepared 2>/dev/null)\" = \"$RA_REVISION\" ]; do sleep 1; done; for t in \"$@\"; do until (echo > /dev/tcp/${t%:*}/${t#*:}) 2>/dev/null; do sleep 2; done; done", "wait"{{ range $waits }}, {{ . | quote }}{{ end }}]
-    volumeMounts:
-      - name: data
-        mountPath: {{ $root.Values.dataDir | quote }}
+    command: ["bash", "-c", "for t in \"$@\"; do until (echo > /dev/tcp/${t%:*}/${t#*:}) 2>/dev/null; do sleep 2; done; done", "wait"{{ range $waits }}, {{ . | quote }}{{ end }}]
+{{- end }}
 containers:
   - name: main
     image: {{ $img | quote }}

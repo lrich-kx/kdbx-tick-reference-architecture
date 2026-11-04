@@ -114,16 +114,6 @@ What components add to roles they don't own, in load order.
 | `query-scaling` | `GW` |  | `-noRest 1` |  | `REST_GW_COUNT` |  |  |  |
 | `query-scaling` | `TP` | `components/query-scaling/src/tp-ext.q` |  |  |  |  |  |  |
 
-## Prepare steps
-
-| Component | Op | What |
-| --- | --- | --- |
-| dual-mode | mkdir | {[i;s] enlist .dm.aiu i} on HDB_N |
-| dual-mode | rm | {[i;s] enlist .dm.aiu[i],"/default"} on HDB_N |
-| dual-mode | link | {[i;s] ("../HDB_0/default"; .dm.aiu[i],"/default")} on HDB_N |
-| dual-mode | unlink | {[i;s] enlist .dm.aiu[i],"/default"} on HDB_N |
-| intraday-writedown | mkdir | $IDB_DIR |
-
 ## Settings
 
 Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` is the repo). A function is computed after every plain default; the environment overrides either.

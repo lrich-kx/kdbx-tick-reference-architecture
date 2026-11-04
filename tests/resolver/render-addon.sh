@@ -46,7 +46,7 @@ f += ok(ports("gw") == [("127.0.0.1", "5013")], "expose `loopback publishes the 
 pub = sorted(s for s in c if c[s].get("ports"))
 f += ok(pub == ["gw", "rest-gw-0"], "nothing else is published beyond the REST adapters: " + ",".join(pub))
 f += ok(all(t in vols(x) for x in ("gw", "tp") for t in ("/opt/ra", "/run/secrets/kx/kc.lic", "/data")) and c["gw"].get("working_dir") == "/opt/ra"
-        and "prepare" in c["gw"]["depends_on"], "q instances keep the repo, licence and data mounts, working_dir and the prepare dependency")
+        and "prepare" not in c, "q instances keep the repo, licence and data mounts and working_dir; there is no prepare service")
 f += ok(fix not in vols("tp") and "/opt/kx/mod/kx/auth" not in vols("rdb"), "instances the add-on doesn't touch get none of its mounts")
 sys.exit(f)
 EOF
