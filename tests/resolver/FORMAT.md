@@ -83,7 +83,7 @@ row <i> (<name>)`.
 | `expose` | `` `internal `` | `` `internal ``, `` `loopback `` (127.0.0.1 on the host, Compose) or `` `public `` |
 | `scale` | `` ` `` | The setting holding the instance count, for a role named `X_N` (§4) |
 | `writes` | `()` | Settings naming directories this role writes. Two instances writing one directory are refused |
-| `mounts`, `ready`, `env`, `resources`, `placement` | empty | Deployment, passed to `stack.json`. `mounts` entries are `SRC[=DEST][:rw]`. `ready` is `` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``. `env` is a `sym!string` dict with `$VAR` |
+| `mounts`, `ready`, `env` | empty | Deployment, passed to `stack.json`. `mounts` entries are `SRC[=DEST][:rw]`. `ready` is `` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``. `env` is a `sym!string` dict with `$VAR` |
 | `replace` | `0b` | `1b`: replaces the earlier role of this name, keeping its position. The needs earlier components declared for it are dropped; extensions stay |
 
 A duplicate name without `replace` is refused, as is a `replace` with no earlier role.

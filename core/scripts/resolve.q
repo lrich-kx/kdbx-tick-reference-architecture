@@ -100,10 +100,10 @@
 
 // ---- components: each component.q is plain tables -------------------------------------------------------
 // The columns of each table and their defaults. An extension's mounts, ready, expose, resources and
-// placement override the role row's; an unset one is empty.
+// placement override the role row's (a role has no resources or placement of its own); unset is empty.
 .res.COLS:`roles`needs`extend!(
-  `name`script`port`args`provides`expose`scale`writes`mounts`ready`env`resources`placement`replace!
-    (`;"";`;();`symbol$();`internal;`;`symbol$();();();();();();0b);
+  `name`script`port`args`provides`expose`scale`writes`mounts`ready`env`replace!
+    (`;"";`;();`symbol$();`internal;`;`symbol$();();();();0b);
   `role`arg`provides`many`optional`pair`wait!(`;"";`;0b;0b;0b;1b);
   `role`load`args`env`when`mounts`ready`expose`resources`placement!(`;();();();`;();();`;();()));
 .res.OV:`mounts`ready`expose`resources`placement;
@@ -356,7 +356,7 @@
   .res.validate[];
   ord:.res.order res;
   // the resolved stack: one row per instance, in start order, with the deployment columns after overrides
-  ov:{[c] {[c;i] o:.res.ob[c;i]; $[null o;.res.R[c] .res.I[`r] i;.res.X[c] o]}[c] each til count .res.I} each .res.OV;
+  ov:{[c] {[c;i] o:.res.ob[c;i]; $[not null o;.res.X[c] o;c in cols .res.R;.res.R[c] .res.I[`r] i;()]}[c] each til count .res.I} each .res.OV;
   T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`provides`writes!
     (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;
      .res.I`provides;.res.R[`writes] .res.I`r);

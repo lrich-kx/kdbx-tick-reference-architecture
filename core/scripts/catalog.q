@@ -43,7 +43,7 @@
      "`tests/resolver/catalog.sh` fails when this file is out of date. The tables and their columns: [ADDONS.md](ADDONS.md).";"");
   l,:("## Components";""),.cat.comps[],enlist "";
   l,:("## Roles (`.comp.roles`)";"";"A role named `X_N` with a `scale` setting runs `X_0`, `X_1`, …";""),
-    .cat.table[.res.R;`comp`name`script`port`args`provides`expose`scale`writes`mounts`ready`env`resources`placement`replace],enlist "";
+    .cat.table[.res.R;`comp`name`script`port`args`provides`expose`scale`writes`mounts`ready`env`replace],enlist "";
   l,:("## Needs (`.comp.needs`)";""),.cat.table[.res.N;`comp`role`arg`provides`many`optional`pair`wait],enlist "";
   l,:("## Capabilities";"";"Every name a role provides or a need asks for. Reuse one before inventing another.";""),.cat.vocab[],enlist "";
   l,:("## Extensions (`.comp.extend`)";"";"What components add to roles they don't own, in load order.";""),
