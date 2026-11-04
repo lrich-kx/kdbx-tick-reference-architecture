@@ -45,7 +45,7 @@
 .comp.defaults[`TLS_FLAG]:{[] m:.res.env`TLS_MODE; $[(0<count m)&not m~enlist "0";"-E ",m;""]};
 .comp.defaults[`PERSIST_FLAG]:{[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"-noPersist 1";""]};
 
-// The GW serves REST itself unless something else in the stack provides the REST adapters.
+// The GW serves REST itself; query-scaling, which brings REST adapters, extends it with -noRest 1.
 .comp.roles:flip `name`script`port`args`provides`writes`expose!flip (
   (`TP;  "core/src/tick.q"; `TICK_PORT;
     ("-schemaDir";"$SCHEMA_DIR";"-tplogDir";"$TPLOG_DIR";"$PERSIST_FLAG");
@@ -63,7 +63,7 @@
     ("-schemaDir";"$SCHEMA_DIR";.res.when[`RTE_ENRICH_FILE;("-enrichFile";"$RTE_ENRICH_FILE")]);
     `symbol$(); `symbol$(); `internal);
   (`GW;  "core/src/gw.q"; `GW_PORT;
-    ("-analyticsDir";"$ANALYTIC_DIR";.res.when[{[i;s] (`$"rest-adapter") in raze s`provides};("-noRest";"1")]);
+    ("-analyticsDir";"$ANALYTIC_DIR");
     enlist `gateway; `symbol$(); `public));
 
 // The leader RDB owns the end-of-day save and reloads EVERY hdb-store after it (core HDB first, then any

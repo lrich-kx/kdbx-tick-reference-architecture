@@ -58,10 +58,13 @@
   `role`load`args`env`when`mounts`ready`expose`resources`placement!(`;();();();`;();();`;();()));
 .res.OV:`mounts`ready`expose`resources`placement;
 .res.EXPOSE:`internal`loopback`public;
-.res.when:{[c;t] `tag`cond`tokens!(`when;c;.res.strs t)};               // a conditional argument
+.res.when:{[c;t] `tag`cond`tokens!(`when;c;.res.strs t)};               // a conditional argument: c is a setting name
+.res.fn:{$[.res.isfn x;1b;(t:type x) in 0 98 99h;any .res.fn each $[t=0h;x;t=99h;value x;value flip x];0b]};  // a lambda, at any depth
 .res.litems:{$[(type x) in 10 -10 99h;enlist x;x]};                     // an args cell -> its items
-.res.P:();                                                              // prepare steps (ticket 12 removes them)
+// Prepare steps take {[i;s]} lambdas: the one exemption from the no-lambda rule, as ticket 12 deletes prepare.
+.res.P:();
 .res.prepare:{[d] .res.P,:enlist (.res.from;d)};
+.res.lbl:{$[10h=type x;x;(type x) in -11 11h;" " sv string (),x;""]};    // a row's first cell, to name it
 .res.at:{[c;k;i;l] "component ",(string c),", .comp.",(string k)," row ",(string i),$[count l;" (",l,")";""]};
 
 // t as written -> every column (defaults filled), cells normalised, plus the component and row it came from
@@ -70,9 +73,13 @@
   if[t~();t:flip (key d)!(count d)#enlist ()];
   if[not 98h=type t;.res.fail "component ",(string c),": .comp.",(string k)," is not a table; write it as flip `col`col!flip (row;row)"];
   bad:(cols t) except key d;
-  if[count bad;.res.fail .res.at[c;k;0;$[(type v:first t 0) in -11 10h;.res.s v;""]],": unknown column ",(.res.list bad),"; the columns are ",.res.list key d];
+  if[count bad;.res.fail .res.at[c;k;0;.res.lbl first t 0],": unknown column ",(.res.list bad),"; the columns are ",.res.list key d];
   n:count t;
   t:flip (key d)!{[t;d;n;x] $[x in cols t;t x;n#enlist d x]}[t;d;n] each key d;
+  // contracts are data: a lambda anywhere in a cell is refused (computation lives in .comp.defaults)
+  if[count b:raze {[t;x] (where .res.fn each t x),\:x}[t] each key d;
+    .res.fail .res.at[c;k;b[0;0];.res.lbl t[first key d] b[0;0]],": its ",(string b[0;1]),
+      " holds a lambda; contracts are data, so compute the value in a .comp.defaults function and name that setting (when, .res.when[`SETTING;..], or \"$SETTING\")"];
   t:update comp:c, row:til n from t;
   // `load is a q keyword, so the cells are normalised with @ rather than q-sql
   f:$[k=`roles;`script`provides`writes`mounts`args!(.res.s;.res.syms;.res.syms;.res.strs;.res.litems);
@@ -141,8 +148,7 @@
   if[(3<>count p)|null b;.res.fail at,": port must be a setting name, a token, or (`BASE;stride;offset) with BASE a number"];
   t:string b+(p 2)+(p 1)*i; (t;t)};
 
-// does cell c (a setting name, `, or a {[i;s]} lambda) hold for instance i?
-.res.cond:{[c;i] $[100h=type c;c[.res.I i;.res.S];(null c)~1b;1b;.res.on c]};
+.res.ok:{$[null x;1b;.res.on x]};                                       // an extension's `when: none, or its setting is on
 .res.isset:{not (x~`)|0=count x};                                       // an override column a row sets
 // the instances an extension (or prepare) `role cell names: role or instance names, or "$SETTING" holding them
 .res.hit:{[x] tg:$[10h=type x;`$.res.split ssr[.res.xp x;",";" "];.res.syms x]; where (.res.I[`role] in tg)|.res.I[`name] in tg};
@@ -154,7 +160,7 @@
   .res.ob:.res.OV!(count .res.OV)#enlist n#0N;                        // the extend row that set each column
   k:0;
   while[k<count X;
-    x:X k; ix:.res.hit x`role; ix:ix where .res.cond[x`when] each ix;
+    x:X k; ix:$[.res.ok x`when;.res.hit x`role;0#0];
     sc:.res.OV where .res.isset each x .res.OV;
     j:0;
     while[j<count ix;
@@ -187,17 +193,17 @@
       if[(.res.mode~"service")&0<count ha;tk,:(enlist ha),.res.svc each .res.I[`name] m];
       if[n`wait;wt,:m]]];
   (tk;wt;distinct N`comp)};
-.res.items:{[i;l] raze {[i;it] $[99h=type it;$[.res.cond[it`cond;i];raze .res.tok each it`tokens;()];()~it;();.res.tok .res.s it]}[i] each l};
-.res.envs:{[i;ev;e] $[100h=type e;ev,e[.res.I i;.res.S];99h=type e;ev,(key e)!.res.xp each .res.s each value e;ev]};
+.res.items:{[l] raze {$[99h=type x;$[.res.on x`cond;raze .res.tok each x`tokens;()];()~x;();.res.tok .res.s x]} each l};
+.res.envs:{[ev;e] $[99h=type e;ev,(key e)!.res.xp each .res.s each value e;ev]};
 .res.build:{[i]
   me:.res.I i; r:.res.R me`r; nm:string me`name; nf:.res.fill i;
   xk:.res.xk i; ld:raze .res.X[`load] xk; ev:(`symbol$())!();
   if[count ld;ev[`$"RA_EXT_",nm]:" " sv ld];
   if[count .res.cat;ev[`RA_EXT_ALL]:" " sv .res.cat];
-  ev:.res.envs[i]/[.res.envs[i][ev;r`env];.res.X[`env] xk];
+  ev:.res.envs/[.res.envs[ev;r`env];.res.X[`env] xk];
   scr:r`script; if[not (first scr) in "$/";scr:"$RA_HOME/",scr];
   sf:.res.env`S_FLAG;
-  cmd:("q";scr),$[count me`token;("-p";me`token);()],.res.items[i;r`args],(nf 0),(raze .res.items[i] each .res.X[`args] xk),
+  cmd:("q";scr),$[count me`token;("-p";me`token);()],.res.items[r`args],(nf 0),(raze .res.items each .res.X[`args] xk),
     ("-s";sf),(.res.tok "$TLS_FLAG"),("-procName";nm);
   wt:.res.I[`name] asc distinct (nf 1) except i;
   `cmd`wait`env`from`load!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld)};
@@ -293,7 +299,7 @@
   if[count b:where not ((.res.X`expose) in .res.EXPOSE)|null .res.X`expose;.res.fail .res.at[.res.X[`comp] b 0;`extend;.res.X[`row] b 0;""],": expose must be one of ",.res.list .res.EXPOSE];
   if[count b:where (null .res.N`provides)|0=count each .res.N`arg;.res.fail .res.at[.res.N[`comp] b 0;`needs;.res.N[`row] b 0;""],": a need names its flag (arg) and what it needs (provides)"];
   .res.R:R;
-  // instances, then what predicates see: one row per instance before extensions bind
+  // instances, then what prepare's lambdas see (until ticket 12): one row per instance before extensions bind
   I:.res.expand R;
   pt:{[R;r;i] .res.port[R[`port] r;i;.res.at[R[`comp] r;`roles;R[`row] r;string R[`name] r]]}[R]'[I`r;I`index];
   hs:$[.res.mode~"service";.res.svc each I`name;(count I)#enlist ""];

@@ -13,10 +13,10 @@ do not invent new columns.
 | `<any dir>/component.q` | An out-of-repo component (an add-on), loaded with `-extra` |
 | `core/scripts/resolve.q` | The resolver: loads the files, resolves, validates, writes the outputs |
 
-A `component.q` is **plain q**: it sets `.comp.*` values and defines any helper functions its functions use.
-`.comp.dir` is the component's own directory while it loads (`$RA_HOME/components/<c>` in the repo, the
-absolute path for `-extra`). It must not read the environment at load time; lambdas run at resolve time and
-read settings with `.res.env`.
+A `component.q` is **plain q**: it sets `.comp.*` values and defines any helper functions its computed
+defaults use. `.comp.dir` is the component's own directory while it loads (`$RA_HOME/components/<c>` in the
+repo, the absolute path for `-extra`). It must not read the environment at load time; computed defaults run
+at resolve time and read settings with `.res.env`.
 
 ```
 q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
@@ -113,8 +113,8 @@ names (`-hdbPort 5012 -hdbHost hdb`).
 | `role` | required | A role or instance name (`` `GW ``, `` `HDB_N `` covers every `HDB_i`), a symbol list of them, or `"$SETTING"` holding names (space- or comma-separated). Naming nothing in the stack is not an error |
 | `load` | `()` | q files (repo-relative or absolute) appended to the instance's `RA_EXT_<NAME>`, loaded at the role's `.ra.extend[]`: in component order, then row order |
 | `args` | `()` | Arg items (§2.4), after the role's args and needs |
-| `env` | `()` | A `sym!string` dict (with `$VAR`), merged after the role's env; or (until ticket 07) a lambda `{[i;s]}` returning one, not expanded |
-| `when` | `` ` `` | A setting name: the row applies only when that setting is non-empty and not `0`. Until ticket 07 it may be a lambda `{[i;s]}` |
+| `env` | `()` | A `sym!string` dict (with `$VAR`), merged after the role's env |
+| `when` | `` ` `` | A setting name: the row applies only when that setting is non-empty and not `0` |
 | `mounts`, `ready`, `expose`, `resources`, `placement` | unset | Override the role row's value on each matched instance. Two rows setting the same column on one instance are refused, naming both |
 
 ### 2.4 Arg items
@@ -123,21 +123,27 @@ An arg item is either:
 - a **string token**: `"$VAR"` expands from the composed settings. If the whole token is a
   single `$VAR`, its value is **word-split on spaces** (bash-unquoted semantics: `$PERSIST_FLAG` =
   `"-noPersist 1"` becomes two tokens, and empty becomes no token);
-- `.res.when[cond; tokens]`: `cond` a setting name (on when non-empty and not `0`) or, until ticket 07, a
-  lambda `{[i;s]}`; `tokens` a list of string tokens.
+- `.res.when[SETTING; tokens]`: `tokens` (a list of string tokens) when the setting is non-empty and not `0`.
 
-### 2.5 What lambdas get
+### 2.5 Contracts are data
 
-`i` is the instance: `` name role index r token port provides host `` (`index` is `0N` unless scaled;
-`role` is `X_N` for a scaled instance). `s` is the stack before extensions bind: a table of
-`` name role index provides ``. `.res.env`[`VAR] reads a setting.
+No cell of `.comp.roles`, `.comp.needs` or `.comp.extend` may hold a function, at any depth (a `.res.when`
+condition, an `env` dict, a `when`): it is refused, naming the component, the table, the row and the column.
+A choice that depends on the stack is a computed default (§1a) that the row names: a `when` setting, a
+`.res.when` setting, or an extension `role` of `"$SETTING"`. Dual-mode's `DM_VECTOR_HDBS`,
+`DM_WRITER_HDBS`, `DM_SCALED` and `DM_UNSCALED`, and gpu's `GPU_DESIGNATED_HDBS`, `CUVS_LIB_DIR` and
+`GPU_LD_LIBRARY_PATH` (an `env` of `"$GPU_LD_LIBRARY_PATH"`), are computed from `RA_SCALE`,
+`RA_COMPONENTS` and their own settings, and hold instance names (`HDB`, or `HDB_0 HDB_1`) or `1`/empty.
+Query-scaling's GW `-noRest 1` is an extension row with `when` `` `REST_GW_COUNT ``.
 
 ### 2.6 The rest of a component
 
 - `.comp.catalog`: q files every q process loads (`RA_EXT_ALL`), in component order.
 - `.comp.defaults`: §1a.
 - `.res.prepare` `` `op`args `` (stack-level, `when {[s]}` optional) or `` `op`role`when`args `` (per
-  instance; `when` and `args` may be `{[i;s]}`). Ops: `mkdir`, `link`, `rm`, `unlink`. Ticket 12 removes it.
+  instance; `when` and `args` may be `{[i;s]}`, with `i` the instance, `` name role index r token port provides
+  host ``, and `s` the stack, `` name role index provides ``). Ops: `mkdir`, `link`, `rm`, `unlink`. The one
+  place a lambda is still allowed, because ticket 12 removes prepare.
 
 ## 3. Universal suffix
 
@@ -182,13 +188,13 @@ order-preserving within one).
 ## 6. Validation
 
 The resolver refuses, naming the component and row (or the instances) and what to change:
-an unknown column; a table that is not a table; a `.comp.defaults` that is not a dictionary, a default
-that is neither a string nor a function, or a function that fails; a `.comp.core` of another major; a duplicate role without
-`replace`; a `replace` with no original; a bad `expose`; a scaled role without `_N` or vice versa; a scale
-setting that is not a number; a bad `port`; a need without `arg` or `provides`; a need nothing provides (not
-optional); several matches without `many`; two extensions setting one column on one instance; two instances
-on one port; two instances writing one directory; a `wait` cycle. `tests/resolver/negative/` has one case
-for each, and `negative.sh` checks that `-env` is refused.
+an unknown column; a table that is not a table; a lambda in a table; a `.comp.defaults` that is not a
+dictionary, a default that is neither a string nor a function, or a function that fails; a `.comp.core` of
+another major; a duplicate role without `replace`; a `replace` with no original; a bad `expose`; a scaled
+role without `_N` or vice versa; a scale setting that is not a number; a bad `port`; a need without `arg` or
+`provides`; a need nothing provides (not optional); several matches without `many`; two extensions setting
+one column on one instance; two instances on one port; two instances writing one directory; a `wait` cycle.
+`tests/resolver/negative/` has one case for each, and `negative.sh` checks that `-env` is refused.
 
 ## 6a. Renderers (`core/scripts/render.q`)
 

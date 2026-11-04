@@ -17,8 +17,8 @@
 .comp.modules:`kx.cuvs`kx.gpu;
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
-// "Designated" = the HDBs that serve the GPU index: the core HDB when the stack has no worker HDBs, else the
-// first CUVS_HDB_COUNT of the vector worker HDBs. (The lambdas below go with ticket 07.)
+// "Designated" = the HDBs that serve the GPU index (GPU_DESIGNATED_HDBS, computed below): the core HDB when
+// the stack has no worker HDBs, else the first CUVS_HDB_COUNT of dual-mode's vector HDBs.
 
 // Settings (component.env keeps a copy for launch.sh). Attaching the component is the opt-in, so CUVS_ENABLE
 // is 1. Only the designated HDBs (-cuvsServe 1) load kx.cuvs and hold the CAGRA graph in VRAM, one copy per
@@ -50,32 +50,24 @@
   c:(h,"/miniforge3/lib";"/opt/conda/lib";"/opt/miniforge3/lib";"/opt/kx/cuvs-libs";h,"/.kx/mod/kx/cuvs/lib");
   f:c where {0<=@[hcount;`$":",x,"/libcuvs.so";-1]} each c; $[count f;first f;""]};
 
-// The vector HDBs, as dual-mode defines them (VECTOR_HDB_COUNT unset/empty = all workers)
-.gpu.vec:{[s]
-  w:select from s where role=`HDB_N;
-  c:.res.env`VECTOR_HDB_COUNT; n:$[0=count c;0W;"J"$c];
-  $[count w; exec name from w where index<n; exec name from s where role=`HDB]};
-// comp_gpu_i_designated: CUVS_HDB_COUNT defaults to 1 (empty counts as unset, ${CUVS_HDB_COUNT:-1}).
-.gpu.designated:{[s]
-  w:select from s where role=`HDB_N;
-  c:.res.env`CUVS_HDB_COUNT; n:$[0=count c;1;"J"$c];
-  $[count w; (.gpu.vec s) inter exec name from w where index<n; exec name from s where role=`HDB]};
-.gpu.isDesignated:{[i;s] i[`name] in .gpu.designated s};
-
-.gpu.hasLib:{[i;s] .gpu.isDesignated[i;s] and 0<count .res.env`CUVS_LIB_DIR};
-// printf 'LD_LIBRARY_PATH=%s' "$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-.gpu.ldEnv:{[i;s] e:.res.env`LD_LIBRARY_PATH; (enlist `LD_LIBRARY_PATH)!enlist (.res.env`CUVS_LIB_DIR),$[count e;":",e;""]};
+// The designated HDBs' names, space-separated (dual-mode's DM_SCALED and DM_VECTOR_HDBS are computed first)
+.comp.defaults[`GPU_DESIGNATED_HDBS]:{[]
+  if[not (1#"1")~.res.env`DM_SCALED; :"HDB"];
+  c:.res.env`CUVS_HDB_COUNT; n:$[count c;0^"J"$c;1];
+  " " sv n sublist .res.split .res.env`DM_VECTOR_HDBS};
+// The designated HDBs' LD_LIBRARY_PATH: libcuvs first, then the caller's (bash: $d${LD_LIBRARY_PATH:+:...})
+.comp.defaults[`GPU_LD_LIBRARY_PATH]:{[] d:.res.env`CUVS_LIB_DIR; e:.res.env`LD_LIBRARY_PATH; $[count d;d,$[count e;":",e;""];""]};
 
 // hdb-gpu-ext.q on every HDB stays inert unless -buildIndex 1, -cuvsServe 1 and CUVS_ENABLE=1 all hold.
-// The designated HDBs get -cuvsServe 1, OpenMP pinning, one GPU on a GPU node, and the libcuvs path.
+// The designated HDBs get -cuvsServe 1, OpenMP pinning, one GPU on a GPU node, and (when found) the libcuvs path.
 .comp.extend:flip `role`load`args`env`when`resources`placement!flip (
   (`GW;        enlist "components/gpu/src/api-ext.q";     (); (); `; (); ());
   (`QR;        enlist "components/gpu/src/qr-ext.q";      (); (); `; (); ());
   (`QP_N;      enlist "components/gpu/src/qp-ext.q";      (); (); `; (); ());
   (`HDB`HDB_N; enlist "components/gpu/src/hdb-gpu-ext.q"; (); (); `; (); ());
-  (`HDB`HDB_N; (); ("-cuvsServe";"1");
+  ("$GPU_DESIGNATED_HDBS"; (); ("-cuvsServe";"1");
     `OMP_NUM_THREADS`OMP_PLACES`OMP_PROC_BIND!("$CUVS_OMP_THREADS";"$CUVS_OMP_PLACES";"$CUVS_OMP_PROC_BIND");
-    .gpu.isDesignated;
+    `;
     (enlist `limits)!enlist (enlist `$"nvidia.com/gpu")!enlist 1;
     (enlist `nodeSelector)!enlist (enlist `accelerator)!enlist "nvidia");
-  (`HDB`HDB_N; (); (); .gpu.ldEnv; .gpu.hasLib; (); ()));
+  ("$GPU_DESIGNATED_HDBS"; (); (); (enlist `LD_LIBRARY_PATH)!enlist "$GPU_LD_LIBRARY_PATH"; `CUVS_LIB_DIR; (); ()));

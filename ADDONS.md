@@ -60,12 +60,12 @@ take their defaults.
 
 **Settings.** `.comp.defaults` is a dictionary of setting names to string defaults (`$VAR` expands one
 already known). A default may be a niladic function that reads settings with `.res.env`, computed once all
-plain defaults are known; that is the only place a component writes logic. The environment overrides any
-default, and `-show settings` prints each value and where it came from. Processes read them with `getenv`.
+plain defaults are known. That is the only place for logic: a lambda in a table is refused, so a row names
+a computed setting instead (in `when`, or a `role` of `"$SETTING"`). The environment overrides any default,
+and `-show settings` prints each value and where it came from.
 
 **Catalog files.** `.comp.catalog` lists q files every q process loads (tables, tiers, validators).
-
-**Processes set themselves up.** A process creates the directories and links it needs when it starts.
+**Processes set themselves up**: a process creates the directories and links it needs when it starts.
 
 **Inside an extension file.** It runs in the instance's process after the role's script, so the role's
 functions exist. Read your own arguments with `.Q.opt .z.x`, and your settings with `getenv`.

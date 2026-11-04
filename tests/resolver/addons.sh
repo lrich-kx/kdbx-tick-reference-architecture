@@ -91,5 +91,12 @@ echo "$set_show" | grep -Eq "^KX_AUTH_ENVOY_DIR +$FIX/kx-auth-envoy +kx-auth-env
 gw=$(stack_env core; GW_PORT=6000 "$Q" "$RA_HOME/core/scripts/resolve.q" -show < /dev/null | grep '^GW ')
 echo "$gw" | grep -q -- '-p 6000 '; check $? "the overridden setting reaches the GW's command line"
 
+echo "── contracts are data: a when is a setting, a role may be \"\$SETTING\" ──"
+show() ( stack_env "$1"; shift; env "$@" "$Q" "$RA_HOME/core/scripts/resolve.q" -show -components "$(stack_components iw-qs3-dm)" < /dev/null )
+show qs2 REST_GW_COUNT=1 | grep '^GW ' | grep -q -- '-noRest 1'; check $? "REST_GW_COUNT=1: the GW drops its REST listener"
+! show qs2 REST_GW_COUNT=0 | grep '^GW ' | grep -q -- '-noRest'; check $? "REST_GW_COUNT=0: the GW keeps it"
+w=$(show iw-qs3-dm INDEX_PER_HDB=1 | grep -c -- '-vectorWriter 1'); [ "$w" = 2 ]; check $? "INDEX_PER_HDB=1: both vector HDBs write their index ($w)"
+w=$(show iw-qs3-dm RA_SCALE=0 | grep '^HDB ' | grep -c -- '-buildIndex 1 -vectorWriter 1'); [ "$w" = 1 ]; check $? "RA_SCALE=0: the core HDB holds the index"
+
 echo "---- addons: $([ $fails = 0 ] && echo PASS || echo "$fails failed")"
 [ $fails = 0 ]

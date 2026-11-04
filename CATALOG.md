@@ -28,7 +28,7 @@ A role named `X_N` with a `scale` setting runs `X_0`, `X_1`, …
 | `core` | `HDB` | `core/src/hdb.q` | `HDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb, hdb-store` | `internal` |  |  | `0` |
 | `core` | `FH` | `core/src/fh.q` | `FH_PORT` | `-fhDir $FH_ANALYTIC_DIR -fhTimer $FH_TIMER` |  | `internal` |  |  | `0` |
 | `core` | `RTE` | `core/src/rte.q` | `RTE_PORT` | `-schemaDir $SCHEMA_DIR [-enrichFile $RTE_ENRICH_FILE if RTE_ENRICH_FILE]` |  | `internal` |  |  | `0` |
-| `core` | `GW` | `core/src/gw.q` | `GW_PORT` | `` -analyticsDir $ANALYTIC_DIR [-noRest 1 if {[i;s] (`$"rest-adapter") in raze s`provides}] `` | `gateway` | `public` |  |  | `0` |
+| `core` | `GW` | `core/src/gw.q` | `GW_PORT` | `-analyticsDir $ANALYTIC_DIR` | `gateway` | `public` |  |  | `0` |
 | `doc-ingest` | `INGEST` | `components/doc-ingest/src/ingest.q` | `INGEST_PORT` | `-hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` |  | `internal` |  | `HDB_DIR` | `0` |
 | `intraday-writedown` | `IDB` | `components/intraday-writedown/src/idb.q` | `IDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -idbDir $IDB_DIR -schemaDir $SCHEMA_DIR` | `idb` | `internal` |  |  | `0` |
 | `intraday-writedown` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role writedown $PERSIST_FLAG -idbDir $IDB_DIR -flushIntvMin $FLUSH_INTV_MIN` |  | `internal` |  | `HDB_DIR, IDB_DIR` | `1` |
@@ -95,20 +95,23 @@ What components add to roles they don't own, in load order.
 | `dual-mode` | `BATCH` | `components/dual-mode/src/batch-ext.q` |  |  |  |  |  |  |
 | `dual-mode` | `QR` | `components/dual-mode/src/qr-ext.q` |  |  |  |  |  |  |
 | `dual-mode` | `QP_N` | `components/dual-mode/src/qp-ext.q` |  |  |  |  |  |  |
-| `dual-mode` | `HDB, HDB_N` | `components/dual-mode/src/hdb-ext.q` | `` [-buildIndex 1 if {[i;s] i[`name] in .dm.vec s}] [-vectorWriter 1 if {[i;s] i[`name] in .dm.writer s}] `` |  |  |  |  |  |
-| `dual-mode` | `QR` |  |  |  | `{[i;s] .dm.scaled s}` | `` q 0<count select from WORKERS where alive, {`vectorCapable in x} each caps `` |  |  |
-| `dual-mode` | `HDB` |  |  |  | `{[i;s] not .dm.scaled s}` | `` q 1b~.hdb.capability[`vectorCapable] `` |  |  |
+| `dual-mode` | `HDB, HDB_N` | `components/dual-mode/src/hdb-ext.q` |  |  |  |  |  |  |
+| `dual-mode` | `$DM_VECTOR_HDBS` |  | `-buildIndex 1` |  |  |  |  |  |
+| `dual-mode` | `$DM_WRITER_HDBS` |  | `-vectorWriter 1` |  |  |  |  |  |
+| `dual-mode` | `QR` |  |  |  | `DM_SCALED` | `` q 0<count select from WORKERS where alive, {`vectorCapable in x} each caps `` |  |  |
+| `dual-mode` | `HDB` |  |  |  | `DM_UNSCALED` | `` q 1b~.hdb.capability[`vectorCapable] `` |  |  |
 | `gpu` | `GW` | `components/gpu/src/api-ext.q` |  |  |  |  |  |  |
 | `gpu` | `QR` | `components/gpu/src/qr-ext.q` |  |  |  |  |  |  |
 | `gpu` | `QP_N` | `components/gpu/src/qp-ext.q` |  |  |  |  |  |  |
 | `gpu` | `HDB, HDB_N` | `components/gpu/src/hdb-gpu-ext.q` |  |  |  |  |  |  |
-| `gpu` | `HDB, HDB_N` |  | `-cuvsServe 1` | `` `OMP_NUM_THREADS`OMP_PLACES`OMP_PROC_BIND!("$CUVS_OMP_THREADS";"$CUVS_OMP_PLA.. `` | `` {[i;s] i[`name] in .gpu.designated s} `` |  | `` (,`limits)!+(,`nvidia.com/gpu)!,,1 `` | `` (,`nodeSelector)!+(,`accelerator)!,,"nvidia" `` |
-| `gpu` | `HDB, HDB_N` |  |  | `` {[i;s] e:.res.env`LD_LIBRARY_PATH; (enlist `LD_LIBRARY_PA... `` | `` {[i;s] .gpu.isDesignated[i;s] and 0<count .res.env`CUVS_L... `` |  |  |  |
+| `gpu` | `$GPU_DESIGNATED_HDBS` |  | `-cuvsServe 1` | `` `OMP_NUM_THREADS`OMP_PLACES`OMP_PROC_BIND!("$CUVS_OMP_THREADS";"$CUVS_OMP_PLA.. `` |  |  | `` (,`limits)!+(,`nvidia.com/gpu)!,,1 `` | `` (,`nodeSelector)!+(,`accelerator)!,,"nvidia" `` |
+| `gpu` | `$GPU_DESIGNATED_HDBS` |  |  | `` (,`LD_LIBRARY_PATH)!,"$GPU_LD_LIBRARY_PATH" `` | `CUVS_LIB_DIR` |  |  |  |
 | `intraday-writedown` | `TP` | `components/intraday-writedown/src/tp-ext.q` |  |  |  |  |  |  |
 | `intraday-writedown` | `RDB` | `components/intraday-writedown/src/rdb-writedown.q` |  |  |  |  |  |  |
 | `intraday-writedown` | `GW` | `components/intraday-writedown/src/gw-ext.q` |  |  |  |  |  |  |
 | `intraday-writedown` | `CHAINED_RDB` | `components/intraday-writedown/src/rdb-chained.q` |  |  |  |  |  |  |
 | `query-scaling` | `GW` | `components/query-scaling/src/gw-ext.q` | `-reqTimeout $REQ_TIMEOUT` |  |  |  |  |  |
+| `query-scaling` | `GW` |  | `-noRest 1` |  | `REST_GW_COUNT` |  |  |  |
 | `query-scaling` | `TP` | `components/query-scaling/src/tp-ext.q` |  |  |  |  |  |  |
 
 ## Prepare steps
@@ -178,6 +181,10 @@ Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` 
 | `HF_HUB_OFFLINE` | `1` | dual-mode |
 | `TRANSFORMERS_OFFLINE` | `1` | dual-mode |
 | `SCHEMA_DIR` | `` {[] o:.res.env`SCHEMA_DIR; $[count o;o,":";""],"$RA_HOME/... `` | dual-mode |
+| `DM_SCALED` | `{[] $[.dm.scaled[];"1";""]}` | dual-mode |
+| `DM_UNSCALED` | `{[] $[.dm.scaled[];"";"1"]}` | dual-mode |
+| `DM_VECTOR_HDBS` | `` {[]   if[not .dm.scaled[]; :"HDB"];   c:.res.env`VECTOR_H... `` | dual-mode |
+| `DM_WRITER_HDBS` | `` {[] v:" " vs .res.env`DM_VECTOR_HDBS; " " sv $[(1#"1")~.r... `` | dual-mode |
 | `CUVS_ENABLE` | `1` | gpu |
 | `CUVS_HDB_COUNT` | `1` | gpu |
 | `CAGRA_INDEX_HOME` | `` {[] d:.res.env`HDB_DIR; d:$["/"~last d;-1_d;d]; ((last wh... `` | gpu |
@@ -193,6 +200,8 @@ Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` 
 | `CUVS_OMP_PLACES` | `cores` | gpu |
 | `CUVS_OMP_PROC_BIND` | `spread` | gpu |
 | `CUVS_LIB_DIR` | `` {[]   if[count p:.res.env`CUVS_LIB_PATH; :p];   h:.res.en... `` | gpu |
+| `GPU_DESIGNATED_HDBS` | `` {[]   if[not (1#"1")~.res.env`DM_SCALED; :"HDB"];   c:.re... `` | gpu |
+| `GPU_LD_LIBRARY_PATH` | `` {[] d:.res.env`CUVS_LIB_DIR; e:.res.env`LD_LIBRARY_PATH; ... `` | gpu |
 | `IDB_DIR` | `$RA_HOME/app/idb` | intraday-writedown |
 | `IDB_PORT` | `5015` | intraday-writedown |
 | `CHAINED_RDB_PORT` | `5017` | intraday-writedown |

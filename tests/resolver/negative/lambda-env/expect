@@ -1,0 +1,1 @@
+component lambda-env, .comp.extend row 0 (HDB): its env holds a lambda; contracts are data

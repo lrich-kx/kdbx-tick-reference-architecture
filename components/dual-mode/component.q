@@ -16,21 +16,9 @@
 .comp.modules:enlist `kx.ai;
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
-// Nothing here asks "is query-scaling attached?". The stack answers it: when it has worker HDBs (role HDB_N)
-// the indexes live on them, otherwise on the core HDB. One rule, .dm.vec, picks the vector-holding HDBs for
-// both shapes; the writer, -buildIndex, the reader links and the readiness check all derive from it.
-// (The lambdas below go with ticket 07: contracts become data.)
-
-// The vector HDBs: the first VECTOR_HDB_COUNT worker HDBs (unset/empty = all), or else the core HDB.
-.dm.vec:{[s]
-  w:select from s where role=`HDB_N;
-  c:.res.env`VECTOR_HDB_COUNT; n:$[0=count c;0W;"J"$c];
-  $[count w; exec name from w where index<n; exec name from s where role=`HDB]};
-// The writer: the first vector HDB (the core HDB, or HDB_0), or every vector HDB if INDEX_PER_HDB=1.
-.dm.writer:{[s] v:.dm.vec s; $[(1#"1")~.res.env`INDEX_PER_HDB; v; 1#v]};
-.dm.isVec:{[i;s] i[`name] in .dm.vec s};
-.dm.isWriter:{[i;s] i[`name] in .dm.writer s};
-.dm.scaled:{[s] any s[`role]=`HDB_N};
+// The indexes live on the worker HDBs when query-scaling runs any (RA_SCALE > 0), otherwise on the core HDB.
+// The computed settings at the end of the defaults name them (DM_VECTOR_HDBS, DM_WRITER_HDBS) and the shape
+// (DM_SCALED, DM_UNSCALED); the extensions, the reader links and the readiness check target those settings.
 
 // Settings (component.env keeps a copy for launch.sh). The producer (scripts/embed_text.py) and the query side
 // (scripts/embed_query.py, the MCP server) must agree on model, dimension, metric and prefixes; set EMBED_MODEL,
@@ -57,25 +45,37 @@
 .comp.defaults[`TRANSFORMERS_OFFLINE]:"1";
 // The text-contract schemas join the core's (core's SCHEMA_DIR, then ours), unless the environment sets it
 .comp.defaults[`SCHEMA_DIR]:{[] o:.res.env`SCHEMA_DIR; $[count o;o,":";""],"$RA_HOME/components/dual-mode/schemas"};
+// The shape, and the vector HDBs: the first VECTOR_HDB_COUNT worker HDBs (empty = all), else the core HDB.
+// The writer is the first vector HDB, or every one if INDEX_PER_HDB=1. Instance names, space-separated.
+.dm.scaled:{[] ((`$"query-scaling") in `$" " vs .res.env`RA_COMPONENTS)&0<"J"$.res.env`RA_SCALE};
+.comp.defaults[`DM_SCALED]:{[] $[.dm.scaled[];"1";""]};
+.comp.defaults[`DM_UNSCALED]:{[] $[.dm.scaled[];"";"1"]};
+.comp.defaults[`DM_VECTOR_HDBS]:{[]
+  if[not .dm.scaled[]; :"HDB"];
+  c:.res.env`VECTOR_HDB_COUNT; n:("J"$.res.env`RA_SCALE)&$[count c;0^"J"$c;0W];
+  " " sv {"HDB_",string x} each til n};
+.comp.defaults[`DM_WRITER_HDBS]:{[] v:" " vs .res.env`DM_VECTOR_HDBS; " " sv $[(1#"1")~.res.env`INDEX_PER_HDB;v;1#v]};
+
 .comp.catalog:enlist "components/dual-mode/src/catalog-ext.q";
 
 // Every HDB gets hdb-ext.q, with -buildIndex on the vector ones and -vectorWriter on the writer(s).
 // Readiness: when scaled, a worker advertising vectorCapable, asked of the router; otherwise the core HDB.
 .comp.extend:flip `role`load`args`when`ready!flip (
-  (`GW;        enlist "components/dual-mode/src/gw-ext.q";    (); `; ());
-  (`BATCH;     enlist "components/dual-mode/src/batch-ext.q"; (); `; ());
-  (`QR;        enlist "components/dual-mode/src/qr-ext.q";    (); `; ());
-  (`QP_N;      enlist "components/dual-mode/src/qp-ext.q";    (); `; ());
-  (`HDB`HDB_N; enlist "components/dual-mode/src/hdb-ext.q";
-    (.res.when[.dm.isVec;("-buildIndex";"1")]; .res.when[.dm.isWriter;("-vectorWriter";"1")]); `; ());
-  (`QR;  (); (); {[i;s] .dm.scaled s};
-    (`q;"0<count select from WORKERS where alive, {`vectorCapable in x} each caps"));
-  (`HDB; (); (); {[i;s] not .dm.scaled s}; (`q;"1b~.hdb.capability[`vectorCapable]")));
+  (`GW;               enlist "components/dual-mode/src/gw-ext.q";    ();                     `;           ());
+  (`BATCH;            enlist "components/dual-mode/src/batch-ext.q"; ();                     `;           ());
+  (`QR;               enlist "components/dual-mode/src/qr-ext.q";    ();                     `;           ());
+  (`QP_N;             enlist "components/dual-mode/src/qp-ext.q";    ();                     `;           ());
+  (`HDB`HDB_N;        enlist "components/dual-mode/src/hdb-ext.q";   ();                     `;           ());
+  ("$DM_VECTOR_HDBS"; ();                                            ("-buildIndex";"1");    `;           ());
+  ("$DM_WRITER_HDBS"; ();                                            ("-vectorWriter";"1");  `;           ());
+  (`QR;               (); (); `DM_SCALED;   (`q;"0<count select from WORKERS where alive, {`vectorCapable in x} each caps"));
+  (`HDB;              (); (); `DM_UNSCALED; (`q;"1b~.hdb.capability[`vectorCapable]")));
 
 // ---- reader index links (comp_dual_mode_i_reader_links; ticket 12 moves these into the HDB itself) ----
+// Prepare's lambdas are the one exemption from "contracts are data", until ticket 12 deletes prepare.
 // Readers share the writer's persisted index: <HDB_DIR>/../aiu/HDB_k/default -> ../HDB_0/default.
 .dm.ownIndex:{[] (1#"1")~.res.env`INDEX_PER_HDB};
-.dm.reader:{[i;s] (i[`index]>0) and .dm.isVec[i;s]};
+.dm.reader:{[i;s] (i[`index]>0) and i[`name] in `$" " vs .res.env`DM_VECTOR_HDBS};
 // <dirname HDB_DIR>/aiu/<name>. Lambda-returned args are not $VAR-expanded, so the env is read here.
 .dm.aiu:{[i] d:.res.env`HDB_DIR; d:$["/"~last d; -1_d; d]; ((d til last where d="/"),"/aiu/"),string i`name};
 .res.prepare `op`role`when`args!(`mkdir;  `HDB_N; {[i;s] .dm.reader[i;s] and not .dm.ownIndex[]}; {[i;s] enlist .dm.aiu i});
