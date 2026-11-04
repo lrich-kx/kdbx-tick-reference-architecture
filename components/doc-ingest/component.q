@@ -17,6 +17,14 @@
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
 
+// Settings (component.env keeps a copy for launch.sh). INGEST_TOKENIZE=1 tokenizes each chunk on write with
+// the EMBED_MODEL tokenizer (BM25 sees ingested documents), through INGEST_PYTHON's pykx; PYKX_Q names another
+// pykx.q (e.g. $QHOME/pykx.q). When tokenizing fails the listener runs dense-only.
+.comp.defaults[`INGEST_PORT]:"5020";                 // the .rag.* listener (5018/5019 are query-scaling's)
+.comp.defaults[`INGEST_TOKENIZE]:"1";
+.comp.defaults[`INGEST_PYTHON]:{[] $[count p:.res.env`DM_PYTHON;p;"$RA_HOME/components/dual-mode/.venv/bin/python"]};
+.comp.defaults[`PYKX_Q]:"";
+
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
 // The listener refreshes every hdb-store (core HDB plus any worker HDBs) and searches through the gateway.
 // It splays content and vectors into HDB_DIR itself (.hdbw.savePart), so it declares that write: the

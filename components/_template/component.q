@@ -1,8 +1,9 @@
 // components/<name>/component.q — component manifest and contract. The .comp.* fields below are read
 // by the launcher with sed and by tests/test_components.py, so keep each on one line with no expressions.
-// The contract (ADDONS.md) follows them: .comp.roles, .comp.needs and .comp.extend tables, .comp.catalog,
-// and .comp.default / .comp.derive (settings computed in q). The resolver loads the file as q, with
-// .comp.dir set to the component's directory.
+// The contract (ADDONS.md) follows them: .comp.defaults (each setting's default: a string, or a niladic
+// function computed after the plain ones; the environment overrides both), the .comp.roles, .comp.needs and
+// .comp.extend tables, and .comp.catalog. The resolver loads the file as q, with .comp.dir set to the
+// component's directory. component.env is read only by the bash launcher, until it is retired.
 //
 //   name        the directory name
 //   requires    other components this one needs (the dependency graph is a tree rooted at core)
@@ -28,3 +29,5 @@
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
+
+// .comp.defaults[`EXAMPLE_PORT]:"5020";

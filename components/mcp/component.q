@@ -17,3 +17,15 @@
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
+
+// Settings (component.env keeps a copy for launch.sh). scripts/mcp.sh derives the server's KDBX_* variables
+// from them (KDBX_DB_PORT=$GW_PORT, KDBX_MCP_*=$MCP_*).
+.comp.defaults[`MCP_HOST]:"127.0.0.1";               // HTTP bind address (0.0.0.0 for remote clients)
+.comp.defaults[`MCP_PORT]:"8000";
+.comp.defaults[`MCP_TRANSPORT]:"streamable-http";    // streamable-http | stdio
+.comp.defaults[`MCP_LOG_LEVEL]:"INFO";
+.comp.defaults[`MCP_SERVER_NAME]:"KDBX_MCP_Server";
+.comp.defaults[`MCP_TOON_OUTPUT]:"1";                // 1 compact TOON tool output, 0 pretty JSON
+.comp.defaults[`MCP_AUTOSTART]:"1";                  // startup.sh starts the server; 0 = run it yourself
+.comp.defaults[`MCP_UV]:"uv";                        // the uv that manages kdb-x-mcp-server/.venv
+.comp.defaults[`EMBED_DEVICE]:"cpu";                 // cpu | cuda (empty = cuda when torch sees a GPU)

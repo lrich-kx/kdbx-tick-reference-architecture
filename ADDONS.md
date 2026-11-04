@@ -58,9 +58,10 @@ take their defaults.
 | `when` | A setting name: the row applies only when that setting is set and not `0` |
 | `mounts`, `ready`, `expose` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
 
-**Settings.** `.comp.defaults` is a dictionary of setting names to defaults. The environment overrides any
-of them. A default may be a niladic function, computed once all plain defaults are known; that is the only
-place a component writes logic. Processes read settings with `getenv`.
+**Settings.** `.comp.defaults` is a dictionary of setting names to string defaults (`$VAR` expands one
+already known). A default may be a niladic function that reads settings with `.res.env`, computed once all
+plain defaults are known; that is the only place a component writes logic. The environment overrides any
+default, and `-show settings` prints each value and where it came from. Processes read them with `getenv`.
 
 **Catalog files.** `.comp.catalog` lists q files every q process loads (tables, tiers, validators).
 
@@ -70,11 +71,10 @@ place a component writes logic. Processes read settings with `getenv`.
 functions exist. Read your own arguments with `.Q.opt .z.x`, and your settings with `getenv`.
 
 **Seeing the result.** `q core/scripts/resolve.q -show -components a,b -extra <dir>,…` prints the resolved
-stack: one row per instance, with its port, exposure, the components that contributed to it, the files it
-loads, and its command line. Every renderer reads the same table. Every refusal names the component and row
-at fault and what to change. Core is always included; `-extra` directories load after every
-`-components` entry. Run `-show` on a stack without your add-on first: it lists the role names, flags and
-exposures you can extend.
+stack: one row per instance, with its port, exposure, contributing components, loaded files and command
+line. Every renderer reads the same table, and every refusal names the component and row at fault and what
+to change. Core is always included; `-extra` directories load after every `-components` entry. Run `-show`
+without your add-on first: it lists the role names, flags and exposures you can extend.
 
 **Where things run.** `loopback` means 127.0.0.1 on Compose, and cluster-internal on Helm; on the bash
 runner a process binds whatever its script binds. On Compose, a component's directory is mounted into

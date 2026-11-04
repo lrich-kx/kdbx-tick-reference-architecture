@@ -30,10 +30,12 @@ ra_init
 
 expand_home() { printf '%s' "${1//\$\{RA_HOME\}/$RA_HOME}" | sed "s|\\\$RA_HOME|$RA_HOME|g"; }
 
+# -e: the user's settings, plain `export X=value` lines, sourced so they override every component's defaults
+if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
 # Resolve (pure, cheap) every time: its stack.env says where this stack keeps its state.
 NEW="$(mktemp -d)"; trap 'rm -rf "$NEW"' EXIT
 q "$RA_CORE/scripts/resolve.q" -out "$NEW" -components "$comps" -hostMode local \
-  ${scale:+-scale "$scale"} ${envfile:+-env "$envfile"} ${extra:+-extra "$extra"} < /dev/null || { echo "resolve failed" >&2; exit 1; }
+  ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null || { echo "resolve failed" >&2; exit 1; }
 while IFS= read -r line; do
   case $line in *=*) export "${line%%=*}=$(expand_home "${line#*=}")" ;; esac
 done < "$NEW/stack.env"

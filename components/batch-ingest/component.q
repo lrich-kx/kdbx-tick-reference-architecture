@@ -14,4 +14,8 @@
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
 
+// Settings (component.env keeps a copy for launch.sh), read by scripts/reload-hdb.sh after a load
+.comp.defaults[`RELOAD_CONCURRENCY]:"2";             // HDBs refreshed at once
+.comp.defaults[`RELOAD_STAGGER_SECS]:"0";            // pause between reload launches, to smooth the I/O ramp
+
 // ---- contract (ADDONS.md): none. batch-load.sh and reload-hdb.sh are run on demand, not by the stack ----

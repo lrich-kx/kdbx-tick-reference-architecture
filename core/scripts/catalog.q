@@ -2,9 +2,9 @@
 //
 //   q core/scripts/resolve.q -components all -catalog CATALOG.md -out <scratch dir>
 //
-// Loaded by resolve.q once it has loaded every component.q and read the env files. It reads the unioned tables
-// (.res.R, .res.N, .res.X, before replacements), the manifests (.res.man) and each setting's first declaration
-// (.res.raw), never this run's environment, so the output is the same on every machine.
+// Loaded by resolve.q once it has loaded every component.q. It reads the unioned tables (.res.R, .res.N, .res.X,
+// before replacements) and the manifests (.res.man, with each .comp.defaults as written), never this run's
+// environment, so the output is the same on every machine.
 
 .cat.esc:{ssr[x;"|";"\\|"]};
 .cat.c:{$[0=count x;"";"`" in x;"`` ",(.cat.esc x)," ``";"`",(.cat.esc x),"`"]};   // a code span
@@ -27,14 +27,11 @@
   ks:asc distinct (p[;0]),n[;0];
   rows:{[p;n;k] (.cat.c string k;", " sv string distinct p[where k=p[;0];1];", " sv string distinct n[where k=n[;0];1])}[p;n] each ks;
   (.cat.row ("Provides";"Offered by";"Needed by");.cat.row 3#enlist "---"),.cat.row each rows};
-.cat.changes:{[]
-  rows:raze {[c] m:.res.man c;
-    ({[c;k;n;f] (string c;k;.cat.c string n;.cat.c .cat.lam f)}[c;"default"]'[key m`default;value m`default]),
-     {[c;k;n;f] (string c;k;.cat.c string n;.cat.c .cat.lam f)}[c;"derive"]'[key m`derive;value m`derive]} each key .res.man;
-  rows,:{[x] p:x 1; (string x 0;"prepare";string p`op;.cat.v[p`args],$[`role in key p;" on ",string p`role;""])} each .res.P;
-  (.cat.row ("Component";"Kind";"Name";"What");.cat.row 4#enlist "---"),.cat.row each rows};
+.cat.prep:{[]
+  rows:{[x] p:x 1; (string x 0;string p`op;.cat.v[p`args],$[`role in key p;" on ",string p`role;""])} each .res.P;
+  (.cat.row ("Component";"Op";"What");.cat.row 3#enlist "---"),.cat.row each rows};
 .cat.settings:{[]
-  rows:{(.cat.c string x;.cat.c .res.raw x;.res.rawBy x)} each key .res.raw;
+  rows:raze {[c] d:.res.man[c]`defaults; {[c;n;v] (.cat.c string n;.cat.c .cat.v v;string c)}[c]'[key d;value d]} each key .res.man;
   (.cat.row ("Setting";"Default, as written";"Declared by");.cat.row 3#enlist "---"),.cat.row each rows};
 
 .cat.write:{[f]
@@ -48,7 +45,7 @@
   l,:("## Capabilities";"";"Every name a role provides or a need asks for. Reuse one before inventing another.";""),.cat.vocab[],enlist "";
   l,:("## Extensions (`.comp.extend`)";"";"What components add to roles they don't own, in load order.";""),
     .cat.table[.res.X;`comp`role`load`args`env`when`mounts`ready`expose`resources`placement],enlist "";
-  l,:("## Computed settings and prepare steps";""),.cat.changes[],enlist "";
-  l,:("## Settings";"";"Every name the env files declare, with its default as written (`$RA_HOME` is the repo).";""),.cat.settings[];
+  l,:("## Prepare steps";""),.cat.prep[],enlist "";
+  l,:("## Settings";"";"Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` is the repo). A function is computed after every plain default; the environment overrides either.";""),.cat.settings[];
   (hsym `$f) 0: l;
   -1 "catalogue: ",f};

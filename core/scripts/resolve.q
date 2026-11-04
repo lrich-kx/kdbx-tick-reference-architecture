@@ -1,13 +1,14 @@
 // core/scripts/resolve.q — the stack resolver (ADDONS.md; tests/resolver/FORMAT.md).
 //
-//   q core/scripts/resolve.q [-show] [-out <dir>] [-components c,...|all] [-extra dir,...] [-scale n]
-//                            [-env file] [-hostMode local|service]
+//   q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
+//                            [-scale n] [-hostMode local|service]
 //
 // Loads core/component.q, each component's component.q (the -components closure over .comp.requires, then
 // each -extra dir) and unions their .comp.roles, .comp.needs and .comp.extend tables in that order. Then it
-// composes the settings, expands every instance, fills its needs, binds the extensions, validates, and
-// writes stack.tsv, stack.env, stack.prepare, stack.modules and stack.json into <dir>; -show prints the
-// resolved stack. Exits 0, or 1 with "resolve: <message>" on stderr.
+// composes the settings (each .comp.defaults, overridden by the environment), expands every instance, fills
+// its needs, binds the extensions, validates, and writes stack.tsv, stack.env, stack.prepare, stack.modules
+// and stack.json into <dir>; -show prints the resolved stack (-show settings, the settings and their source).
+// Exits 0, or 1 with "resolve: <message>" on stderr.
 
 .res.fail:{-2 "resolve: ",x; exit 1};
 .res.US:"c"$31;
@@ -26,77 +27,26 @@
 .res.ld:{[f] @[system;"l ",f;{[f;e] .res.fail "error loading ",f,": ",e}[f]];};
 .res.exists:{[f] not ()~key hsym `$f};
 
-// ${VAR}, $VAR and ${VAR:-default} expansion from the composed settings
-.res.xp:{[s]
-  r:""; i:0; n:count s;
-  while[i<n;
-    c:s i; j:i+1; done:0b;
-    if[(c="$")&j<n;
-      if["{"=s j;
-        k:s?"}";
-        if[k<n;
-          spec:(j+1)_k#s;
-          p:spec ss ":-"; o:2;
-          if[0=count p;p:spec ss "-"; o:1];                       // ${VAR-d} reads as ${VAR:-d}: getenv has no "unset"
-          v:$[count p;(first p)#spec;spec];
-          d:$[count p;(o+first p)_spec;""];
-          val:.res.env `$v;
-          r,:$[count val;val;d]; i:k+1; done:1b]];
-      if[(not done)&(s[j] in .res.nc)&not s[j] in .Q.n;
-        m:j; while[(m<n)&s[m] in .res.nc; m+:1];
-        r,:.res.env `$(m-j)#j _s; i:m; done:1b]];
-    if[not done; r,:c; i+:1]];
-  r};
-// a token that is a single $VAR / ${VAR} is word-split, as bash does unquoted; any other token is expanded whole
-.res.tokvar:{[t] v:$["${"~2#t;$["}"=last t;2_-1_t;""];"$"=first t;1_t;""];
-  $[(0<count v)&(all v in .res.nc)&not (first v) in .Q.n;`$v;`]};
+// $VAR expansion from the composed settings; a $ not followed by a name stays as it is
+.res.xp:{[s] p:"$" vs (),s; (first p),raze {n:sum mins x in .res.nc; $[(0=n)|(first x) in .Q.n;"$",x;(.res.env `$n#x),n _x]} each 1_p};
+// a token that is a single $VAR is word-split, as bash does unquoted; any other token is expanded whole
+.res.tokvar:{[t] v:1_t; $[("$"=first t)&(0<count v)&(all v in .res.nc)&not (first v) in .Q.n;`$v;`]};
 .res.tok:{[t] v:.res.tokvar t; $[null v;enlist .res.xp t;.res.split .res.env v]};
 
-// ---- settings: the env files, composed in q (FORMAT.md §1a; ticket 06 replaces them) ------------------
+// ---- settings: each component's .comp.defaults, overridden by the environment (ADDONS.md, Settings) -------
 .res.decl:`symbol$();                                                   // declared names, in order: stack.env
-.res.raw:(`symbol$())!(); .res.rawBy:(`symbol$())!();                   // first declaration's text, and where
-.res.defer:();                                                          // (name;file:line) awaiting .comp.default
-.res.ltrim:{$[count x;(sum mins x in " \t")_x;x]};
-// index of the quote closing r's opening quote q; inside "...", quotes nested in $(...) do not close it
-.res.closeq:{[r;q]
-  i:1; n:count r; d:0;
-  while[i<n;
-    c:r i; st:1;
-    $[(q="\"")&(c="$")&$[i+1<n;"("=r i+1;0b]; [d+:1; st:2]; (d>0)&c=")"; d-:1; (d=0)&c=q; :i; ::];
-    i+:st];
-  n};
-.res.envLine:{[from;at;l]
-  l:.res.ltrim l;
-  if[(0=count l)|"#"=first l;:(::)];
-  bad:{[at;m] .res.fail at,": ",m," (a settings line is  export NAME=\"${NAME:-default}\"  or  export NAME=value)"}[at];
-  if[not "export "~7#l;bad "not an export line"];
-  l:.res.ltrim 7_l; e:l?"="; nm:e#l;
-  if[(0=count nm)|(e=count l)|(not all nm in .res.nc)|(first nm) in .Q.n;bad "bad NAME="];
-  r:(e+1)_l; q:first r;
-  $[q in "\"'"; [j:.res.closeq[r;q]; if[j>=count r;bad "unterminated quote"]; v:1_j#r; rest:(j+1)_r];
-    [j:min r?" \t"; v:j#r; rest:j _r]];
-  rest:.res.ltrim rest;
-  if[(count rest)&not "#"=first rest;bad "text after the value"];
-  n:`$nm; .res.decl:distinct .res.decl,n;
-  if[not n in key .res.raw;.res.raw[n]:v;.res.rawBy[n]:from];
-  if["'"=q;.res.V[n]:v;:(::)];
-  v:ssr[v;"$(pwd)";"$RA_HOME"];
-  pre:"${",nm; dflt:0b;
-  if[(pre~(count pre)#v)&"}"=last v;
-    t:(count pre)_-1_v;
-    if[":-"~2#t;dflt:1b;v:2_t];
-    if[(not dflt)&(enlist "-")~1#t;dflt:1b;v:1_t]];
-  if[dflt&0<count .res.env n;.res.V[n]:.res.env n;:(::)];
-  if[0<count v ss "$(";
-    if[not dflt;bad "command substitution $(...) is not evaluated"];
-    .res.defer,:enlist (n;at); :(::)];
-  .res.V[n]:.res.xp v};
-.res.envFile:{[from;f;cdir;need]
-  if[not .res.exists f;$[need;.res.fail "settings file not found: ",f;:(::)]];
-  .res.V[`COMPONENT_DIR]:cdir;
-  ls:read0 hsym `$f;
-  {[from;f;i;l] .res.envLine[from;f,":",string i+1;l]}[from;f]'[til count ls;ls];
-  .res.V:(key[.res.V] except `COMPONENT_DIR)#.res.V;};
+.res.src:(`symbol$())!`symbol$();                                       // where each value came from: `env or a component
+.res.isfn:{(type x) within 100 112h};
+// the environment, or else the first component's string default ($VAR expanded); functions wait for .res.computed
+.res.plain:{[c] d:.res.man[c]`defaults; .res.decl:distinct .res.decl,key d;
+  {[c;d;n] if[n in key .res.V;:(::)];
+    $[count e:.res.g n;[.res.V[n]:e;.res.src[n]:`env];not .res.isfn d n;[.res.V[n]:.res.xp d n;.res.src[n]:c];::]}[c;d] each key d};
+// a function default, after every plain one, in component order; the environment still wins
+.res.computed:{[c] d:.res.man[c]`defaults;
+  {[c;d;n] if[(not .res.isfn d n)|`env~.res.src n;:(::)];
+    .res.V[n]:@[{r:.res.s x[]; $[10h=type r;r;'"it returned no string"]};d n;
+      {[c;n;e] .res.fail "component ",(string c),", .comp.defaults ",(string n),": its function failed ('",e,"); make it return a string"}[c;n]];
+    .res.src[n]:c}[c;d] each key d};
 
 // ---- components: each component.q is plain tables -------------------------------------------------------
 // The columns of each table and their defaults. An extension's mounts, ready, expose, resources and
@@ -136,14 +86,17 @@
 // load one component.q, check its core version, take its tables; returns its .comp.requires
 .res.loadc:{[c;f;dir;core]
   .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:();
-  .comp.roles:.comp.needs:.comp.extend:(); .comp.default:.comp.derive:(`symbol$())!();
+  .comp.roles:.comp.needs:.comp.extend:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
   .comp.dir:dir; .res.from:c; .res.ld f;
   if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name];
   cc:.res.s .comp.core;
   if[not .res.semver cc;.res.fail "component ",(string c),": ",f," lacks a semver .comp.core:\"x.y.z\" (the core it was written against)"];
   if[not (first "." vs cc)~first "." vs core;
     .res.fail "component ",(string c)," was written against core ",cc," but this core is ",core,"; update it for core ",core];
-  .res.man[c]:`requires`modules`dir`default`derive`catalog!(.res.syms .comp.requires;.res.syms .comp.modules;dir;.comp.default;.comp.derive;.res.strs .comp.catalog);
+  d:.comp.defaults; if[99h=type d;d:(key[d] except `)#d]; if[not (99h=type d)&11h=type key d;.res.fail "component ",(string c),": .comp.defaults is not a dictionary; write it as `NAME`NAME!(\"value\";{[] ...})"];
+  if[count b:where not ((type each value d) in -10 10h)|.res.isfn each value d;
+    .res.fail "component ",(string c),", .comp.defaults ",(string first key[d] b),": a default is a string or a niladic function; write it as \"",(.res.s d first key[d] b),"\""];
+  .res.man[c]:`requires`modules`dir`defaults`catalog!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog);
   // (not ,: which, on a table, insists the new rows have the old rows' column types)
   .res.TABS:.res.TABS,'.res.table[c]'[key .res.TABS;(.comp.roles;.comp.needs;.comp.extend)];
   .res.cat,:.res.strs .comp.catalog;
@@ -290,7 +243,7 @@
   a:.Q.opt .z.x; show_:`show in key a;
   opt:{[a;k] $[k in key a;{x where 0<count each x} raze "," vs' a k;()]}[a];   // -k a,b c -> ("a";"b";"c")
   if[not show_|(`out in key a)|`catalog in key a;
-    .res.fail "usage: q core/scripts/resolve.q [-show] [-out <dir>] [-components c,..|all] [-extra dirs] [-scale n] [-env file] [-hostMode local|service]"];
+    .res.fail "usage: q core/scripts/resolve.q [-show] [-out <dir>] [-components c,..|all] [-extra dirs] [-scale n] [-hostMode local|service]"];
   home:.res.g `RA_HOME;
   if[0=count home;                                         // core/scripts/resolve.q -> the repo root
     f:string .z.f; if[not "/"=first f;f:(first system "pwd"),"/",f];
@@ -310,20 +263,15 @@
     nr:.res.loadc[`$last "/" vs x;f;x;core];
     if[(c:nr 0) in .res.comps;.res.fail "extra component ",x," is named ",(string c),", as a component already in the stack; give it another .comp.name"];
     .res.addc[home;core] each nr 1; .res.comps,:c}[home;core] each xs;
-  // settings: -env first (it assigns), then each component's defaults in order; then .comp.default/.comp.derive
-  .res.V[`RA_HOME]:"$RA_HOME";
-  if[count ef:opt`env;.res.envFile["-env";first ef;"";1b]];
-  .res.envFile["core";home,"/samples/env/core.env";"$RA_HOME/samples/env";0b];
-  {[home;c] d:.res.man[c]`dir; $["$RA_HOME/"~9#d;.res.envFile[string c;home,(8_d),"/component.env";d;0b];
-    not c=`core;.res.envFile[string c;d,"/component.env";d;0b];::]}[home] each .res.comps;
-  if[count sc:opt`scale;.res.V[`RA_SCALE]:first sc];
+  // settings: RA_HOME stays symbolic; each component's plain defaults, the scale, then the computed defaults
+  if[count opt`env;.res.fail "-env is gone: source the file before calling the resolver (stack.sh -e does), so its exports override the defaults"];
+  .res.V[`RA_HOME]:"$RA_HOME"; .res.src[`RA_HOME]:`core;
+  .res.plain each .res.comps;
+  if[count sc:opt`scale;.res.V[`RA_SCALE]:first sc; .res.src[`RA_SCALE]:`$"-scale"];
   if[0=count .res.env`RA_SCALE;.res.V[`RA_SCALE]:"1"];
   if[0=count .res.env`S_FLAG;.res.V[`S_FLAG]:"0"];
   .res.V[`RA_COMPONENTS]:" " sv string 1_.res.comps;
-  {m:.res.man x; d:m`default; .res.decl:distinct .res.decl,key d;
-    {[d;n] if[0=count .res.env n;.res.V[n]:.res.s d[n][]]}[d] each key d;
-    {[d;n] .res.V[n]:.res.s d[n][]}[m`derive] each key m`derive} each .res.comps;
-  {if[0=count .res.env x 0;.res.fail (x 1),": ",(string x 0),"'s default needs the shell ($(...)); give it a .comp.default in the component's component.q"]} each .res.defer;
+  .res.computed each .res.comps;
   // the stack's tables: each component's, in component order
   o:{[c;t] raze {[c;t;x] select from t where comp=x}[c;t] each c}[.res.comps];
   R:o .res.TABS`roles; .res.N:o .res.TABS`needs; .res.X:o .res.TABS`extend;
@@ -362,12 +310,14 @@
      .res.I`provides;.res.R[`writes] .res.I`r);
   T:(T,(.res.OV except `expose)!ov 0 1 3 4)@\:ord;
   .res.T:T;
-  if[show_;system "c 2000 2000"; show `name`role`port`expose`from`load`cmd#update cmd:" " sv' cmd from flip T];
+  if[show_;system "c 2000 2000"; $[(enlist "settings")~a`show;
+    [ks:.res.decl,`RA_SCALE`S_FLAG`RA_COMPONENTS; show flip `setting`value`source!(ks;`$.res.env each ks;{$[null s:.res.src x;$[count .res.g x;`env;`resolver];s]} each ks)];
+    show `name`role`port`expose`from`load`cmd#update cmd:" " sv' cmd from flip T]];
   if[not `out in key a;:(::)];
   od:first a`out; US:.res.US;
   system "mkdir -p \"",od,"\"";
   .res.wr[od,"/stack.tsv";"\t" sv' flip (string T`name;T`port;US sv' string T`wait;{.res.US sv {(string x),"=",y}'[key x;value x]} each T`env;US sv' T`cmd)];
-  // The stack's runtime settings: every variable the env files and .comp.default declare. q processes read
+  // The stack's runtime settings: every name a .comp.defaults declares. q processes read
   // several with getenv (PROCESS_LOG_DIR, LOG_LEVEL, CATALOG_FILE, ...), so a target that does not inherit a
   // shell, such as a container, gets them from here. $RA_HOME in a value is still symbolic.
   rv:.res.decl where 0<count each .res.env each .res.decl;

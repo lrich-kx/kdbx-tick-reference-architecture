@@ -49,9 +49,10 @@ A stack is a choice, not code. Pick components; the resolver pulls in what they 
    ```sh
    q core/scripts/resolve.q -components intraday-writedown,query-scaling -scale 2 -out /tmp/stack
    ```
-   Options: `-env <file>` (your overrides, as `export` lines), `-extra <dir>,…` (add-ons outside
-   `components/`), `-hostMode local|service|env` (use `service` for Compose and Helm). Settings may
-   also come from the environment: `HDB_DIR=/data/hdb q core/scripts/resolve.q …`.
+   Options: `-extra <dir>,…` (add-ons outside `components/`), `-hostMode local|service` (use
+   `service` for Compose and Helm). Settings come from the environment, which overrides every
+   component's `.comp.defaults`: `HDB_DIR=/data/hdb q core/scripts/resolve.q …`, or source an
+   `export` file first (`stack.sh -e <file>` does). `-show settings` lists each value and its source.
    Done when it exits 0; on a refusal, see §5.
 2. **Inspect.** `stack.json` lists every instance in start order with its `cmd`, `env` and `after`.
    On bare metal, `core/scripts/stack.sh print -c <components>` shows the same as a table.

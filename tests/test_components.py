@@ -4,7 +4,7 @@ Runs without q or a stack. For each component (directories under components/ not
 with an underscore, excluding deploy):
   * component.q exists and declares every manifest field as a single-line symbol list
   * requires names existing components and the dependency graph is acyclic
-  * every variable exported by component.env is declared in .comp.env
+  * every variable exported by component.env is declared in .comp.env, and has a .comp.defaults entry
   * no file under the component references tick/, tick-x/ or dual-mode/ load paths
   * README.md has the required sections, and is listed in mkdocs.yml nav when that exists
   * scripts/hooks.sh, if present, parses (bash -n) and defines only comp_<name>_* functions
@@ -127,6 +127,19 @@ class ComponentContract(unittest.TestCase):
                 declared = set(manifest(comp).get('env', []))
                 exported = set(re.findall(r'^\s*export\s+([A-Z][A-Z0-9_]*)=', envfile.read_text(), re.M))
                 self.assertFalse(exported - declared, f'exported but not declared in .comp.env: {sorted(exported - declared)}')
+
+    def test_env_copy_in_defaults(self):
+        """component.env (and samples/env/core.env) are copies kept for the bash launcher: each name they
+        export must have a .comp.defaults entry in the matching component.q, which is the source."""
+        pairs = [(ROOT / 'samples/env/core.env', ROOT / 'core/component.q')]
+        pairs += [(c / 'component.env', c / 'component.q') for c in components()]
+        for envfile, compq in pairs:
+            if not envfile.exists():
+                continue
+            with self.subTest(file=str(envfile.relative_to(ROOT))):
+                exported = set(re.findall(r'^\s*export\s+([A-Z][A-Z0-9_]*)=', envfile.read_text(), re.M))
+                defaults = set(re.findall(r'^\.comp\.defaults\[`([A-Z][A-Z0-9_]*)\]:', compq.read_text(), re.M))
+                self.assertFalse(exported - defaults, f'exported but missing from .comp.defaults: {sorted(exported - defaults)}')
 
     def test_no_legacy_paths(self):
         pruned = ('.venv', 'node_modules', '__pycache__', 'e2e-results')   # tool-managed trees, not component code

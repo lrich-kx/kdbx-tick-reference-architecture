@@ -103,7 +103,7 @@ What components add to roles they don't own, in load order.
 | `gpu` | `QP_N` | `components/gpu/src/qp-ext.q` |  |  |  |  |  |  |
 | `gpu` | `HDB, HDB_N` | `components/gpu/src/hdb-gpu-ext.q` |  |  |  |  |  |  |
 | `gpu` | `HDB, HDB_N` |  | `-cuvsServe 1` | `` `OMP_NUM_THREADS`OMP_PLACES`OMP_PROC_BIND!("$CUVS_OMP_THREADS";"$CUVS_OMP_PLA.. `` | `` {[i;s] i[`name] in .gpu.designated s} `` |  | `` (,`limits)!+(,`nvidia.com/gpu)!,,1 `` | `` (,`nodeSelector)!+(,`accelerator)!,,"nvidia" `` |
-| `gpu` | `HDB, HDB_N` |  |  | `` {[i;s] e:.res.env`LD_LIBRARY_PATH; (enlist `LD_LIBRARY_PA... `` | `{[i;s] .gpu.isDesignated[i;s] and 0<count .gpu.libdir[]}` |  |  |  |
+| `gpu` | `HDB, HDB_N` |  |  | `` {[i;s] e:.res.env`LD_LIBRARY_PATH; (enlist `LD_LIBRARY_PA... `` | `` {[i;s] .gpu.isDesignated[i;s] and 0<count .res.env`CUVS_L... `` |  |  |  |
 | `intraday-writedown` | `TP` | `components/intraday-writedown/src/tp-ext.q` |  |  |  |  |  |  |
 | `intraday-writedown` | `RDB` | `components/intraday-writedown/src/rdb-writedown.q` |  |  |  |  |  |  |
 | `intraday-writedown` | `GW` | `components/intraday-writedown/src/gw-ext.q` |  |  |  |  |  |  |
@@ -111,104 +111,104 @@ What components add to roles they don't own, in load order.
 | `query-scaling` | `GW` | `components/query-scaling/src/gw-ext.q` | `-reqTimeout $REQ_TIMEOUT` |  |  |  |  |  |
 | `query-scaling` | `TP` | `components/query-scaling/src/tp-ext.q` |  |  |  |  |  |  |
 
-## Computed settings and prepare steps
+## Prepare steps
 
-| Component | Kind | Name | What |
-| --- | --- | --- | --- |
-| core | derive | `TLS_FLAG` | `` {[] m:.res.env`TLS_MODE; $[(0<count m)&not m~enlist "0";"... `` |
-| core | derive | `PERSIST_FLAG` | `` {[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"-noPersist ... `` |
-| dual-mode | derive | `SCHEMA_DIR` | `` {[] o:.res.env`SCHEMA_DIR; $[count o;o,":";""],"$RA_HOME/... `` |
-| gpu | default | `CAGRA_INDEX_HOME` | `` {[] d:.res.env`HDB_DIR; d:$["/"~last d;-1_d;d]; ((last wh... `` |
-| dual-mode | prepare | mkdir | {[i;s] enlist .dm.aiu i} on HDB_N |
-| dual-mode | prepare | rm | {[i;s] enlist .dm.aiu[i],"/default"} on HDB_N |
-| dual-mode | prepare | link | {[i;s] ("../HDB_0/default"; .dm.aiu[i],"/default")} on HDB_N |
-| dual-mode | prepare | unlink | {[i;s] enlist .dm.aiu[i],"/default"} on HDB_N |
-| intraday-writedown | prepare | mkdir | $IDB_DIR |
+| Component | Op | What |
+| --- | --- | --- |
+| dual-mode | mkdir | {[i;s] enlist .dm.aiu i} on HDB_N |
+| dual-mode | rm | {[i;s] enlist .dm.aiu[i],"/default"} on HDB_N |
+| dual-mode | link | {[i;s] ("../HDB_0/default"; .dm.aiu[i],"/default")} on HDB_N |
+| dual-mode | unlink | {[i;s] enlist .dm.aiu[i],"/default"} on HDB_N |
+| intraday-writedown | mkdir | $IDB_DIR |
 
 ## Settings
 
-Every name the env files declare, with its default as written (`$RA_HOME` is the repo).
+Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` is the repo). A function is computed after every plain default; the environment overrides either.
 
 | Setting | Default, as written | Declared by |
 | --- | --- | --- |
-| `RA_HOME` | `${RA_HOME:-$(pwd)}` | core |
-| `RA_CORE` | `${RA_CORE:-$RA_HOME/core}` | core |
-| `ROOT_DIR` | `${ROOT_DIR:-$RA_HOME}` | core |
-| `SCHEMA_DIR` | `${SCHEMA_DIR:-$RA_HOME/samples/schemas}` | core |
-| `CATALOG_FILE` | `${CATALOG_FILE:-$RA_HOME/config/catalog.q}` | core |
-| `SAMPLE_DATA` | `${SAMPLE_DATA:-$RA_HOME/samples/data}` | core |
-| `FH_ANALYTIC_DIR` | `${FH_ANALYTIC_DIR:-$RA_HOME/samples/data/fh-analytics}` | core |
-| `ANALYTIC_DIR` | `${ANALYTIC_DIR:-$RA_HOME/samples/analytics}` | core |
-| `RTE_ENRICH_FILE` | `${RTE_ENRICH_FILE:-$RA_HOME/samples/enrichments/enrich-sample.q}` | core |
-| `TPLOG_DIR` | `${TPLOG_DIR:-$RA_HOME/app/tplogs}` | core |
-| `TPLOG_NAME` | `${TPLOG_NAME:-tpLog}` | core |
-| `HDB_DIR` | `${HDB_DIR:-$RA_HOME/app/hdb}` | core |
-| `PROCESS_LOG_DIR` | `${PROCESS_LOG_DIR:-$RA_HOME/app/proclogs}` | core |
-| `LOG_LEVEL` | `${LOG_LEVEL:-info}` | core |
-| `LOG_STDOUT` | `${LOG_STDOUT:-0}` | core |
-| `LOG_FILE` | `${LOG_FILE:-1}` | core |
-| `TICK_PORT` | `${TICK_PORT:-5010}` | core |
-| `RDB_PORT` | `${RDB_PORT:-5011}` | core |
-| `HDB_PORT` | `${HDB_PORT:-5012}` | core |
-| `GW_PORT` | `${GW_PORT:-5013}` | core |
-| `FH_PORT` | `${FH_PORT:-5014}` | core |
-| `RTE_PORT` | `${RTE_PORT:-5016}` | core |
-| `FH_TIMER` | `${FH_TIMER:-60000}` | core |
-| `QUERY_TIMEOUT` | `${QUERY_TIMEOUT:-60}` | core |
-| `REALTIME_PERSIST` | `${REALTIME_PERSIST:-1}` | core |
-| `TLS_MODE` | `${TLS_MODE:-0}` | core |
-| `METRICS_ENABLED` | `${METRICS_ENABLED:-0}` | core |
-| `RELOAD_CONCURRENCY` | `${RELOAD_CONCURRENCY:-2}` | batch-ingest |
-| `RELOAD_STAGGER_SECS` | `${RELOAD_STAGGER_SECS:-0}` | batch-ingest |
-| `AIU_LIB` | `${AIU_LIB:-$RA_HOME/components/dual-mode/utils/ai_utilities.q}` | dual-mode |
-| `EMBED_MODEL` | `${EMBED_MODEL:-sentence-transformers/all-MiniLM-L6-v2}` | dual-mode |
-| `EMBED_DIMS` | `${EMBED_DIMS:-384}` | dual-mode |
-| `EMBED_METRIC` | `${EMBED_METRIC:-CS}` | dual-mode |
-| `EMBED_PASSAGE_PREFIX` | `${EMBED_PASSAGE_PREFIX-}` | dual-mode |
-| `EMBED_QUERY_PREFIX` | `${EMBED_QUERY_PREFIX-}` | dual-mode |
-| `EMBED_HNSW_M` | `${EMBED_HNSW_M-}` | dual-mode |
-| `EMBED_HNSW_EFC` | `${EMBED_HNSW_EFC-}` | dual-mode |
-| `EMBED_HNSW_EFSEARCH` | `${EMBED_HNSW_EFSEARCH-}` | dual-mode |
-| `SEARCH_PARAM_MODE` | `${SEARCH_PARAM_MODE:-permissive}` | dual-mode |
-| `VECTOR_HDB_COUNT` | `${VECTOR_HDB_COUNT-1}` | dual-mode |
-| `INDEX_PER_HDB` | `${INDEX_PER_HDB-0}` | dual-mode |
-| `DM_PYTHON` | `${DM_PYTHON-}` | dual-mode |
-| `HF_HUB_OFFLINE` | `${HF_HUB_OFFLINE-1}` | dual-mode |
-| `TRANSFORMERS_OFFLINE` | `${TRANSFORMERS_OFFLINE-1}` | dual-mode |
-| `INGEST_PORT` | `${INGEST_PORT:-5020}` | doc-ingest |
-| `INGEST_TOKENIZE` | `${INGEST_TOKENIZE:-1}` | doc-ingest |
-| `INGEST_PYTHON` | `${INGEST_PYTHON:-${DM_PYTHON:-$RA_HOME/components/dual-mode/.venv/bin/python}}` | doc-ingest |
-| `PYKX_Q` | `${PYKX_Q-}` | doc-ingest |
-| `CUVS_ENABLE` | `${CUVS_ENABLE:-1}` | gpu |
-| `CUVS_HDB_COUNT` | `${CUVS_HDB_COUNT:-1}` | gpu |
-| `CAGRA_INDEX_HOME` | `${CAGRA_INDEX_HOME:-$(dirname "${HDB_DIR%/}")/cagra}` | gpu |
-| `CUVS_LIB_PATH` | `${CUVS_LIB_PATH-}` | gpu |
-| `CUVS_GPU_ID` | `${CUVS_GPU_ID:-0}` | gpu |
-| `CUVS_INDEX_NAME` | `${CUVS_INDEX_NAME:-cagra0}` | gpu |
-| `CUVS_BUILD_ALGO` | `${CUVS_BUILD_ALGO:-IVF_PQ}` | gpu |
-| `CUVS_INS_BATCH` | `${CUVS_INS_BATCH:-250000}` | gpu |
-| `CUVS_GRAPH_DEGREE` | `${CUVS_GRAPH_DEGREE:-0}` | gpu |
-| `CUVS_INT_GRAPH_DEGREE` | `${CUVS_INT_GRAPH_DEGREE:-0}` | gpu |
-| `CUVS_NN_DESCENT_NITER` | `${CUVS_NN_DESCENT_NITER:-0}` | gpu |
-| `CUVS_OMP_THREADS` | `${CUVS_OMP_THREADS:-8}` | gpu |
-| `CUVS_OMP_PLACES` | `${CUVS_OMP_PLACES:-cores}` | gpu |
-| `CUVS_OMP_PROC_BIND` | `${CUVS_OMP_PROC_BIND:-spread}` | gpu |
-| `IDB_DIR` | `${IDB_DIR:-$RA_HOME/app/idb}` | intraday-writedown |
-| `IDB_PORT` | `${IDB_PORT:-5015}` | intraday-writedown |
-| `CHAINED_RDB_PORT` | `${CHAINED_RDB_PORT:-5017}` | intraday-writedown |
-| `FLUSH_INTV_MIN` | `${FLUSH_INTV_MIN:-5}` | intraday-writedown |
-| `MCP_HOST` | `${MCP_HOST:-127.0.0.1}` | mcp |
-| `MCP_PORT` | `${MCP_PORT:-8000}` | mcp |
-| `MCP_TRANSPORT` | `${MCP_TRANSPORT:-streamable-http}` | mcp |
-| `MCP_LOG_LEVEL` | `${MCP_LOG_LEVEL:-INFO}` | mcp |
-| `MCP_SERVER_NAME` | `${MCP_SERVER_NAME:-KDBX_MCP_Server}` | mcp |
-| `MCP_TOON_OUTPUT` | `${MCP_TOON_OUTPUT:-1}` | mcp |
-| `MCP_AUTOSTART` | `${MCP_AUTOSTART:-1}` | mcp |
-| `MCP_UV` | `${MCP_UV:-uv}` | mcp |
-| `EMBED_DEVICE` | `${EMBED_DEVICE-cpu}` | mcp |
-| `QR_PORT` | `${QR_PORT:-5018}` | query-scaling |
-| `REST_PORT` | `${REST_PORT:-5019}` | query-scaling |
-| `REST_GW_COUNT` | `${REST_GW_COUNT:-1}` | query-scaling |
-| `PARALLEL_PORT_RANGE_START` | `${PARALLEL_PORT_RANGE_START:-5040}` | query-scaling |
-| `REQ_TIMEOUT` | `${REQ_TIMEOUT:-90}` | query-scaling |
-| `MAX_QUEUE_DEPTH` | `${MAX_QUEUE_DEPTH:-100}` | query-scaling |
+| `RA_HOME` | `$RA_HOME` | core |
+| `RA_CORE` | `$RA_HOME/core` | core |
+| `ROOT_DIR` | `$RA_HOME` | core |
+| `SCHEMA_DIR` | `$RA_HOME/samples/schemas` | core |
+| `CATALOG_FILE` | `$RA_HOME/config/catalog.q` | core |
+| `SAMPLE_DATA` | `$RA_HOME/samples/data` | core |
+| `FH_ANALYTIC_DIR` | `$RA_HOME/samples/data/fh-analytics` | core |
+| `ANALYTIC_DIR` | `$RA_HOME/samples/analytics` | core |
+| `RTE_ENRICH_FILE` | `$RA_HOME/samples/enrichments/enrich-sample.q` | core |
+| `TPLOG_DIR` | `$RA_HOME/app/tplogs` | core |
+| `TPLOG_NAME` | `tpLog` | core |
+| `HDB_DIR` | `$RA_HOME/app/hdb` | core |
+| `PROCESS_LOG_DIR` | `$RA_HOME/app/proclogs` | core |
+| `LOG_LEVEL` | `info` | core |
+| `LOG_STDOUT` | `0` | core |
+| `LOG_FILE` | `1` | core |
+| `TICK_PORT` | `5010` | core |
+| `RDB_PORT` | `5011` | core |
+| `HDB_PORT` | `5012` | core |
+| `GW_PORT` | `5013` | core |
+| `FH_PORT` | `5014` | core |
+| `RTE_PORT` | `5016` | core |
+| `FH_TIMER` | `60000` | core |
+| `QUERY_TIMEOUT` | `60` | core |
+| `REALTIME_PERSIST` | `1` | core |
+| `TLS_MODE` | `0` | core |
+| `METRICS_ENABLED` | `0` | core |
+| `TLS_FLAG` | `` {[] m:.res.env`TLS_MODE; $[(0<count m)&not m~enlist "0";"... `` | core |
+| `PERSIST_FLAG` | `` {[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"-noPersist ... `` | core |
+| `RELOAD_CONCURRENCY` | `2` | batch-ingest |
+| `RELOAD_STAGGER_SECS` | `0` | batch-ingest |
+| `INGEST_PORT` | `5020` | doc-ingest |
+| `INGEST_TOKENIZE` | `1` | doc-ingest |
+| `INGEST_PYTHON` | `` {[] $[count p:.res.env`DM_PYTHON;p;"$RA_HOME/components/d... `` | doc-ingest |
+| `PYKX_Q` |  | doc-ingest |
+| `AIU_LIB` | `$RA_HOME/components/dual-mode/utils/ai_utilities.q` | dual-mode |
+| `EMBED_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | dual-mode |
+| `EMBED_DIMS` | `384` | dual-mode |
+| `EMBED_METRIC` | `CS` | dual-mode |
+| `EMBED_PASSAGE_PREFIX` |  | dual-mode |
+| `EMBED_QUERY_PREFIX` |  | dual-mode |
+| `EMBED_HNSW_M` |  | dual-mode |
+| `EMBED_HNSW_EFC` |  | dual-mode |
+| `EMBED_HNSW_EFSEARCH` |  | dual-mode |
+| `SEARCH_PARAM_MODE` | `permissive` | dual-mode |
+| `VECTOR_HDB_COUNT` | `1` | dual-mode |
+| `INDEX_PER_HDB` | `0` | dual-mode |
+| `DM_PYTHON` |  | dual-mode |
+| `HF_HUB_OFFLINE` | `1` | dual-mode |
+| `TRANSFORMERS_OFFLINE` | `1` | dual-mode |
+| `SCHEMA_DIR` | `` {[] o:.res.env`SCHEMA_DIR; $[count o;o,":";""],"$RA_HOME/... `` | dual-mode |
+| `CUVS_ENABLE` | `1` | gpu |
+| `CUVS_HDB_COUNT` | `1` | gpu |
+| `CAGRA_INDEX_HOME` | `` {[] d:.res.env`HDB_DIR; d:$["/"~last d;-1_d;d]; ((last wh... `` | gpu |
+| `CUVS_LIB_PATH` |  | gpu |
+| `CUVS_GPU_ID` | `0` | gpu |
+| `CUVS_INDEX_NAME` | `cagra0` | gpu |
+| `CUVS_BUILD_ALGO` | `IVF_PQ` | gpu |
+| `CUVS_INS_BATCH` | `250000` | gpu |
+| `CUVS_GRAPH_DEGREE` | `0` | gpu |
+| `CUVS_INT_GRAPH_DEGREE` | `0` | gpu |
+| `CUVS_NN_DESCENT_NITER` | `0` | gpu |
+| `CUVS_OMP_THREADS` | `8` | gpu |
+| `CUVS_OMP_PLACES` | `cores` | gpu |
+| `CUVS_OMP_PROC_BIND` | `spread` | gpu |
+| `CUVS_LIB_DIR` | `` {[]   if[count p:.res.env`CUVS_LIB_PATH; :p];   h:.res.en... `` | gpu |
+| `IDB_DIR` | `$RA_HOME/app/idb` | intraday-writedown |
+| `IDB_PORT` | `5015` | intraday-writedown |
+| `CHAINED_RDB_PORT` | `5017` | intraday-writedown |
+| `FLUSH_INTV_MIN` | `5` | intraday-writedown |
+| `MCP_HOST` | `127.0.0.1` | mcp |
+| `MCP_PORT` | `8000` | mcp |
+| `MCP_TRANSPORT` | `streamable-http` | mcp |
+| `MCP_LOG_LEVEL` | `INFO` | mcp |
+| `MCP_SERVER_NAME` | `KDBX_MCP_Server` | mcp |
+| `MCP_TOON_OUTPUT` | `1` | mcp |
+| `MCP_AUTOSTART` | `1` | mcp |
+| `MCP_UV` | `uv` | mcp |
+| `EMBED_DEVICE` | `cpu` | mcp |
+| `QR_PORT` | `5018` | query-scaling |
+| `REST_PORT` | `5019` | query-scaling |
+| `REST_GW_COUNT` | `1` | query-scaling |
+| `PARALLEL_PORT_RANGE_START` | `5040` | query-scaling |
+| `REQ_TIMEOUT` | `90` | query-scaling |
+| `MAX_QUEUE_DEPTH` | `100` | query-scaling |

@@ -32,7 +32,31 @@
 .dm.isWriter:{[i;s] i[`name] in .dm.writer s};
 .dm.scaled:{[s] any s[`role]=`HDB_N};
 
-.comp.derive:(enlist `SCHEMA_DIR)!enlist {[] o:.res.env`SCHEMA_DIR; $[count o;o,":";""],"$RA_HOME/components/dual-mode/schemas"};
+// Settings (component.env keeps a copy for launch.sh). The producer (scripts/embed_text.py) and the query side
+// (scripts/embed_query.py, the MCP server) must agree on model, dimension, metric and prefixes; set EMBED_MODEL,
+// EMBED_DIMS and EMBED_*_PREFIX together.
+.comp.defaults[`AIU_LIB]:"$RA_HOME/components/dual-mode/utils/ai_utilities.q";
+.comp.defaults[`EMBED_MODEL]:"sentence-transformers/all-MiniLM-L6-v2";
+.comp.defaults[`EMBED_DIMS]:"384";
+.comp.defaults[`EMBED_METRIC]:"CS";                  // CS (cosine) | L2 | IP
+.comp.defaults[`EMBED_PASSAGE_PREFIX]:"";            // asymmetric models need e.g. "passage: "
+.comp.defaults[`EMBED_QUERY_PREFIX]:"";              // ... and "query: "
+// HNSW tunables, empty = library defaults (M=32, efConstruction=64, efSearch=2*n). M and efC are baked at build
+// time (reload-hdb.sh --rebuild); efSearch applies on restart.
+.comp.defaults[`EMBED_HNSW_M]:"";
+.comp.defaults[`EMBED_HNSW_EFC]:"";
+.comp.defaults[`EMBED_HNSW_EFSEARCH]:"";
+// permissive: a missing `table or `index defaults to the vectors role and hnsw0; strict: both are required
+.comp.defaults[`SEARCH_PARAM_MODE]:"permissive";
+// With query-scaling: how many worker HDBs hold the indexes (the first N; empty = all). INDEX_PER_HDB=1 makes
+// every vector HDB its own writer (N builds, N copies) instead of HDB_0 writing and the rest reading its copy.
+.comp.defaults[`VECTOR_HDB_COUNT]:"1";
+.comp.defaults[`INDEX_PER_HDB]:"0";
+.comp.defaults[`DM_PYTHON]:"";                       // the embedding scripts' Python: empty = .venv, else python3
+.comp.defaults[`HF_HUB_OFFLINE]:"1";                 // offline model loading (scripts/prestage-models.sh)
+.comp.defaults[`TRANSFORMERS_OFFLINE]:"1";
+// The text-contract schemas join the core's (core's SCHEMA_DIR, then ours), unless the environment sets it
+.comp.defaults[`SCHEMA_DIR]:{[] o:.res.env`SCHEMA_DIR; $[count o;o,":";""],"$RA_HOME/components/dual-mode/schemas"};
 .comp.catalog:enlist "components/dual-mode/src/catalog-ext.q";
 
 // Every HDB gets hdb-ext.q, with -buildIndex on the vector ones and -vectorWriter on the writer(s).

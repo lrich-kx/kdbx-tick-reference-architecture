@@ -13,14 +13,14 @@ do not invent new columns.
 | `<any dir>/component.q` | An out-of-repo component (an add-on), loaded with `-extra` |
 | `core/scripts/resolve.q` | The resolver: loads the files, resolves, validates, writes the outputs |
 
-A `component.q` is **plain q**: it sets `.comp.*` values and defines any helper functions its lambdas use.
+A `component.q` is **plain q**: it sets `.comp.*` values and defines any helper functions its functions use.
 `.comp.dir` is the component's own directory while it loads (`$RA_HOME/components/<c>` in the repo, the
 absolute path for `-extra`). It must not read the environment at load time; lambdas run at resolve time and
 read settings with `.res.env`.
 
 ```
-q core/scripts/resolve.q [-show] [-out <dir>] [-components c,...|all] [-extra dir,...] [-scale n]
-                         [-env file] [-hostMode local|service]
+q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
+                         [-scale n] [-hostMode local|service]
 ```
 
 In order, the resolver:
@@ -31,32 +31,35 @@ In order, the resolver:
    replacements, expands instances, fills needs, binds extensions, validates, and writes the outputs (§5).
 
 `-scale` sets `RA_SCALE` (default 1). The flags are not `-c`/`-m`/`-e`/`-x` because q reserves those;
-`stack.sh` takes the short forms and passes these. `-show` prints the resolved stack (§5); `-out` writes it.
+`stack.sh` takes the short forms and passes these; its `-e <file>` sources the file (with `set -a`) before
+calling the resolver, which reads no files of settings itself (`-env` is refused). `-show` prints the
+resolved stack (§5), `-show settings` the settings (§1a); `-out` writes it.
 
-## 1a. Settings: the env files, read by the resolver (ticket 06 replaces them)
+## 1a. Settings: `.comp.defaults`, overridden by the environment
 
-The files, in order: `-env` (the user's), `samples/env/core.env`, each `components/<c>/component.env`
-in dependency order, each `<dir>/component.env`. A missing component.env declares nothing.
+Each component's `.comp.defaults` is a dictionary of setting name to default: a string, or a niladic
+function. Anything else is refused, naming the component and setting. The resolver composes them:
 
-- A line is blank, a `#` comment, or `export NAME=VALUE`. VALUE is `"double-quoted"`, `'single-quoted'`
-  (literal) or a bare word, optionally followed by a `# comment`. Anything else is refused with
-  `file:line`.
-- **`"${NAME:-default}"` on its own name fills a gap:** an earlier file, or the caller's environment,
-  wins, as in bash. `${NAME-default}` is read the same way. Any other value assigns.
-- Values expand as each line is read (`$VAR`, `${VAR}`, `${VAR:-d}`), **except `$RA_HOME`, which stays
-  symbolic** all the way to `stack.json`; the runner and renderers place it. `$(pwd)` means `$RA_HOME`.
-  `$COMPONENT_DIR` is the file's own directory.
-- Any other `$(...)` is shell, which the resolver does not run. In a default it is deferred: the
-  component's `.comp.default` must supply it (gpu's `CAGRA_INDEX_HOME`), or the resolve fails naming the
-  line. Outside a default it is refused.
-- Every name a file declares is a **runtime setting**: written, with its value, to `stack.env` and
-  `stack.json`'s `env`.
+1. `RA_HOME` is `$RA_HOME`, **symbolic** all the way to `stack.json`; the runner and renderers place it.
+2. **Plain defaults**, in component order: a name already known is skipped (the first component to
+   declare it wins); otherwise the environment's value if it is non-empty, else the string with each `$VAR`
+   expanded against the settings known so far (falling back to the environment). There is no `${...}`.
+   A component writes its own paths with `.comp.dir` or `$RA_HOME`; there is no `$(pwd)` or `$COMPONENT_DIR`.
+3. `RA_SCALE` (`-scale`, else the environment, else 1), `S_FLAG` (0) and `RA_COMPONENTS` (the stack's
+   components, space-separated, core excluded).
+4. **Computed defaults**, in component order, then key order: unless the environment set the name, the
+   function's result (a string) is its value, replacing any earlier default. Functions read settings with
+   `.res.env`. Core's `TLS_FLAG` and `PERSIST_FLAG`, dual-mode's `SCHEMA_DIR` (core's value, `:`, its own
+   schemas), gpu's `CAGRA_INDEX_HOME` and `CUVS_LIB_DIR`. A function that fails, or returns no string, is
+   refused, naming the component and setting.
 
-Then, per component in order:
-- `.comp.default` (a dictionary of setting name to niladic function) fills each setting that is still
-  empty, and declares it;
-- `.comp.derive` (the same shape) always computes it: core's `TLS_FLAG` and `PERSIST_FLAG`, dual-mode's
-  `SCHEMA_DIR` (the core value, `:`, its own schemas).
+Every name a `.comp.defaults` declares is a **runtime setting**: written, with its value, to `stack.env` and
+`stack.json`'s `env` when non-empty. `-show settings` prints `setting value source`, `source` being `env`,
+the component whose default it is, `-scale`, or `resolver`.
+
+`components/<c>/component.env` and `samples/env/core.env` are copies kept for the bash launcher until it
+is retired; the resolver does not read them, and `tests/test_components.py` checks each name they export
+has a default.
 
 ## 1b. Nick's manifest fields
 
@@ -117,7 +120,7 @@ names (`-hdbPort 5012 -hdbHost hdb`).
 ### 2.4 Arg items
 
 An arg item is either:
-- a **string token**: `"$VAR"` and `"${VAR}"` expand from the composed settings. If the whole token is a
+- a **string token**: `"$VAR"` expands from the composed settings. If the whole token is a
   single `$VAR`, its value is **word-split on spaces** (bash-unquoted semantics: `$PERSIST_FLAG` =
   `"-noPersist 1"` becomes two tokens, and empty becomes no token);
 - `.res.when[cond; tokens]`: `cond` a setting name (on when non-empty and not `0`) or, until ticket 07, a
@@ -132,7 +135,7 @@ An arg item is either:
 ### 2.6 The rest of a component
 
 - `.comp.catalog`: q files every q process loads (`RA_EXT_ALL`), in component order.
-- `.comp.default`, `.comp.derive`: §1a.
+- `.comp.defaults`: §1a.
 - `.res.prepare` `` `op`args `` (stack-level, `when {[s]}` optional) or `` `op`role`when`args `` (per
   instance; `when` and `args` may be `{[i;s]}`). Ops: `mkdir`, `link`, `rm`, `unlink`. Ticket 12 removes it.
 
@@ -179,12 +182,13 @@ order-preserving within one).
 ## 6. Validation
 
 The resolver refuses, naming the component and row (or the instances) and what to change:
-an unknown column; a table that is not a table; a `.comp.core` of another major; a duplicate role without
+an unknown column; a table that is not a table; a `.comp.defaults` that is not a dictionary, a default
+that is neither a string nor a function, or a function that fails; a `.comp.core` of another major; a duplicate role without
 `replace`; a `replace` with no original; a bad `expose`; a scaled role without `_N` or vice versa; a scale
 setting that is not a number; a bad `port`; a need without `arg` or `provides`; a need nothing provides (not
 optional); several matches without `many`; two extensions setting one column on one instance; two instances
 on one port; two instances writing one directory; a `wait` cycle. `tests/resolver/negative/` has one case
-for each.
+for each, and `negative.sh` checks that `-env` is refused.
 
 ## 6a. Renderers (`core/scripts/render.q`)
 

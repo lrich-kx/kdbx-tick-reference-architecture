@@ -8,3 +8,4 @@
   `OMP_NUM_THREADS`OMP_PLACES`OMP_PROC_BIND!("$GPU_OMP_THREADS";"$GPU_OMP_PLACES";"$GPU_OMP_PROC_BIND");
   (enlist `limits)!enlist (enlist `$"nvidia.com/gpu")!enlist 1;     // k8s-shaped, as the helm renderer reads it
   (enlist `nodeSelector)!enlist (enlist `accelerator)!enlist "nvidia");
+.comp.defaults:`GPU_OMP_THREADS`GPU_OMP_PLACES`GPU_OMP_PROC_BIND!("8";"cores";"spread");

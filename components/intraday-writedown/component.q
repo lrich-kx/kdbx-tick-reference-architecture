@@ -19,6 +19,15 @@
 // The core RDB becomes the writedown RDB (a replacement); an IDB serves the flushed int-partitions; a
 // CHAINED_RDB takes over providing `rdb, so the GW's -rdbPort finds it with no rewiring. Nothing here names
 // another component's instance: the IDB, the TP and the HDBs are found by what they provide.
+
+// Settings (component.env keeps a copy for launch.sh). IDB_DIR holds the int-partitions
+// (<IDB_DIR>/today/<i>/<table>/) and the flush watermark; FLUSH_INTV_MIN is the flush cadence in minutes, and
+// so the writedown RDB's maximum data-loss window.
+.comp.defaults[`IDB_DIR]:"$RA_HOME/app/idb";
+.comp.defaults[`IDB_PORT]:"5015";                    // the intraday database (the `idb tier)
+.comp.defaults[`CHAINED_RDB_PORT]:"5017";            // the query-role RDB (the `rdb tier)
+.comp.defaults[`FLUSH_INTV_MIN]:"5";
+
 .comp.roles:flip `name`script`port`args`provides`writes`replace!flip (
   (`IDB; "components/intraday-writedown/src/idb.q"; `IDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-idbDir";"$IDB_DIR";"-schemaDir";"$SCHEMA_DIR");

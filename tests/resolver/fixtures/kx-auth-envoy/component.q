@@ -17,3 +17,6 @@
   ("$KX_AUTH_MODULES/auth=/opt/kx/mod/kx/auth";
    "$KX_AUTH_MODULES/rbac=/opt/kx/mod/kx/rbac";
    "$KX_AUTH_ENVOY_DIR/q-scripts:rw"));
+// Defaults mirror the real add-on's. The modules are stubs here; the real add-on points at kx-auth's.
+.comp.defaults:`KX_AUTH_ENVOY_DIR`DEMO_USERPASS`HEALTHCHECK_CREDS_FILE`KX_AUTH_MODULES!(
+  .comp.dir; "$KX_AUTH_ENVOY_DIR/.run/userpass"; "$KX_AUTH_ENVOY_DIR/.run/healthcheck.creds"; "$KX_AUTH_ENVOY_DIR/modules/kx");

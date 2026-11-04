@@ -6,3 +6,4 @@
   (`RTE_GPU; "core/src/rte.q"; `RTE_GPU_PORT; ("-schemaDir";"$SCHEMA_DIR";"-enrichFile";.comp.dir,"/enrich-gpu.q"));
 .comp.needs:flip `role`arg`provides!flip enlist (`RTE_GPU; "-tpPort"; `tickerplant);
 .comp.extend:flip `role`resources!flip enlist (`RTE_GPU; (enlist `limits)!enlist (enlist `$"nvidia.com/gpu")!enlist 2);
+.comp.defaults:`RTE_GPU_PORT`GPU_RUNTIME_ROLES!("5030";"RTE_GPU");

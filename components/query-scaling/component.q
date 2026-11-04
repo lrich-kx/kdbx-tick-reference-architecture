@@ -21,6 +21,15 @@
 // worker's own partner by `pair`. The leader RDB's -hdbPort widens by itself: it needs every hdb-store.
 // The REST adapters share one port (SO_REUSEPORT) and are the stack's REST front door, so they are public;
 // the core GW drops its own listener (-noRest 1) because something provides `rest-adapter.
+
+// Settings (component.env keeps a copy for launch.sh). The worker count is RA_SCALE (-scale).
+.comp.defaults[`QR_PORT]:"5018";                     // the query router
+.comp.defaults[`REST_PORT]:"5019";                   // HTTP port every REST adapter shares (SO_REUSEPORT, -p rp,PORT)
+.comp.defaults[`REST_GW_COUNT]:"1";                  // REST adapters, scaled independently of the workers
+.comp.defaults[`PARALLEL_PORT_RANGE_START]:"5040";   // worker i: base+3i (RDB_i), base+3i+1 (HDB_i), base+3i+2 (QP_i)
+.comp.defaults[`REQ_TIMEOUT]:"90";                   // gateway request timeout, seconds (keep above QUERY_TIMEOUT)
+.comp.defaults[`MAX_QUEUE_DEPTH]:"100";              // requests the router queues when every worker is busy
+
 .comp.roles:flip `name`script`port`args`provides`expose`scale!flip (
   (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `);
   (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);

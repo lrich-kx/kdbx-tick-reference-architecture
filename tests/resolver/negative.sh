@@ -21,5 +21,9 @@ for d in "$HERE"/negative/*/; do
     echo "FAIL $c (rc=$rc, wanted '$want'): $msg" | head -3; fail=$((fail+1))
   fi
 done
+# -env is gone: the caller sources the file (stack.sh -e), so the resolver refuses the flag and says so
+msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" -out "$HERE/out/negative" -env /dev/null < /dev/null 2>&1 >/dev/null); rc=$?
+if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: -env is gone: source the file"; then echo "PASS -env: $msg"; pass=$((pass+1))
+else echo "FAIL -env (rc=$rc): $msg"; fail=$((fail+1)); fi
 echo "---- negative: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
