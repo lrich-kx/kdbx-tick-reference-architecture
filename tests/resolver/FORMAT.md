@@ -99,8 +99,10 @@ launcher's golden output is byte-identical after the change.
 | `env` | dict sym!string | `()!()` | Per-process env, values with `$VAR` |
 | `after` | list of selector dicts | `()` | Explicit start ordering, in addition to the waits implied by needs |
 | `lifecycle` | symbol | `` `service `` | `` `service ``, `` `job ``, `` `cron `` (the runner starts only `service`) |
-| `expose` | symbol | `` `internal `` | `` `public `` = published to the host or ingress |
-| `files`, `ready`, `placement`, `resources`, `image`, `capabilities` | any | — | Passed through to `stack.json` for renderers. `ready` is ``(`q;expr)`` (a predicate string evaluated on the instance's port) or ``(`http;path)`` |
+| `expose` | symbol | `` `internal `` | `` `public `` = published to the host or ingress. `` `loopback `` = published on the host's 127.0.0.1 only (Compose); `internal` elsewhere |
+| `files`, `ready`, `placement`, `resources`, `image`, `capabilities` | any | — | Passed through to `stack.json` for renderers. `files` entries are `SRC[=DEST][:rw]`: SRC made available at DEST (default: the same path), read-only unless `:rw`. `ready` is ``(`q;expr)`` (a predicate string evaluated on the instance's port), ``(`http;path)``, or ``(`cmd;line)`` (a command run in the instance's container) |
+| `user` | string | `""` | The uid:gid the instance runs as, with `$VAR` (Compose `user:`) |
+| `extraPorts` | strings | `()` | Further ports the instance listens on, published as its `expose` says |
 | `replace` | boolean | `0b` | `1b`: this dict replaces the earlier role with the same `name`. Without it, a duplicate name is an error |
 
 ### 2.2 Selector dict (used by `needs`, `.res.ext`, `after`)
@@ -166,7 +168,7 @@ A table, one row per instance **before extension binding**:
 | `files` | `()` | Ext file paths (repo-relative, or absolute for out-of-repo). Appended, in registration order, to that instance's `RA_EXT_<NAME>` |
 | `stage` | `` `process `` | When the files load. `` `process ``: `RA_EXT_<NAME>`, at the role script's `.ra.extend[]`, after its definitions. `` `early ``: `RA_EXT_EARLY_<NAME>`, on the matched q instances only, before the role script defines anything (for files its definitions need, such as a module its analytics use). `` `all ``: `RA_EXT_ALL`, which **every q instance** carries (select is ignored) |
 | `args`, `needs`, `env` | empty | The extension's own argument contract, as in roles: added to each matched instance |
-| `set` | `()!()` | Overrides for pass-through keys only (`expose`, `placement`, `resources`, `image`, `files`, `ready`) on the matched instances. For example, the auth add-on sets the GW to `` `internal ``, and the GPU runtime sets `resources`/`placement`/`image`. Setting `args`, `needs`, `script` or `port` is an error |
+| `set` | `()!()` | Overrides for pass-through keys only (`expose`, `placement`, `resources`, `image`, `files`, `ready`, `schedule`, `user`, `extraPorts`) on the matched instances. For example, the auth add-on sets the GW's mounts, uid and healthcheck, and the GPU runtime sets `resources`/`placement`/`image`. Setting `args`, `needs`, `script` or `port` is an error |
 
 ### 2.9 `.res.append` and `.res.prepare`
 
@@ -249,8 +251,8 @@ already in the consumers' arguments.
 
 | Target | Resolved with | Output | Validated by |
 |---|---|---|---|
-| `compose` | `-hostMode service` | `compose.yaml`: services named `.res.svc`; `command` = CMD with `$RA_HOME` rewritten to the in-container path; `environment` = ENV + `stack.env`; `depends_on` from AFTER; `ports` only for `expose: public` | `docker compose -f … config`; live `up` best effort |
-| `helm` | `-hostMode service` | A generic chart (`core/scripts/render/helm/`) whose templates loop over `.Values.instances`. The values file is `values.json`: `stack.json` plus the image, `-raHome` and the prepare command (JSON is valid YAML). The chart has no composition logic | `helm lint`, `helm template … | kubectl apply --dry-run=client -f -` |
+| `compose` | `-hostMode service` | `compose.yaml`: services named `.res.svc`; `command` = CMD with `$RA_HOME` rewritten to the in-container path; `environment` = ENV + `stack.env`; `depends_on` from AFTER (`service_healthy` when the dependency has a healthcheck); `ports` (the port and `extraPorts`) for `expose: public`, on 127.0.0.1 for `loopback`; `volumes` from `files`, plus each `-extra` directory the instance refers to, at its own path; `healthcheck` from `` ready (`cmd) ``; `user`. A q instance also gets the repo, licence and data volume, `working_dir` and the `prepare` dependency; a `command` instance runs its own image as it is | `docker compose -f … config`; live `up` best effort |
+| `helm` | `-hostMode service` | A generic chart (`core/scripts/render/helm/`) whose templates loop over `.Values.instances`. An instance's `files` (and the `-extra` directories it refers to) are baked into an image of its own, since a cluster cannot mount the build host: the renderer writes `images/<svc>/Dockerfile` and `images/build.sh`, and the row names that image. `ready (`cmd)` is an exec readiness probe, `user` is `runAsUser`/`runAsGroup`, `extraPorts` are more container and Service ports, and `loopback` is `ClusterIP`. A `command` instance gets `args` (keeping its image's entrypoint) and none of the q mounts. The values file is `values.json`: `stack.json` plus the image, `-raHome` and the prepare command (JSON is valid YAML). The chart has no composition logic | `helm lint`, `helm template … | kubectl apply --dry-run=client -f -` |
 | `systemd` | `local` | One `<prefix>-<name>.service` per instance (`ExecStart` = CMD with an absolute q path, `Environment=`, `After=`/`Wants=` from AFTER, `PartOf=` the target) plus `<prefix>.target` that `Wants=` them all | `systemd-analyze verify` in a Rocky 9 container |
 | `supervisord` | `local` | `[group]` plus one `[program:<name>]` per instance, with `priority` from the start order | supervisor's own config loader (`ServerOptions().realize`) in a container |
 

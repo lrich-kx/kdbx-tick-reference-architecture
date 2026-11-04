@@ -68,13 +68,13 @@
 .res.tok:{[t] v:.res.tokvar t; $[null v;enlist .res.xp t;.res.split .res.env v]};   // -> list of strings
 
 // ---- registries --------------------------------------------------------------------------------
-.res.DEF:`name`role`kind`script`command`port`portToken`host`args`needs`tiers`provides`writes`produces`env`after`lifecycle`expose`files`ready`placement`resources`image`capabilities`schedule`replace!(`;`;`q;"";();"";"";`;();();`symbol$();`symbol$();`symbol$();`symbol$();()!();();`service;`internal;();();();();();();();0b);
+.res.DEF:`name`role`kind`script`command`port`portToken`host`args`needs`tiers`provides`writes`produces`env`after`lifecycle`expose`files`ready`placement`resources`image`capabilities`schedule`user`extraPorts`replace!(`;`;`q;"";();"";"";`;();();`symbol$();`symbol$();`symbol$();`symbol$();()!();();`service;`internal;();();();();();();();"";();0b);
 .res.KS:((key .res.DEF) except `replace),`index`group;
 .res.NK:`arg`tier`provides`many`required`group`hostArg`wait`env;
 .res.DEFN:`arg`tier`provides`many`required`group`hostArg`wait`env!("";`symbol$();`symbol$();0b;1b;`any;`;1b;`);
 .res.SK:`name`role`kind`tier`provides`capability;
 .res.EK:`select`when`files`stage`args`needs`env`set;
-.res.PTK:`expose`placement`resources`image`files`ready`schedule;
+.res.PTK:`expose`placement`resources`image`files`ready`schedule`user`extraPorts;
 .res.OPS:`mkdir`link`rm`unlink;
 .res.D:();
 .res.reg:{[t;d] .res.D,:enlist (t;d)};
@@ -587,7 +587,7 @@
   core:raze read0 hsym `$home,"/core/VERSION"; core:core where not core in " \t";
   cs:`$opt`components; if[cs~enlist `all;cs:.res.allc home];
   .res.addc[home;core] each cs;
-  xs:opt`extra;
+  xs:opt`extra; .res.extras:$[count xs;xs;()];
   // settings: -env first (it assigns), then the defaults in load order
   .res.V[`RA_HOME]:"$RA_HOME";
   ef:opt`env; if[count ef;.res.from:"-env"; .res.envFile[first ef;"";1b]];
@@ -648,7 +648,7 @@
   .res.wr[od,"/stack.modules";string .res.mods];
   js:{[res;i]
     r:.res.row i; x:res i;
-    pass:(`script`command`files`ready`placement`resources`image`capabilities`schedule`tiers`provides`writes`produces) where not 0=count each (r`script`command`files`ready`placement`resources`image`capabilities`schedule`tiers`provides`writes`produces);
+    pass:(`script`command`files`ready`placement`resources`image`capabilities`schedule`user`extraPorts`tiers`provides`writes`produces) where not 0=count each (r`script`command`files`ready`placement`resources`image`capabilities`schedule`user`extraPorts`tiers`provides`writes`produces);
     d:`name`role`kind`lifecycle`expose`port`portToken`host`svc`group`index`after`env`cmd!(string r`name;string r`role;string r`kind;string r`lifecycle;string r`expose;$[count r`port;"J"$r`port;0N];r`portToken;r`host;.res.svc r`name;string r`group;r`index;string x 1;(`symbol$())!();x 0);
     d[`env]:x 3;
     d[`after]:string x 1;
@@ -659,7 +659,7 @@
     .j.j d}[res] each ord;
   pjs:{.j.j `op`args!(x 0;x 1)} each steps;
   envd:rv!.res.env each rv;
-  top:"{\"instances\":[",(",\n" sv js),"],\"prepare\":[",(",\n" sv pjs),"],\"env\":",(.j.j envd),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string .res.comps),",\"modules\":",(.j.j string .res.mods),"}";
+  top:"{\"instances\":[",(",\n" sv js),"],\"prepare\":[",(",\n" sv pjs),"],\"env\":",(.j.j envd),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string .res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
   .res.wr[od,"/stack.json";enlist top];};
 
 .res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{-2 "resolve: internal error: ",x; exit 1}]; exit 0};

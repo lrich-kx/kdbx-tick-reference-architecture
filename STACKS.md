@@ -128,12 +128,16 @@ is its own directory, and in its `component.env`, `$COMPONENT_DIR` is.
 The worked example is the kx-auth Envoy gateway, in `tests/resolver/fixtures/kx-auth-envoy/roles.q`:
 - two extensions on whatever provides `gateway`: an `early`-stage file that loads the auth modules
   before the GW defines its analytics (which kx.auth wraps at definition), and a `process`-stage
-  file that activates them after, with its settings and `set expose internal` so only the proxy
-  is public;
+  file that activates them after, with its settings and, through `set`, everything the GW's
+  container needs: the modules as `files` mounts, the uid as `user`, a `ready` healthcheck;
 - the same `expose internal` on whatever provides `rest-adapter`, because query-scaling serves REST
   there and a proxy is only a boundary if it is the sole way in;
-- `ENVOY`, a `command` role whose needs arrive as env vars (`KX_GATEWAY_ADDR`);
-- `KEYCLOAK`, an `external` role: an address, never started.
+- `ENVOY` and `KEYCLOAK`, `command` roles: any program in its own image, with its config as
+  `files` and further listeners as `extraPorts`. Envoy's needs arrive as env vars (`KX_GATEWAY_ADDR`).
+
+Rendered for Compose, that is the whole project: `tests/resolver/render-addon.sh` checks the mounts,
+healthcheck, uid and ports Compose reads back. The add-on's directory is mounted at its own path on
+the instances that refer to it, so the absolute paths the resolver wrote hold in the container.
 
 A GPU node is the smallest add-on: one more instance of the core RTE script with its own enrichment,
 carrying the `gpu-runtime` capability that a second add-on dresses with GPU env, resources and image
@@ -162,7 +166,7 @@ means to change (diff the two `stack.json` files), and `compose-live.sh <stack> 
 | Wiring | `local` | `service`: service names | `service`: service names | `local` | `local` |
 | Order | waits for each `after` port | `depends_on` (started) | init container waits for each `after` port | `After=`, `Wants=` | `priority` only |
 | Data | host directories; runs `stack.prepare` | volume `data` at `/data`, seeded owned by `kx`; one-shot `prepare` service | one PVC at `/data`; `prepare` Job; `fsGroup` | host directories | host directories |
-| Published | everything binds the host | `ports:` for `expose public` only | `LoadBalancer` for public, `ClusterIP` otherwise | everything binds the host | everything binds the host |
+| Published | everything binds the host | `ports:` for `expose public`, on 127.0.0.1 for `loopback` | `LoadBalancer` for public, `ClusterIP` otherwise | everything binds the host | everything binds the host |
 | Ready | port open | running | `ready` → readiness probe, else TCP | started | started |
 | Restart | none | `on-failure` | `Always` | `on-failure` | `unexpected` exits |
 | Jobs, cron | skipped | jobs behind profile `jobs`; cron not rendered | `Job`, `CronJob` | oneshot units; no timers | not rendered |
@@ -232,4 +236,4 @@ Not yet transcribed into contracts:
 
 | Add-on | Repository | Attaches by | Status |
 |---|---|---|---|
-| kx-auth Envoy gateway | gitlab `kx-auth`, `public/demos/envoy-gateway` | an extension on `gateway` and `rest-adapter`; roles `ENVOY` (`command`) and `KEYCLOAK` (`external`) | Modelled as `tests/resolver/fixtures/kx-auth-envoy`; the demo's move onto this model is KXI-74945 |
+| kx-auth Envoy gateway | gitlab `kx-auth`, `public/demos/envoy-gateway` | extensions on `gateway` and `rest-adapter`; roles `ENVOY` and `KEYCLOAK` (`command`) | Modelled as `tests/resolver/fixtures/kx-auth-envoy`, with the same contract; the demo runs on this model (KXI-74945), Compose fully rendered |

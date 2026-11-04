@@ -34,6 +34,11 @@ spec:
     - name: q
       port: {{ int $i.port }}
       targetPort: q
+{{- range $n, $p := ($i.extraPorts | default list) }}
+    - name: {{ printf "x%d" $n | quote }}
+      port: {{ int $p }}
+      targetPort: {{ printf "x%d" $n | quote }}
+{{- end }}
 {{- end }}
 {{- else if eq $lc "job" }}
 apiVersion: batch/v1

@@ -28,14 +28,16 @@ rh:{ssr[ssr[x;"${RA_HOME}";raHome];"$RA_HOME";raHome]};
 svcOf:{ssr[lower x;"_";"-"]};
 envd:{$[99h=type x;(string key x)!rh each str each value x;()!()]};
 
-norm:{[r] `name`svc`kind`lc`port`after`env`cmd`expose`image`sched`ready`res!(
+norm:{[r] `name`svc`kind`lc`port`after`env`cmd`expose`image`sched`ready`res`files`user`xports!(
   str r`name; str g[r;`svc;svcOf str r`name]; str g[r;`kind;"q"]; str g[r;`lifecycle;"service"];
   $[(::)~p:g[r;`port;::];0N;null p:"j"$p;0N;p]; strs g[r;`after;()]; envd g[r;`env;()!()];
   rh each strs g[r;`cmd;()]; str g[r;`expose;"internal"]; $[(::)~i:g[r;`image;::];"";str i];
-  str g[r;`schedule;"0 0 * * *"]; strs g[r;`ready;()]; g[r;`resources;::])};
+  str g[r;`schedule;"0 0 * * *"]; strs g[r;`ready;()]; g[r;`resources;::];
+  rh each strs g[r;`files;()]; str g[r;`user;""]; "J"$strs g[r;`extraPorts;()])};
 ins:norm each rows;
 ins:ins where not "external"~/:ins@\:`kind;          // externals are not rendered
 senv:envd doc`env;                                    // stack-level env (appended settings)
+extras:strs g[doc;`extras;()];                        // -extra add-on directories, as absolute host paths
 nameToSvc:(ins`name)!ins`svc;
 isLc:{[l] ins where l~/:ins`lc};
 svcs:isLc "service";jobs:isLc "job";crons:isLc "cron";
@@ -52,23 +54,45 @@ join:{[sep;l] $[0=count l;"";sep sv l]};
 
 // ---- compose -------------------------------------------------------------------------------------------
 dollar:{ssr[x;"$";"$$"]};                             // compose interpolates $; keep literal
+// A `files entry is SRC[=DEST][:rw]: a bind mount of SRC at DEST (default: the same path), read-only unless :rw.
+mountOf:{[f] rw:f like "*:rw"; f:$[rw;-3_f;f]; i:f?"="; src:i#f; dst:$[i<count f;(i+1)_f;src];
+  "      - ",jq src,":",dst,$[rw;"";":ro"]};
+// The add-on directories an instance refers to (in its command, env or files), mounted at their own path, so the
+// absolute paths the resolver wrote for an out-of-repo component hold in the container too.
+extrasOf:{[r] t:" " sv (r`cmd),(value r`env),r`files; extras where {[t;x] 0<count t ss x}[t] each extras};
+// `ready (`cmd;"...") is a command run in the container; the q and http forms are not rendered here.
+healthOf:{[r] rd:r`ready; $[(2=count rd)&"cmd"~first rd;
+  ("    healthcheck:";"      test: [\"CMD-SHELL\", ",(jq dollar last rd),"]";
+   "      interval: 2s";"      timeout: 5s";"      retries: 60");()]};
+healthy:{[n] any n~/:(svcs`name) where 0<count each healthOf each svcs};
+// public: on every interface; loopback: on 127.0.0.1 only, reachable from the host but not the network
+portsOf:{[r] ps:(enlist r`port),r`xports; ps:ps where not null ps;
+  $[0=count ps;();"public"~r`expose;(enlist "    ports:"),{"      - ",jq (string x),":",string x} each ps;
+    "loopback"~r`expose;(enlist "    ports:"),{"      - ",jq "127.0.0.1:",(string x),":",string x} each ps;()]};
 composeSvc:{[r;job]
+  q:(enlist "q")~r`kind;                              // a `command role is any program, in its own image
   l:enlist "  ",(r`svc),":";
   l,:enlist "    image: ",jq $[count r`image;r`image;image];
   l,:("    init: true";"    restart: ",$[job;"\"no\"";"on-failure"]);
   if[job;l,:("    profiles: [jobs]")];
-  l,:enlist "    working_dir: ",jq raHome;
-  l,:enlist "    command: [",(join[", ";jq each dollar each cmdOf r]),"]";
+  if[count r`user;l,:enlist "    user: ",jq dollar r`user];
+  if[q;l,:enlist "    working_dir: ",jq raHome];
+  if[count r`cmd;l,:enlist "    command: [",(join[", ";jq each dollar each cmdOf r]),"]"];
   e:(enlist["TZ"]!enlist "UTC"),envOf r;
   l,:enlist "    environment:";
   l,:{"      ",(jq x),": ",jq dollar y}'[key e;value e];
-  l,:("    depends_on:";"      prepare:";"        condition: service_completed_successfully");
-  if[count d:deps r;l,:raze {("      ",x,":";"        condition: service_started")} each d];
-  if["public"~r`expose;if[not null r`port;l,:("    ports:";"      - ",jq (string r`port),":",string r`port)]];
-  l,:("    volumes:";
-      "      - ${KX_LICENSE_FILE:-${HOME}/.kx/kc.lic}:/run/secrets/kx/kc.lic:ro";
-      "      - ${RA_REPO:-.}:",raHome,":ro";
-      "      - data:",dataDir);
+  d:distinct (r`after) where (r`after) in svcs`name;  // as deps, by instance name
+  if[q|count d;l,:enlist "    depends_on:"];
+  if[q;l,:("      prepare:";"        condition: service_completed_successfully")];
+  l,:raze {("      ",(nameToSvc x),":";"        condition: ",$[healthy x;"service_healthy";"service_started"])} each d;
+  l,:healthOf r;
+  l,:portsOf r;
+  v:$[q;("      - ${KX_LICENSE_FILE:-${HOME}/.kx/kc.lic}:/run/secrets/kx/kc.lic:ro";
+         "      - ${RA_REPO:-.}:",raHome,":ro";
+         "      - data:",dataDir);()];
+  v,:{"      - ",jq x,":",x,":ro"} each extrasOf r;
+  v,:mountOf each r`files;
+  if[count v;l,:(enlist "    volumes:"),v];
   l};
 // The data directories every container needs before it starts: the values of each row's declared
 // `writes vars and PROCESS_LOG_DIR, then the stack's prepare steps. Bare metal does this in the runner;
@@ -144,9 +168,37 @@ renderSuper:{
 // -raHome, the stack env, the image, and the same prepare command Compose runs (the chart runs it as a Job).
 symk:{(`$key x)!value x};                             // .j.j needs symbol keys
 helmRow:{[r] if[`cmd in key r;r[`cmd]:rh each strs r`cmd]; if[`env in key r;r[`env]:symk envd r`env]; r};
+// A cluster cannot mount this host, so an instance's `files (and the -extra directories it refers to) are baked
+// into an image of its own: its image plus each SRC copied to DEST, the add-on directories and :rw entries owned
+// by its `user (so it can read what it ships, credentials included). The renderer
+// writes each image's Dockerfile and images/build.sh, which builds them all with named build contexts; the
+// instance's row then names that image.
+imgBuilds:();
+imgOf:{[n]
+  fs:n`files; xs:extrasOf n;
+  if[("external"~n`kind)|0=(count fs)+count xs;:""];
+  d:outDir,"/images/",n`svc; system "mkdir -p ",d;
+  own:$[count n`user;" --chown=",n`user;""];
+  c:(); l:enlist "FROM ",$[count n`image;n`image;image];
+  k:0; while[k<count xs; c,:enlist "x",(string k),"=",xs k; l,:enlist "COPY",own," --from=x",(string k)," / ",(xs k),"/"; k+:1];
+  k:0; while[k<count fs;
+    f:fs k; rw:f like "*:rw"; f:$[rw;-3_f;f]; i:f?"="; src:i#f; dst:$[i<count f;(i+1)_f;src];
+    t:type key hsym `$src; nm:"f",string k;
+    if[not t in -11 11h;die "files: ",src," not found (",(n`name),")"];
+    $[t=-11h;
+      [pp:"/" vs src; c,:enlist nm,"=","/" sv -1_pp; l,:enlist "COPY",$[rw;own;"" ]," --from=",nm," ",(last pp)," ",dst];
+      [c,:enlist nm,"=",src; l,:enlist "COPY",$[rw;own;""]," --from=",nm," / ",dst,"/"]];
+    k+:1];
+  (hsym `$d,"/Dockerfile") 0: l;
+  tag:prefix,"-",(n`svc),":addon";
+  imgBuilds,:enlist "docker buildx build --load -q -t ",tag," ",(" " sv {"--build-context ",x} each c)," ",d;
+  tag};
 renderHelm:{
-  v:`image`raHome`dataDir`env`prepareCmd`instances!(image;raHome;dataDir;symk senv;prepCmd[];helmRow each rows);
+  rs:{[r;n] t:imgOf n; if[count t;r[`image]:t]; helmRow r}'[rows;norm each rows];
+  v:`image`raHome`dataDir`env`prepareCmd`instances!(image;raHome;dataDir;symk senv;prepCmd[];rs);
   out["values.json";enlist .j.j v];
+  if[count imgBuilds;out["images/build.sh";("#!/bin/sh";"# generated by core/scripts/render.q: the images that carry an instance's files";"set -e"),imgBuilds];
+    -1 "helm: ",(string count imgBuilds)," instance image(s) to build first: sh ",outDir,"/images/build.sh"];
   f:$[10h=type .z.f;.z.f;string .z.f];chart:$[any f="/";(last where f="/")#f;"."],"/render/helm";
   -1 "helm: chart is ",chart;
   -1 "  helm install ",prefix," ",chart," -f ",outDir,"/values.json"};
