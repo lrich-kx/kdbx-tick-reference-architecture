@@ -31,7 +31,9 @@ docker build -q --target app -t "$IMAGE" -f "$RA_HOME/core/scripts/render/docker
 echo "── resolve $STACK${EXTRAS:+ + $EXTRAS} for containers (service host mode) ──"
 live_resolve "$STACK" "$OUT" "$EXTRAS" || { echo "resolve failed"; exit 1; }
 "$Q" "$RA_HOME/core/scripts/render.q" -in "$OUT" -target helm -out "$OUT" -image "$IMAGE" -unitPrefix "$REL" < /dev/null >/dev/null || { echo "render failed"; exit 1; }
-grep -q "$RA_HOME" "$OUT/values.json"; [ $? -ne 0 ]; check $? "values.json carries no host paths"
+# the add-on directories keep their own (host) paths in the pod; nothing else of this host may appear
+python3 -c "import json;v=open('$OUT/values.json').read();[v:=v.replace(x,'') for x in json.load(open('$OUT/stack.json'))['extras']];print(v)" | grep -q "$RA_HOME"
+[ $? -ne 0 ]; check $? "values.json carries no host paths but the add-on directories'"
 
 echo "── k3d cluster $CLUSTER ──"
 mkdir -p "$(dirname "$KUBECONFIG")"

@@ -199,16 +199,14 @@ one column on one instance; two instances on one port; two instances writing one
 
 ## 6a. Renderers (`core/scripts/render.q`)
 
-`q core/scripts/render.q -in <dir with stack.json> -target compose|systemd|supervisord|helm -out <dir>`
+`q core/scripts/render.q -in <dir with stack.json> -target compose|helm -out <dir> [-image I] [-raHome /opt/ra]
+[-unitPrefix p] [-dataDir /data] [-filesInImage 1]`
 
-Renderers read **only** `stack.json`, plus target flags (image, `RA_HOME` in the container, the unit
-prefix). One service, unit or program per instance, from its row:
+Renderers read **only** `stack.json` (the resolved table, one row per instance), plus target flags. One
+service per instance, from its row. The bash runner (`core/scripts/stack.sh`) has no renderer: it reads
+`stack.tsv`, the same rows, written by the resolver. systemd and supervisord are not targets.
 
 | Target | Resolved with | Output |
 |---|---|---|
-| `compose` | `service` | `compose.yaml`: `command` = CMD; `environment` = ENV + `stack.env`; `depends_on` from AFTER (`service_healthy` when the dependency has a healthcheck); `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts`, plus each `-extra` directory the instance refers to, at its own path; `healthcheck` from `` ready (`cmd) ``; the repo, licence and data volume, and `working_dir`. No prepare service |
-| `helm` | `service` | A generic chart (`core/scripts/render/helm/`) looping over `.Values.instances` (`values.json`). An instance's `mounts` (and the `-extra` directories it refers to) are baked into an image of its own (`images/<svc>/Dockerfile`, `images/build.sh`; ticket 13 replaces this) |
-| `systemd` | `local` | One `<prefix>-<name>.service` per instance, plus `<prefix>.target` |
-| `supervisord` | `local` | `[group]` plus one `[program:<name>]` per instance |
-
-The bash runner (`stack.sh`) reads `stack.tsv`, the same rows.
+| `compose` | `service` | `compose.yaml`: `command` = CMD; `environment` = `stack.env` + ENV; `depends_on` from AFTER (`service_healthy` when the dependency has a healthcheck); `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts`, plus each `-extra` directory the instance refers to, at its own path; `healthcheck` from `` ready (`cmd) ``; the repo, licence and data volume, and `working_dir`. No prepare service |
+| `helm` | `service` | `values.json` for the generic chart (`core/scripts/render/helm/`), which loops over `instances`: a Deployment and, with a port, a Service each; `wait-for-deps` init container from AFTER; readiness from `ready`. An instance's own files reach its pod as **ConfigMaps** (`configMaps`, and each instance's `files`): each `-extra` directory it refers to (in its command, env, mounts or `ready`), at its own path, and each `mounts` `SRC[=DEST]` at DEST, read-only (`:rw` cannot be honoured), one ConfigMap per source with each file a `binaryData` key, files starting `.` left out. In-repo sources are skipped (the app image has the repo), as is a same-path mount inside a directory already mounted. A source over 1 MB is refused; build an image `FROM` the app image and pass `-filesInImage 1` (ADDONS.md). Nothing is baked per instance |

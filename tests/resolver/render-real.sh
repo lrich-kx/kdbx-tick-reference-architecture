@@ -1,15 +1,15 @@
 #!/bin/bash
-# tests/resolver/render-real.sh — render REAL resolver output for every deployment target and validate it.
+# tests/resolver/render-real.sh — render REAL resolver output for Compose and Helm and validate it.
 #
-# Resolves these stacks in both host modes (local: bash runner, systemd, supervisord; service: Compose,
-# Kubernetes), then hands each stack.json to render-check.sh:
+# Resolves these stacks in service host mode (the containers' mode; local mode is the bash runner's stack.tsv,
+# which run.sh checks), then hands each stack.json to render-check.sh:
 #   iw            intraday-writedown (the tick-x equivalent)
 #   iw-qs2        + query-scaling with 2 worker groups
 #   iw-qs3-dm-gpu + dual-mode and gpu on 3 workers (GPU resources, per-process env)
 #   auth          iw-qs2 + the kx-auth add-on (an extension of the GW: mounts, healthcheck, loopback)
 #   gpurte        iw-qs2 + the GPU runtime and a GPU RTE
 #
-# Usage: bash tests/resolver/render-real.sh [local|service]     (default: both)
+# Usage: bash tests/resolver/render-real.sh
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_HOME="$(cd "$HERE/../.." && pwd)"
@@ -17,7 +17,7 @@ export RESOLVER_TMP="$HERE/.tmp"
 Q="${Q:-$HOME/.kx/bin/q}"
 FIX="$HERE/fixtures"
 . "$HERE/stacks.sh"
-MODES="${1:-local service}"
+MODES=service
 
 resolve() (   # resolve OUT BASE MODE [extra-dir...]
   out=$1 base=$2 mode=$3; shift 3

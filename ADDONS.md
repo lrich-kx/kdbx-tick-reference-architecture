@@ -82,7 +82,15 @@ every instance that refers to it, at the same path, so don't list it in `mounts`
 
 **Other processes.** The RA renders q processes only. An add-on that needs a proxy, an identity provider or
 anything else ships its own Compose file that `include`s the rendered project. On Helm, an add-on's own
-files reach pods as a ConfigMap (up to about 1 MB). A larger add-on builds an image `FROM` the RA app image.
+files reach pods as ConfigMaps (up to about 1 MB each): every `-extra` directory an instance refers to, at its
+own path, and every `mounts` source, at its destination, read-only. Files whose names start with `.` stay
+behind. A larger add-on builds an image `FROM` the RA app image (`core/scripts/render/docker`, target `app`),
+copying each of those sources to the same path, and renders with `-image <it> -filesInImage 1`:
+
+```dockerfile
+FROM kdbx-ra:app
+COPY --chown=kx:kx . /abs/path/of/my-addon/
+```
 
 ## Worked example: a probe
 

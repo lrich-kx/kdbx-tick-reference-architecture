@@ -81,6 +81,14 @@ containers:
         readOnly: true
       - name: data
         mountPath: {{ $root.Values.dataDir | quote }}
+{{- range $i.files }}
+      - name: {{ .name }}
+        mountPath: {{ .mountPath | quote }}
+        readOnly: true
+{{- with .subPath }}
+        subPath: {{ . | quote }}
+{{- end }}
+{{- end }}
 volumes:
   - name: license
     secret:
@@ -89,6 +97,12 @@ volumes:
   - name: data
     persistentVolumeClaim:
       claimName: {{ include "ra.dataClaim" $root | quote }}
+{{- range $i.files }}
+  - name: {{ .name }}
+    configMap:
+      name: {{ $root.Release.Name }}-{{ .configMap }}
+      items: {{ toJson .items }}
+{{- end }}
 {{- end -}}
 
 {{/* The data volume's claim: an existing one (dataClaim), else the chart's own */}}

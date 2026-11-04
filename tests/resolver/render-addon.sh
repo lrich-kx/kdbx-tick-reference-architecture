@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/resolver/render-addon.sh — an out-of-repo add-on rendered for Compose needs no hand-written Compose.
+# tests/resolver/render-addon.sh — an out-of-repo add-on rendered for Compose and Helm needs nothing hand-written.
 #
 # iw-qs2 + the kx-auth-envoy fixture, resolved in service mode and rendered. Then `docker compose config`
 # (Compose's own parser) reads it back as JSON, and the checks below read what Compose will actually run:
@@ -51,5 +51,35 @@ f += ok(fix not in vols("tp") and "/opt/kx/mod/kx/auth" not in vols("rdb"), "ins
 sys.exit(f)
 EOF
 check $? "rendered add-on"
+
+# Helm: the add-on's files reach the GW's pod through ConfigMaps, at the paths its contract names
+"$Q" "$RA_HOME/core/scripts/render.q" -in "$OUT" -target helm -out "$OUT/helm" -image kdbx-ra:app < /dev/null >/dev/null 2>>"$OUT.err"
+check $? "renders for helm"
+helm template x "$RA_HOME/core/scripts/render/helm" -f "$OUT/helm/values.json" > "$OUT/helm/manifests.yaml" 2>>"$OUT.err"
+check $? "helm template accepts it"
+python3 - "$OUT/helm/manifests.yaml" "$FIX" <<'EOF'
+import base64, os, sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]; fix = os.path.realpath(sys.argv[2])
+def ok(cond, msg):
+    print(("  ok    " if cond else "  FAIL  ") + msg); return 0 if cond else 1
+cms = {d["metadata"]["name"]: d for d in docs if d["kind"] == "ConfigMap"}
+pod = lambda n: next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == n)["spec"]["template"]["spec"]
+gw = pod("gw"); mounts = {m["mountPath"]: m for m in gw["containers"][0]["volumeMounts"]}
+vols = {v["name"]: v for v in gw["volumes"]}
+def file_at(path):   # the bytes the pod sees at path, through its ConfigMap mounts
+    for mp, m in mounts.items():
+        cm = vols[m["name"]].get("configMap")
+        if not cm or not path.startswith(mp + "/"): continue
+        for it in cm["items"]:
+            if it["path"] == path[len(mp) + 1:]: return base64.b64decode(cms[cm["name"]]["binaryData"][it["key"]])
+f = 0
+f += ok(file_at(fix + "/auth-ext.q") == open(fix + "/auth-ext.q", "rb").read(), "the GW's loaded file arrives through a ConfigMap at its own path: auth-ext.q")
+f += ok(file_at("/opt/kx/mod/kx/auth/init.q") == open(fix + "/modules/kx/auth/init.q", "rb").read(), "a `mounts SRC=DEST directory arrives at DEST: /opt/kx/mod/kx/auth/init.q")
+f += ok(all(m.get("readOnly") for m in mounts.values() if vols[m["name"]].get("configMap")), "ConfigMap mounts are read-only")
+f += ok(not any(v.get("configMap") for v in pod("tp")["volumes"]), "instances the add-on doesn't touch get no ConfigMap")
+f += ok(not os.path.exists(os.path.dirname(sys.argv[1]) + "/images"), "no per-instance image is baked")
+sys.exit(f)
+EOF
+check $? "helm add-on files"
 echo "---- render-addon: $([ $fails = 0 ] && echo PASS || echo "$fails failed")"
 [ $fails = 0 ]
