@@ -8,7 +8,7 @@
 // with the same model as the enrichment pipeline. Not a q process: the lifecycle hooks drive
 // scripts/mcp.sh. Nothing in q changes.
 .comp.name:`mcp;
-.comp.requires:enlist `query-api;
+.comp.requires:enlist `$"query-api";
 .comp.processes:`symbol$();
 .comp.overrides:`symbol$();
 .comp.extends:`symbol$();

@@ -4,8 +4,8 @@
 // same KDB-X database, searched with dense (HNSW), lexical (BM25) and hybrid retrieval through
 // the same gateway API. Adds the content/vectors role tables, index build/load on vector HDBs,
 // the search entry points, and the offline embedding pipeline. No new long-running process.
-.comp.name:`dual-mode;
-.comp.requires:`query-api`batch-ingest;
+.comp.name:`$"dual-mode";
+.comp.requires:`$("query-api";"batch-ingest");
 .comp.processes:`symbol$();
 .comp.overrides:`symbol$();
 .comp.extends:`HDB`GW;

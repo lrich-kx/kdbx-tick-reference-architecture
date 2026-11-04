@@ -3,7 +3,7 @@
 // Batch ingest: load historical structured data from delimited files straight into date
 // partitions (bypassing the tickerplant) and make it visible to the running HDBs through
 // their reload hooks. One-shot processes only; no change to any core process.
-.comp.name:`batch-ingest;
+.comp.name:`$"batch-ingest";
 .comp.requires:`symbol$();
 .comp.processes:`symbol$();
 .comp.overrides:`symbol$();

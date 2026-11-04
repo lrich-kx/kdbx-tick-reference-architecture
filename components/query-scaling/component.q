@@ -4,7 +4,7 @@
 // RDB_i and HDB_i), a deferred-sync gateway (the core GW with its dispatch replaced by the
 // router path) and a pool of REST adapters sharing one HTTP port. Adds concurrency and read
 // isolation to the query path without changing the streaming path.
-.comp.name:`query-scaling;
+.comp.name:`$"query-scaling";
 .comp.requires:`symbol$();
 .comp.processes:`QR`RDB_N`HDB_N`QP_N`REST_GW_N;
 .comp.overrides:`GW;

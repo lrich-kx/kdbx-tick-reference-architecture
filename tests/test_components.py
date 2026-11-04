@@ -44,7 +44,7 @@ def manifest(comp):
         if not m:
             continue
         raw = m.group(1).replace('enlist', '').replace('`symbol$()', '').replace('`$()', '')
-        out[field] = [s.strip() for s in re.split(r'`', raw) if s.strip()]
+        out[field] = re.findall(r'[A-Za-z][A-Za-z0-9_.-]*', raw)   # `a`b, `$"a-b", `$("a-b";"c")
     for field in STRING_FIELDS:
         m = re.search(rf'^\.comp\.{field}:"([^"]*)";\s*(/.*)?$', text, re.M)
         if m:

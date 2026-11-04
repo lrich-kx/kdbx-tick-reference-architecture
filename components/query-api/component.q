@@ -4,7 +4,7 @@
 // read-only q-SQL passthrough with a parse-tree allowlist (.api.qsql), table metadata
 // (.api.meta) and two-window comparison (.api.compareWindows). Safe to expose to non-q callers
 // (REST adapters, the MCP server, applications). Placement comes from the core catalog.
-.comp.name:`query-api;
+.comp.name:`$"query-api";
 .comp.requires:`symbol$();
 .comp.processes:`symbol$();
 .comp.overrides:`symbol$();

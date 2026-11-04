@@ -6,7 +6,7 @@
 // CAGRA_INDEX_HOME, loaded lazily into VRAM; plus kx.gpu benchmarks of structured analytics
 // (cpu-vs-gpu/, gpu-benchmark.q) that need only the core. No new process.
 .comp.name:`gpu;
-.comp.requires:enlist `dual-mode;
+.comp.requires:enlist `$"dual-mode";
 .comp.processes:`symbol$();
 .comp.overrides:`symbol$();
 .comp.extends:`HDB`GW;

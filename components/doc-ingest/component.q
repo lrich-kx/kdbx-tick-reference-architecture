@@ -6,8 +6,8 @@
 // the embedding model's tokenizer through pykx, writes content then vectors into today's
 // partitions through the batch-ingest splay primitives, and refreshes every HDB's indexes
 // incrementally, writer first. No core process is extended.
-.comp.name:`doc-ingest;
-.comp.requires:enlist `dual-mode;
+.comp.name:`$"doc-ingest";
+.comp.requires:enlist `$"dual-mode";
 .comp.processes:enlist `INGEST;
 .comp.overrides:`symbol$();
 .comp.extends:`symbol$();

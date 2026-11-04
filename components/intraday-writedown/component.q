@@ -4,7 +4,7 @@
 // (writedown role), a chained RDB serves the un-flushed tail on the `rdb tier, and an IDB
 // serves the flushed partitions on a new `idb tier. End of day merges the int-partitions into
 // the HDB date partition.
-.comp.name:`intraday-writedown;
+.comp.name:`$"intraday-writedown";
 .comp.requires:`symbol$();
 .comp.processes:`IDB`CHAINED_RDB;
 .comp.overrides:`RDB;

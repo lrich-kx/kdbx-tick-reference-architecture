@@ -79,6 +79,7 @@ ra_ensure_dirs() {
 
 # ── Components ────────────────────────────────────────────────────────────
 # Read a field from components/<c>/component.q: lines like `.comp.requires:`a`b;`
+# (hyphenated names are quoted so the file loads as q: `.comp.requires:`$("query-api";"batch-ingest");`)
 ra_manifest_field() {
   local file="$RA_HOME/components/$1/component.q" field=$2 raw
   [ -f "$file" ] || return 1
@@ -86,7 +87,7 @@ ra_manifest_field() {
   raw=${raw//enlist/}
   raw=${raw//\`symbol\$()/}
   raw=${raw//\`\$()/}
-  echo "$raw" | tr '`' ' ' | tr -s ' '
+  echo "$raw" | tr '`$();"' '     ' | tr -s ' '
 }
 
 # ── Component contract (ARCHITECTURE.md §5.1): core version and KDB-X module checks ──
