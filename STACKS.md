@@ -126,8 +126,10 @@ needs only `roles.q`, plus `component.env` if it has settings. While its `roles.
 is its own directory, and in its `component.env`, `$COMPONENT_DIR` is.
 
 The worked example is the kx-auth Envoy gateway, in `tests/resolver/fixtures/kx-auth-envoy/roles.q`:
-- an extension on whatever provides `gateway`: the auth wrapper file, its settings, and
-  `set expose internal` so only the proxy is public;
+- two extensions on whatever provides `gateway`: an `early`-stage file that loads the auth modules
+  before the GW defines its analytics (which kx.auth wraps at definition), and a `process`-stage
+  file that activates them after, with its settings and `set expose internal` so only the proxy
+  is public;
 - the same `expose internal` on whatever provides `rest-adapter`, because query-scaling serves REST
   there and a proxy is only a boundary if it is the sole way in;
 - `ENVOY`, a `command` role whose needs arrive as env vars (`KX_GATEWAY_ADDR`);
@@ -216,8 +218,6 @@ the file, role or instance. The common ones:
 These are limits of the q application, not of the model:
 - **No shard routing in the GW.** Sharded write groups can be declared, but the GW can't route by shard.
 - **`qp.q` takes a single `-gwPort`,** so a QP can't serve several gateways.
-- **The GW loads its analytics before extensions,** so an extension that wraps analytics as they are
-  defined (as `kx.auth`'s `protect` does) loads too late. A per-role early extension stage would fix it.
 - **doc-ingest's INGEST and the RDB both write `HDB_DIR`.** The resolver refuses any doc-ingest stack
   until one owns it.
 - **`components/gpu` bundles the GPU runtime with the CAGRA index,** so the runtime can't be used alone;

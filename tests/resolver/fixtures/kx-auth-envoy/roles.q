@@ -1,18 +1,27 @@
-// kx-auth-envoy fixture: the kx-auth Envoy-gateway demo as an out-of-repo component.
+// kx-auth-envoy fixture: the kx-auth Envoy-gateway demo as an out-of-repo component. Its contract matches the
+// real add-on's (kx-auth public/demos/envoy-gateway/roles.q); only the two .q files are stubs.
 //   - an extension on the gateway provider (auth wrapper file, its env, GW made internal)
 //   - ENVOY: a non-q `command` role, fronting the GW; it needs the GW and the IdP via env
 //   - KEYCLOAK: an `external` IdP, only an address
 //
-// Load-order gap (core, not solved here): core/src/gw.q loads the analytics BEFORE .ra.extend[], so
-// analytics wrapped by kx.auth's protect at definition need kx.auth loaded earlier. A per-role
-// "early" extension stage (files loaded before the role script's analytics) would fix it.
+// Two stages on the GW: auth-early.q (stage `early) loads the modules before core/src/gw.q loads the
+// analytics, which kx.auth's protect wraps at definition; auth-ext.q (stage `process) activates after gw.q,
+// at .ra.extend[], because gw.q sets .z.pc without composing.
 //
 // NB the ext file path is absolute (out-of-repo): .res.dir, the directory this roles.q was loaded from.
 d:.res.dir;                                 // this component's own directory
 
-.res.ext `select`files`env`set!(
+.res.ext `select`files`stage!(
+  (enlist `provides)!enlist `gateway;
+  enlist d,"/auth-early.q";
+  `early);
+
+// --nocompile is aimeta's: the real auth-ext.q compiles the GW's -analyticsDir itself, because aimeta's init[]
+// would compile the GW script's own directory (core/src), not the add-on's analytics.
+.res.ext `select`files`args`env`set!(
   (enlist `provides)!enlist `gateway;
   enlist d,"/auth-ext.q";
+  enlist "--nocompile";
   `DEMO_USERPASS`HEALTHCHECK_CREDS_FILE!("$DEMO_USERPASS";"$HEALTHCHECK_CREDS_FILE");
   `expose`files!(`internal;
     ("module:kx.auth";"module:kx.rbac";"file:$DEMO_USERPASS";"file:$HEALTHCHECK_CREDS_FILE")));
@@ -25,7 +34,7 @@ d:.res.dir;                                 // this component's own directory
   (enlist `expose)!enlist `internal);
 
 .res.role `name`kind`command`port`expose`image`needs`after!(
-  `ENVOY; `command; ("envoy";"-c";"/etc/envoy/envoy.yaml");
+  `ENVOY; `command; ("envoy";"-c";"/etc/envoy/envoy.yaml";"--log-level";"$ENVOY_LOG_LEVEL");
   `ENVOY_PORT; `public; "$ENVOY_IMAGE";
   (`provides`env`wait!(`gateway;`KX_GATEWAY_ADDR;1b);
    `provides`env`many`required`wait!(`$"rest-adapter";`KX_REST_ADDR;1b;0b;1b);

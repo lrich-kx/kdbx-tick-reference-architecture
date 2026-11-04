@@ -164,7 +164,7 @@ A table, one row per instance **before extension binding**:
 | `select` | required | Selector dict, matched against the stack |
 | `when` | always | Lambda `{[i;s]}` filtering matched instances |
 | `files` | `()` | Ext file paths (repo-relative, or absolute for out-of-repo). Appended, in registration order, to that instance's `RA_EXT_<NAME>` |
-| `stage` | `` `process `` | `` `all ``: the files go to `RA_EXT_ALL`, which **every q instance** carries (select is ignored) |
+| `stage` | `` `process `` | When the files load. `` `process ``: `RA_EXT_<NAME>`, at the role script's `.ra.extend[]`, after its definitions. `` `early ``: `RA_EXT_EARLY_<NAME>`, on the matched q instances only, before the role script defines anything (for files its definitions need, such as a module its analytics use). `` `all ``: `RA_EXT_ALL`, which **every q instance** carries (select is ignored) |
 | `args`, `needs`, `env` | empty | The extension's own argument contract, as in roles: added to each matched instance |
 | `set` | `()!()` | Overrides for pass-through keys only (`expose`, `placement`, `resources`, `image`, `files`, `ready`) on the matched instances. For example, the auth add-on sets the GW to `` `internal ``, and the GPU runtime sets `resources`/`placement`/`image`. Setting `args`, `needs`, `script` or `port` is an error |
 

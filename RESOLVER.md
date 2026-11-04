@@ -91,7 +91,7 @@ The precise format is in [`tests/resolver/FORMAT.md`](tests/resolver/FORMAT.md).
 
 | Topology | Result |
 |---|---|
-| **kx-auth Envoy add-on**, out of repo | **Works (stack 7).** It's an extension on whatever provides `gateway` (the auth `.q`, settings, files to mount, the GW set to internal), plus Envoy as a `command` role whose need on `gateway` is delivered by env (`KX_GATEWAY_ADDR=gw:5013` in service mode), plus Keycloak as `external`. **Core gap:** `gw.q` loads analytics *before* `.ra.extend[]`, so `protect`-wrapped analytics need `kx.auth` first. Fix with a per-role early-extension stage (proposed), or have the analytics' library load `kx.auth`. |
+| **kx-auth Envoy add-on**, out of repo | **Works (stack 7).** It's an extension on whatever provides `gateway` (the auth `.q`, settings, files to mount, the GW set to internal), plus Envoy as a `command` role whose need on `gateway` is delivered by env (`KX_GATEWAY_ADDR=gw:5013` in service mode), plus Keycloak as `external`. `gw.q` loads analytics *before* `.ra.extend[]`, so `protect`-wrapped analytics need `kx.auth` first: the add-on loads the modules in an `early`-stage file (`RA_EXT_EARLY_GW`), which core loads before the GW defines anything (`tests/resolver/early-live.sh`). |
 | **dual-mode without query triplets** | **Works (stack 8, parity).** The same predicate as with triplets |
 | **dual-mode + gpu on query triplets** | **Works (stacks 5-6, parity):** vector subset, writer, GPU-designated subset, per-process OMP / `LD_LIBRARY_PATH` env, reader links |
 | **A GPU RTE in any topology** | **Works (stack 9):** one more instance of `rte.q` requesting a `gpu-runtime` capability. Adding it to core or to iw-qs2 **adds exactly one row and changes no other instance's line**. A second RTE producing an existing table is refused. **Structural gap:** today `components/gpu` bundles the GPU runtime (env, resources) with dual-mode's CAGRA index (`requires dual-mode`); the runtime should be a capability of its own, as the fixture shows. |
@@ -186,8 +186,9 @@ resolved stack:
 | Check | Result |
 |---|---|
 | **Parity with today's launcher** (`tests/resolver/run.sh`). `golden.sh` dry-runs the real `launch.sh` and hooks with `launch_q` recording argv; nothing starts. Each instance is compared on argv (flag-normalised) and on `RA_EXT_<NAME>`, `RA_EXT_ALL` and per-process env. | **7/7 identical**: core (6 instances), iw (8), qs2 (14), iw-qs2 (16), iw-qs3-dm (19), iw-qs3-dm-gpu (19), dm (6) |
-| **Refusals** (`negative.sh`) | **9/9** refused with a message naming the rule and instance |
-| **Add-ons** (`addons.sh`) | Stack 7 (auth) and stack 9 (GPU RTE, exactly one added row on core and on iw-qs2, duplicate producer refused) **all pass** |
+| **Refusals** (`negative.sh`) | **10/10** refused with a message naming the rule and instance |
+| **Add-ons** (`addons.sh`) | Stack 7 (auth: its `early` file reaches `RA_EXT_EARLY_GW` on the GW only; it adds ENVOY and KEYCLOAK and changes only the GW and REST_GW_0, every other instance byte-identical) and stack 9 (GPU RTE, exactly one added row on core and on iw-qs2, duplicate producer refused) **all pass** |
+| **Early stage, live** (`early-live.sh`): a GW started with `RA_EXT_EARLY_GW` and an analytic that reads a name only the early file defines | **PASS**: load order is early, analytics, process. With `main.q`'s early load removed, the analytic fails to load and the GW exits |
 | **Every deployment target** (`render-real.sh`): real resolver output for iw, iw-qs2, iw-qs3-dm-gpu, the auth add-on and the GPU RTE, in both host modes, rendered to all four targets and validated with each target's own tooling: `docker compose config`; `helm lint` + `helm template` + kubeconform `-strict` (K8s 1.30); `systemd-analyze verify` in Rocky 9; supervisor's config loader | **40/40 PASS** |
 | **Live, bash runner**: `stack.sh up -c intraday-writedown` on local q | All 8 processes up. The GW registered tiers `rdb`, `hdb` and `idb`, REST `/energy/meta` returned 200, and feed rows reached the `rdb` tier. `down` left no processes. |
 | **Live, Docker Compose** (`tests/resolver/compose-live.sh`): build the image, resolve in service mode, render, `docker compose up --wait`, probe from the host, `down -v` | **iw: 8 containers, PASS. iw-qs2: 16 containers (QR, 2 worker groups, REST adapter), PASS.** Every service started and matched the resolved stack. `prepare` exited 0. The data volume was owned by `kx`. The published GW answered qIPC with tiers `rdb`, `hdb` and `idb`. Feed rows flowed TP → RDB tier → GW. REST returned 200 on the GW (iw) and on the REST adapter (iw-qs2). No container logged an error. There were zero host paths in `compose.yaml`, and wiring was by service name (`-tpHost tp`, `-rdbHost chained-rdb`, `IDB=[:idb:5015]`). |
@@ -261,8 +262,6 @@ Each step is shippable on its own:
 
 ## 9. Open questions
 
-- **A per-role early-extension stage** (for `kx.auth` and similar), or a convention that analytics
-  load their own dependencies?
 - **The manifest:** fold `roles.q` into `component.q`? Both are q now. They're separate only so the
   prototype barely touches Nick's files.
 - **Settings in q?** The resolver reads `component.env`, and `.comp.env` already lists each file's

@@ -44,11 +44,28 @@ f += ok(L["ENVOY"]["env"].get("KX_GATEWAY_ADDR") == "localhost:5013", "ENVOY get
 f += ok(S["ENVOY"]["env"].get("KX_GATEWAY_ADDR") == "gw:5013", "ENVOY gets the GW address by env (service): " + S["ENVOY"]["env"].get("KX_GATEWAY_ADDR", "-"))
 f += ok("GW" in L["ENVOY"]["after"], "ENVOY starts after the GW")
 f += ok(any("auth-ext.q" in v for v in L["GW"]["env"].get("RA_EXT_GW", "").split()), "the GW carries the auth extension in RA_EXT_GW")
+early = {n: r["env"]["RA_EXT_EARLY_" + n] for n, r in L.items() if "RA_EXT_EARLY_" + n in r["env"]}
+f += ok(list(early) == ["GW"] and early["GW"].endswith("/auth-early.q"), "only the GW carries an early file, in RA_EXT_EARLY_GW: " + json.dumps(early))
+f += ok("auth-early.q" not in L["GW"]["env"].get("RA_EXT_GW", "") and "auth-early.q" not in L["GW"]["env"].get("RA_EXT_ALL", ""), "the early file is in neither RA_EXT_GW nor RA_EXT_ALL")
+f += ok("--nocompile" in L["GW"]["cmd"], "the GW carries the add-on's arg (--nocompile)")
+f += ok(L["REST_GW_0"]["expose"] == "internal" and L["GW"]["expose"] == "internal", "every REST front door is internal: GW and REST_GW_0")
+f += ok(L["ENVOY"]["env"].get("KX_REST_ADDR") == "localhost:5019" and S["ENVOY"]["env"].get("KX_IDP_ADDR") == "keycloak:8080", "ENVOY's optional REST need is filled, and the IdP is the compose-network address")
 pub = sorted(n for n, r in L.items() if r.get("expose") == "public")
 f += ok(pub == ["ENVOY"], "only ENVOY is public: " + ",".join(pub))
 sys.exit(f)
 EOF
 check $? "stack 7 assertions"
+resolve addon-base iw-qs2 local >/dev/null 2>>"$HERE/out/.err"
+python3 - "$HERE/out/addon-base/stack.json" "$HERE/out/addon-auth/stack.json" <<'EOF'
+import json, sys
+B, A = ({r["name"]: r for r in json.load(open(p))["instances"]} for p in sys.argv[1:3])
+added = sorted(set(A) - set(B)); removed = sorted(set(B) - set(A))
+changed = sorted(n for n in set(A) & set(B) if json.dumps(A[n], sort_keys=True) != json.dumps(B[n], sort_keys=True))
+ok = added == ["ENVOY", "KEYCLOAK"] and not removed and changed == ["GW", "REST_GW_0"]
+print(("  ok    " if ok else "  FAIL  ") + "the add-on adds %s and changes only %s; every other instance is byte-identical" % (added, changed))
+sys.exit(0 if ok else 1)
+EOF
+check $? "stack 7 blast radius"
 
 echo "── stack 9: a GPU RTE added to core and to iw-qs2 ──"
 for base in core iw-qs2; do
