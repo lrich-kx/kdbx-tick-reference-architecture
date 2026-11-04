@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kdbx-stack
+description: Generic chart for a resolved KDB-X stack. Values are the resolver's stack.json, used as-is (helm -f stack.json); no role-specific logic.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

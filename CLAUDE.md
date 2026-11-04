@@ -8,6 +8,9 @@ Shared collection of architecture diagrams and technical documents. The committe
 
 ## Layout
 
+- [STACKS.md](STACKS.md) — read first to compose a stack, write or change a role's contract, add a
+  component or an add-on, or add a deployment target; [CATALOG.md](CATALOG.md) lists what exists
+
 - [arch/](arch/) — architecture diagrams (`.drawio.png` files), one per architecture variant
 - [tick/](tick/) — base tick stack (TP / RDB / HDB / FH / RTE / GW); simplest reference pattern
 - [tick-x/](tick-x/) — adds intraday writedown: RDB writes int-partitions, IDB serves them, CHAINED_RDB serves queries

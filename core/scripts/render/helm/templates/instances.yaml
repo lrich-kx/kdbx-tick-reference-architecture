@@ -1,0 +1,70 @@
+{{- /* One workload per instance row. kind=external rows are skipped (their address is in the consumers' args). */ -}}
+{{- range $i := .Values.instances }}
+{{- if ne ($i.kind | default "q") "external" }}
+{{- $svc := include "ra.svc" $i }}
+{{- $lc := $i.lifecycle | default "service" }}
+{{- $labels := dict "app.kubernetes.io/name" $svc "app.kubernetes.io/instance" $.Release.Name "app.kubernetes.io/managed-by" "kdbx-stack" }}
+---
+{{- if eq $lc "service" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc }}
+  labels: {{ toJson $labels }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{ toJson (pick $labels "app.kubernetes.io/name" "app.kubernetes.io/instance") }}
+  template:
+    metadata:
+      labels: {{ toJson $labels }}
+    spec:
+{{ include "ra.podspec" (dict "root" $ "inst" $i) | indent 6 }}
+{{- if $i.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+  labels: {{ toJson $labels }}
+spec:
+  type: {{ if eq ($i.expose | default "internal") "public" }}LoadBalancer{{ else }}ClusterIP{{ end }}
+  selector: {{ toJson (pick $labels "app.kubernetes.io/name" "app.kubernetes.io/instance") }}
+  ports:
+    - name: q
+      port: {{ int $i.port }}
+      targetPort: q
+{{- end }}
+{{- else if eq $lc "job" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $svc }}
+  labels: {{ toJson $labels }}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {{ toJson $labels }}
+    spec:
+{{ include "ra.podspec" (dict "root" $ "inst" $i) | indent 6 }}
+{{- else if eq $lc "cron" }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $svc }}
+  labels: {{ toJson $labels }}
+spec:
+  schedule: {{ $i.schedule | default "0 0 * * *" | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: {{ toJson $labels }}
+        spec:
+{{ include "ra.podspec" (dict "root" $ "inst" $i) | indent 10 }}
+{{- end }}
+{{- end }}
+{{- end }}

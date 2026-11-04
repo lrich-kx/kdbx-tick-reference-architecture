@@ -1,0 +1,45 @@
+{{- /* The shared data volume, and the one-shot Job that prepares it (mkdir of every declared `writes` dir,
+       then the stack's prepare steps). Every pod's init container waits for this revision's marker. */ -}}
+{{- if not .Values.dataClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ra.dataClaim" . }}
+  labels: {"app.kubernetes.io/instance": {{ .Release.Name | quote }}, "app.kubernetes.io/managed-by": "kdbx-stack"}
+spec:
+  accessModes: [{{ .Values.dataAccessMode }}]
+{{- with .Values.dataStorageClass }}
+  storageClassName: {{ . | quote }}
+{{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.dataSize }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-prepare-{{ .Release.Revision }}
+  labels: {"app.kubernetes.io/name": "prepare", "app.kubernetes.io/instance": {{ .Release.Name | quote }}, "app.kubernetes.io/managed-by": "kdbx-stack"}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels: {"app.kubernetes.io/name": "prepare", "app.kubernetes.io/instance": {{ .Release.Name | quote }}}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        fsGroup: {{ .Values.fsGroup }}
+      containers:
+        - name: prepare
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["/bin/sh", "-c", {{ printf "%s && echo %d > %s/.ra-prepared" (.Values.prepareCmd | default "true") .Release.Revision .Values.dataDir | toJson }}]
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.dataDir | quote }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ra.dataClaim" . | quote }}
