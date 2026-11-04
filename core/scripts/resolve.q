@@ -254,7 +254,7 @@
   cs:`$opt`components; if[cs~enlist `all;cs:.res.allc home];
   .res.addc[home;core] each cs;
   xs:opt`extra;
-  .res.extras:xs:{$["/"=last x;-1_x;x]} each xs;
+  .res.extras:xs:{$["/"=first x;x;(first system "pwd"),"/",x]} each {$["/"=last x;-1_x;x]} each xs;   // absolute
   {[home;core;x] f:x,"/component.q";
     if[not .res.exists f;.res.fail "extra component directory ",x," has no component.q"];
     nr:.res.loadc[`$last "/" vs x;f;x;core];

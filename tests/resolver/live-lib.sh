@@ -73,3 +73,16 @@ for r in j["instances"]:
 PY
 )
 }
+
+# live_addon OUT GW_LOCAL_PORT LOGFILE — when the stack carries the probe add-on (fixtures/probe, ADDONS.md's worked
+# example): its GW extension ran (.probe.ping answers `pong over qIPC from the host), and its PROBE instance is up
+# and calling it (its log shows pong).
+live_addon() {
+  local out="$1" gwp="$2" logs="$3" r
+  python3 -c "import json,sys;sys.exit(0 if any(x['name']=='PROBE' for x in json.load(open('$out/stack.json'))['instances']) else 1)" || return 0
+  printf 'h:@[hopen;`::%s;{-1 "no GW: ",x; exit 1}];\n-1 .Q.s1 @[h;(`.probe.ping;::);{"error: ",x}];\nexit 0\n' "$gwp" > "$out/addon.q"
+  r=$("$Q" "$out/addon.q" -q < /dev/null 2>&1)
+  [ "$r" = '`pong' ]; check $? "the probe's GW extension ran: .probe.ping[] -> $r"
+  grep -iqE 'probe.*[]| ] *pong$' "$logs"
+  check $? "the PROBE instance is up, calling .probe.ping every PROBE_INTERVAL ms"
+}

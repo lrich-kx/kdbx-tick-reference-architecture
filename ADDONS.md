@@ -43,7 +43,7 @@ take their defaults.
 | `.comp.needs` | |
 |---|---|
 | `role` | The role (yours or another component's) whose command line gets the flag |
-| `arg` | The flag, for example `"-hdbPort"` |
+| `arg` | The flag, for example `"-hdbPort"`. On Compose and Helm a flag ending `Port` is followed by the same flag ending `Host`, naming the instances' services (`-hdbHost hdb`) |
 | `provides` | What it needs |
 | `many` | `1b`: every match's port, in stack order. Default `0b`: exactly one |
 | `optional` | `1b`: no match emits nothing. Default `0b`: no match is refused |
@@ -115,10 +115,12 @@ and `probe-gw.q`.
 ```
 
 ```q
-/ probe.q — calls the GW's .probe.ping every -interval ms
-o:.Q.opt .z.x; h:hopen "J"$first o`gwPort;
+/ probe.q — calls the GW's .probe.ping every -interval ms (-gwHost is empty on the bash runner)
+o:.Q.opt .z.x; h:hopen `$":",(raze o`gwHost),":",first o`gwPort;
 .z.ts:{-1 string h(`.probe.ping;::)}; system "t ",first o`interval;
 ```
 
 `-show` then lists one new instance, `PROBE`, internal, with `-gwPort` filled from the GW's port, and the
-GW loading `probe-gw.q` after the RA's own extensions. Nothing else changes.
+GW loading `probe-gw.q` after the RA's own extensions. Nothing else changes. This add-on is
+[`tests/resolver/fixtures/probe/`](tests/resolver/fixtures/probe/), and `tests/resolver/compose-live.sh iw
+tests/resolver/fixtures/probe` (or `helm-live.sh`, the same) deploys it and asks the GW for `.probe.ping[]`.

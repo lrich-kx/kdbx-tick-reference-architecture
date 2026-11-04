@@ -98,5 +98,20 @@ show qs2 REST_GW_COUNT=1 | grep '^GW ' | grep -q -- '-noRest 1'; check $? "REST_
 w=$(show iw-qs3-dm INDEX_PER_HDB=1 | grep -c -- '-vectorWriter 1'); [ "$w" = 2 ]; check $? "INDEX_PER_HDB=1: both vector HDBs write their index ($w)"
 w=$(show iw-qs3-dm RA_SCALE=0 | grep '^HDB ' | grep -c -- '-buildIndex 1 -vectorWriter 1'); [ "$w" = 1 ]; check $? "RA_SCALE=0: the core HDB holds the index"
 
+echo "── the sample add-on: ADDONS.md's worked example is fixtures/probe, file for file ──"
+python3 - "$RA_HOME/ADDONS.md" "$FIX/probe" <<'EOF'
+import os, re, sys
+md = open(sys.argv[1]).read(); md = md[md.index("## Worked example"):]
+blocks = re.findall(r"```q\n(.*?)```", md, re.S)
+names = [b.split("\n")[0].split()[1] for b in blocks]
+f = sorted(names) == sorted(os.listdir(sys.argv[2])) and all(open(os.path.join(sys.argv[2], n)).read() == b for n, b in zip(names, blocks))
+print(("  ok    " if f else "  FAIL  ") + "the manual's " + ", ".join(names) + " are the fixture's files, byte for byte")
+sys.exit(0 if f else 1)
+EOF
+check $? "manual = fixture"
+resolve addon-probe iw local "$FIX/probe" >/dev/null 2>>"$HERE/out/.err"; check $? "iw + probe resolves"
+grep -q '^PROBE.*-gwPort.5013' "$HERE/out/addon-probe/stack.tsv" && grep '^GW' "$HERE/out/addon-probe/stack.tsv" | grep -q 'probe/probe-gw.q'
+check $? "PROBE gets -gwPort from the GW, and the GW loads probe-gw.q"
+
 echo "---- addons: $([ $fails = 0 ] && echo PASS || echo "$fails failed")"
 [ $fails = 0 ]

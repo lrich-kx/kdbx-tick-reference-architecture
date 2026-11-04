@@ -7,7 +7,8 @@
 # the contracts resolve to.
 #
 # Usage: bash tests/resolver/compose-live.sh [stack] [extra-component-dir...]
-#   stack  one of tests/resolver/stacks.sh (default iw); extras as for addons.sh
+#   stack  one of tests/resolver/stacks.sh (default iw); extras as for addons.sh, e.g. the sample add-on:
+#          bash tests/resolver/compose-live.sh iw tests/resolver/fixtures/probe
 #   KEEP=1 leaves the stack running
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -46,6 +47,7 @@ live_setup "$OUT" dexec
 # Public ports are published on the same number, so the host reaches them directly
 live_probe "$OUT" "$(live_port "$OUT" gw)" "$(live_port "$OUT" rest)"
 dc logs --no-color > "$OUT/logs.txt" 2>/dev/null; live_no_errors "$OUT/logs.txt"
+live_addon "$OUT" "$(live_port "$OUT" gw)" "$OUT/logs.txt"
 
 if [ "${KEEP:-0}" = 1 ]; then echo "kept: RA_REPO=$RA_HOME docker compose -p $PROJECT -f $OUT/compose.yaml down -v"
 else dc down -v --remove-orphans >/dev/null 2>&1; fi

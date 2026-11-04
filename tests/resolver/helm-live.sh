@@ -6,6 +6,7 @@
 # (repo baked in at /opt/ra), imported into the cluster, so nothing is pulled or mounted from this host.
 #
 # Usage: bash tests/resolver/helm-live.sh [stack] [extra-component-dir...]
+#   e.g. the sample add-on, whose files reach the pods as ConfigMaps: helm-live.sh iw tests/resolver/fixtures/probe
 #   KEEP=1 leaves the cluster and release running. The cluster's kubeconfig is written under out/, so
 #   ~/.kube/config and its current context are never touched.
 
@@ -68,10 +69,11 @@ done
 # a forward is usable once its local port accepts a connection
 for p in $GWP $RESTP; do i=0; until nc -z localhost "$p" 2>/dev/null || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done; done
 live_probe "$OUT" "$GWP" "$RESTP"
-kill $pf 2>/dev/null
 
 for d in $want; do k logs "deploy/$d" --all-containers --prefix 2>/dev/null; done > "$OUT/logs.txt"
 live_no_errors "$OUT/logs.txt"
+live_addon "$OUT" "$GWP" "$OUT/logs.txt"
+kill $pf 2>/dev/null
 
 if [ "${KEEP:-0}" = 1 ]; then echo "kept: KUBECONFIG=$KUBECONFIG; k3d cluster delete $CLUSTER"
 else k3d cluster delete "$CLUSTER" >/dev/null 2>&1; rm -f "$KUBECONFIG"; fi
