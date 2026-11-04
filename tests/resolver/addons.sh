@@ -1,11 +1,11 @@
 #!/bin/bash
 # tests/resolver/addons.sh — stacks 7 and 9: out-of-repo add-ons resolved on top of parity stacks.
 #
-#   7  iw-qs2 + kx-auth-envoy      the fronting-proxy add-on: Envoy and Keycloak (command roles),
-#                                   an auth extension on whatever provides `gateway
+#   7  iw-qs2 + kx-auth-envoy      the auth add-on's q side: one extension of the GW (a file, an arg, env,
+#                                   mounts, a healthcheck and loopback exposure), and nothing else
 #   9  core / iw-qs2 + gpu-runtime + gpu-rte
 #                                   a GPU RTE added to any topology: exactly one added row, every other
-#                                   instance byte-identical; a duplicate producer is refused
+#                                   instance byte-identical; a second extension changing its resources is refused
 #
 # Usage: bash tests/resolver/addons.sh        (exits non-zero on any failed check)
 
@@ -38,18 +38,15 @@ def ok(cond, msg):
     print(("  ok    " if cond else "  FAIL  ") + msg)
     return 0 if cond else 1
 f = 0
-f += ok(L["ENVOY"]["kind"] == "command" and L["ENVOY"]["cmd"][0] == "envoy", "ENVOY is a command-kind role")
-f += ok(L["KEYCLOAK"]["kind"] == "command" and L["KEYCLOAK"]["cmd"][0] == "start-dev" and "idp" in L["KEYCLOAK"]["provides"], "KEYCLOAK is a command-kind role that provides the idp")
-f += ok(L["ENVOY"]["env"].get("KX_GATEWAY_ADDR") == "localhost:5013", "ENVOY gets the GW address by env (local): " + L["ENVOY"]["env"].get("KX_GATEWAY_ADDR", "-"))
-f += ok(S["ENVOY"]["env"].get("KX_GATEWAY_ADDR") == "gw:5013", "ENVOY gets the GW address by env (service): " + S["ENVOY"]["env"].get("KX_GATEWAY_ADDR", "-"))
-f += ok("GW" in L["ENVOY"]["after"], "ENVOY starts after the GW")
-f += ok(any("auth-ext.q" in v for v in L["GW"]["env"].get("RA_EXT_GW", "").split()), "the GW carries the auth extension in RA_EXT_GW")
+gw = L["GW"]
+f += ok(gw["load"][-1].endswith("/auth-ext.q") and gw["env"]["RA_EXT_GW"].split()[-1].endswith("/auth-ext.q"),
+        "the GW loads auth-ext.q last, after the RA's own GW extensions: " + " ".join(x.split("/")[-3] for x in gw["load"]))
 f += ok(not any(k.startswith("RA_EXT_EARLY_") for r in L.values() for k in r["env"]), "no instance carries an RA_EXT_EARLY_ variable (the stage is gone)")
-f += ok("--nocompile" in L["GW"]["cmd"], "the GW carries the add-on's arg (--nocompile)")
-f += ok(L["REST_GW_0"]["expose"] == "internal" and L["GW"]["expose"] == "loopback", "REST_GW_0 is internal, and the GW loopback only")
-f += ok(L["ENVOY"]["env"].get("KX_REST_ADDR") == "localhost:5019" and S["ENVOY"]["env"].get("KX_IDP_ADDR") == "keycloak:8081", "ENVOY's optional REST need is filled, and the IdP is the compose-network address")
-pub = sorted(n for n, r in L.items() if r.get("expose") == "public")
-f += ok(pub == ["ENVOY", "KEYCLOAK"], "only ENVOY and KEYCLOAK (its login page) are public: " + ",".join(pub))
+f += ok("--nocompile" in gw["cmd"], "the GW carries the add-on's arg (--nocompile)")
+f += ok(gw["from"][-1] == "kx-auth-envoy", "-show names the add-on among the GW's contributors: " + ",".join(gw["from"]))
+f += ok(gw["expose"] == "loopback" and L["REST_GW_0"]["expose"] == "public", "the GW is loopback only; the REST adapters keep their own exposure")
+f += ok(gw["ready"][0] == "cmd" and any(m.endswith("/q-scripts:rw") for m in gw["mounts"]), "the GW gets the add-on's healthcheck and mounts")
+f += ok(gw["env"].get("DEMO_USERPASS", "").endswith("/.run/userpass") and S["GW"]["env"] == gw["env"], "the GW gets the add-on's env, the same in both host modes")
 sys.exit(f)
 EOF
 check $? "stack 7 assertions"
@@ -59,8 +56,8 @@ import json, sys
 B, A = ({r["name"]: r for r in json.load(open(p))["instances"]} for p in sys.argv[1:3])
 added = sorted(set(A) - set(B)); removed = sorted(set(B) - set(A))
 changed = sorted(n for n in set(A) & set(B) if json.dumps(A[n], sort_keys=True) != json.dumps(B[n], sort_keys=True))
-ok = added == ["ENVOY", "KEYCLOAK"] and not removed and changed == ["GW", "REST_GW_0"]
-print(("  ok    " if ok else "  FAIL  ") + "the add-on adds %s and changes only %s; every other instance is byte-identical" % (added, changed))
+ok = not added and not removed and changed == ["GW"]
+print(("  ok    " if ok else "  FAIL  ") + "the add-on adds %s and changes only %s; every other instance is byte-identical" % (added or "nothing", changed))
 sys.exit(0 if ok else 1)
 EOF
 check $? "stack 7 blast radius"
@@ -69,8 +66,8 @@ echo "── stack 9: a GPU RTE added to core and to iw-qs2 ──"
 for base in core iw-qs2; do
   resolve "$base-base" "$base" local >/dev/null 2>>"$HERE/out/.err"
   resolve "$base-gpurte" "$base" local "$FIX/gpu-runtime" "$FIX/gpu-rte" >/dev/null 2>>"$HERE/out/.err"; check $? "$base + gpu-rte resolves"
-  added=$(comm -13 <(cut -f1,6,7 "$HERE/out/$base-base/stack.tsv" | sort) <(cut -f1,6,7 "$HERE/out/$base-gpurte/stack.tsv" | sort) | cut -f1 | tr '\n' ' ')
-  removed=$(comm -23 <(cut -f1,6,7 "$HERE/out/$base-base/stack.tsv" | sort) <(cut -f1,6,7 "$HERE/out/$base-gpurte/stack.tsv" | sort) | cut -f1 | tr '\n' ' ')
+  added=$(comm -13 <(cut -f1,4,5 "$HERE/out/$base-base/stack.tsv" | sort) <(cut -f1,4,5 "$HERE/out/$base-gpurte/stack.tsv" | sort) | cut -f1 | tr '\n' ' ')
+  removed=$(comm -23 <(cut -f1,4,5 "$HERE/out/$base-base/stack.tsv" | sort) <(cut -f1,4,5 "$HERE/out/$base-gpurte/stack.tsv" | sort) | cut -f1 | tr '\n' ' ')
   [ "$added" = "RTE_GPU " ] && [ -z "$removed" ]; check $? "$base: exactly one row added (${added:-none}), none changed (${removed:-none})"
 done
 python3 - "$HERE/out/core-gpurte/stack.json" <<'EOF'
@@ -83,7 +80,8 @@ EOF
 check $? "RTE_GPU shape"
 resolve core-gpurte-dup core local "$FIX/gpu-runtime" "$FIX/gpu-rte-dup" >/dev/null 2>"$HERE/out/.dup"
 rc=$?; msg=$(cat "$HERE/out/.dup")
-[ $rc -ne 0 ] && grep -q 'single-producer' "$HERE/out/.dup"; check $? "a second producer of energy is refused: $msg"
+[ $rc -ne 0 ] && grep -q 'both set resources on RTE_GPU' "$HERE/out/.dup" && grep -q 'gpu-runtime' "$HERE/out/.dup" && grep -q 'gpu-rte-dup' "$HERE/out/.dup"
+check $? "a second extension changing RTE_GPU's resources is refused, naming both: $msg"
 
 echo "---- addons: $([ $fails = 0 ] && echo PASS || echo "$fails failed")"
 [ $fails = 0 ]

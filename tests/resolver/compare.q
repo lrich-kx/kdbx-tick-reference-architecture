@@ -27,7 +27,7 @@ golden:{[] ls:rd gf; r:()!(); k:0;
   while[k<count ls; p:"\t" vs ls k; k+:1; r[`$p 0]:(envd p 1;US vs p 2)]; r};
 actual:{[] ls:rd af; r:()!(); k:0;
   while[k<count ls; p:"\t" vs ls k; k+:1;
-    if[(p[3]~"service")&not p[4]~"external"; r[`$p 0]:(envd p 5;US vs p 6)]]; r};
+    r[`$p 0]:(envd p 3;US vs p 4)]; r};
 g:golden[]; ac:actual[];
 errs:0;
 bad:{[m] -1 m; errs+:1};

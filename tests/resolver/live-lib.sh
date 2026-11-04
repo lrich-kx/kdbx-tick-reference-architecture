@@ -19,7 +19,7 @@ live_resolve() {
 
 # live_services OUT — the long-running, rendered services of the resolved stack, sorted
 live_services() {
-  python3 -c "import json;print(' '.join(sorted(r['svc'] for r in json.load(open('$1/stack.json'))['instances'] if r.get('lifecycle','service')=='service' and r.get('kind','q')!='external')))"
+  python3 -c "import json;print(' '.join(sorted(r['svc'] for r in json.load(open('$1/stack.json'))['instances'])))"
 }
 
 # live_port OUT WHICH — the GW's port (gw), or REST's: whatever provides `rest-adapter (query-scaling), else the GW

@@ -14,3 +14,6 @@
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
+
+// ---- contract (ADDONS.md): one extension of the GW; schemas and placement come from core settings ----
+.comp.extend:flip `role`load!flip enlist (`GW; enlist "components/query-api/src/gw-ext.q");

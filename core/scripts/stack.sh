@@ -49,7 +49,7 @@ fi
 # Row fields -> F_* globals (TAB split without read, which would collapse empty columns).
 read_row() {
   local rest=$1 n
-  for n in NAME PORT AFTER LIFECYCLE KIND ENV CMD; do
+  for n in NAME PORT AFTER ENV CMD; do
     printf -v "F_$n" %s "${rest%%"$TAB"*}"
     case $rest in *"$TAB"*) rest=${rest#*"$TAB"} ;; *) rest="" ;; esac
   done
@@ -63,8 +63,6 @@ while IFS= read -r line || [ -n "$line" ]; do
   case $line in ''|NAME"$TAB"*|'#'*) continue ;; esac
   ROWS+=("$line")
 done < "$STACK_DIR/stack.tsv"
-
-row_is_run() { [ "$F_LIFECYCLE" = service ] && [ "$F_KIND" != external ]; }
 
 stop_one() {
   local pf="$PID_DIR/$1" pid
@@ -82,10 +80,10 @@ alive_one() {
 
 case $action in
   print)
-    printf '%-14s %-6s %-9s %-8s %s\n' NAME PORT LIFECYCLE KIND AFTER
+    printf '%-14s %-6s %s\n' NAME PORT AFTER
     for line in "${ROWS[@]}"; do
       read_row "$line"
-      printf '%-14s %-6s %-9s %-8s %s\n' "$F_NAME" "$F_PORT" "$F_LIFECYCLE" "$F_KIND" "${F_AFTER//$US/ }"
+      printf '%-14s %-6s %s\n' "$F_NAME" "$F_PORT" "${F_AFTER//$US/ }"
       [ -n "$F_ENV" ] && printf '    env  %s\n' "${F_ENV//$US/ }"
       [ -n "$F_CMD" ] && printf '    cmd  %s\n' "${F_CMD//$US/ }"
     done ;;
@@ -110,15 +108,13 @@ case $action in
       done < "$STACK_DIR/stack.prepare"
     fi
     for line in "${ROWS[@]}"; do
-      read_row "$line"; row_is_run || continue
+      read_row "$line"
       split_list "$F_AFTER"
       for a in "${LIST[@]}"; do
-        # Port of that instance: the row for $a (external instances are addresses, not waited on).
+        # Port of that instance: the row for $a
         for l2 in "${ROWS[@]}"; do
           case $l2 in "$a$TAB"*) ;; *) continue ;; esac
           rest=${l2#*"$TAB"}; ap=${rest%%"$TAB"*}
-          rest=${rest#*"$TAB"}; rest=${rest#*"$TAB"}; rest=${rest#*"$TAB"}; ak=${rest%%"$TAB"*}
-          [ "$ak" = external ] && break
           ap=$(port_digits "$ap") && { ra_wait_port "$ap" 60 || { echo "ERROR: $a not listening on $ap (needed by $F_NAME)" >&2; exit 1; }; }
           break
         done
@@ -136,14 +132,14 @@ case $action in
 
   down)
     names=()
-    for line in "${ROWS[@]}"; do read_row "$line"; row_is_run && names+=("$F_NAME"); done
+    for line in "${ROWS[@]}"; do read_row "$line"; names+=("$F_NAME"); done
     i=${#names[@]}
     while [ "$i" -gt 0 ]; do i=$((i-1)); stop_one "${names[$i]}"; done ;;
 
   status)
     bad=0
     for line in "${ROWS[@]}"; do
-      read_row "$line"; row_is_run || continue
+      read_row "$line"
       if alive_one "$F_NAME"; then printf '  [OK]   %s\n' "$F_NAME"
       else printf '  [DEAD] %s\n' "$F_NAME"; bad=$((bad+1)); fi
     done

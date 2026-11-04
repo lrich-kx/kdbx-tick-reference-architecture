@@ -48,8 +48,7 @@ render() { # dir target out
 
 check_compose() { # dir out log
   render "$1" compose "$2" >"$3" 2>&1 || return 1
-  docker compose -f "$2/compose.yaml" config -q >>"$3" 2>&1 || return 1
-  docker compose -f "$2/compose.yaml" --profile jobs config -q >>"$3" 2>&1
+  docker compose -f "$2/compose.yaml" config -q >>"$3" 2>&1
 }
 check_helm() {
   render "$1" helm "$2" >"$3" 2>&1 || return 1

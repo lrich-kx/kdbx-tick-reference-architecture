@@ -14,3 +14,41 @@
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:enlist `kx.rest;
+
+// ---- contract (ADDONS.md) ----------------------------------------------------------------------------
+// A QR the GW dials, RA_SCALE worker triplets (RDB_i follower, HDB_i, QP_i) on consecutive ports from
+// PARALLEL_PORT_RANGE_START, and REST_GW_COUNT REST adapters. Peers are found by what they provide, and a
+// worker's own partner by `pair`. The leader RDB's -hdbPort widens by itself: it needs every hdb-store.
+// The REST adapters share one port (SO_REUSEPORT) and are the stack's REST front door, so they are public;
+// the core GW drops its own listener (-noRest 1) because something provides `rest-adapter.
+.comp.roles:flip `name`script`port`args`provides`expose`scale!flip (
+  (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `);
+  (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);
+    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";"$PERSIST_FLAG");
+    enlist `$"rdb-replica"; `internal; `RA_SCALE);
+  // Maps the shared HDB root (so the leader RDB reloads it at EOD) and serves its own QP.
+  (`HDB_N; "core/src/hdb.q"; (`PARALLEL_PORT_RANGE_START;3;1);
+    ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
+    `$("hdb-store";"hdb-replica"); `internal; `RA_SCALE);
+  // qp.q derives one peer per -<tier>Port in .catalog.tiers.
+  (`QP_N; "components/query-scaling/src/qp.q"; (`PARALLEL_PORT_RANGE_START;3;2); ("-T";"$QUERY_TIMEOUT");
+    `symbol$(); `internal; `RA_SCALE);
+  (`REST_GW_N; "components/query-scaling/src/rest-gw.q"; "rp,$REST_PORT"; ("-analyticsDir";"$ANALYTIC_DIR");
+    enlist `$"rest-adapter"; `public; `REST_GW_COUNT));
+
+// Nick starts RDB_i before HDB_i, so a follower does not wait for its EOD-reload partner. The GW dials the
+// QR at load, so it waits for it.
+.comp.needs:flip `role`arg`provides`optional`pair`wait!flip (
+  (`RDB_N;     "-tpPort";  `tickerplant;    0b; 0b; 1b);
+  (`RDB_N;     "-hdbPort"; `$"hdb-replica"; 0b; 1b; 0b);
+  (`QP_N;      "-qrPort";  `router;         0b; 0b; 1b);
+  (`QP_N;      "-gwPort";  `gateway;        0b; 0b; 1b);
+  (`QP_N;      "-rdbPort"; `$"rdb-replica"; 0b; 1b; 1b);
+  (`QP_N;      "-hdbPort"; `$"hdb-replica"; 0b; 1b; 1b);
+  (`QP_N;      "-idbPort"; `idb;            1b; 0b; 1b);
+  (`REST_GW_N; "-gwPort";  `gateway;        0b; 0b; 1b);
+  (`GW;        "-qrPort";  `router;         0b; 0b; 1b));
+
+.comp.extend:flip `role`load`args!flip (
+  (`GW; enlist "components/query-scaling/src/gw-ext.q"; ("-reqTimeout";"$REQ_TIMEOUT"));
+  (`TP; enlist "components/query-scaling/src/tp-ext.q"; ()));

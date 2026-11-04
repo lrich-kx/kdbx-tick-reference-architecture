@@ -1,5 +1,11 @@
 # Stacks: the application model
 
+> **Out of date.** Contracts are now plain q tables in each `component.q` (`.comp.roles`, `.comp.needs`,
+> `.comp.extend`, `.comp.catalog`): no `roles.q`, `.res.role`/`.res.group`/`.res.ext`, selectors, stages,
+> `kind`/`tier`/`capability`, `set` or groups. [ADDONS.md](ADDONS.md) is the model and
+> [tests/resolver/FORMAT.md](tests/resolver/FORMAT.md) the resolver's working spec; this page is merged into
+> them later.
+
 A stack is described once, as **contracts**: what each process runs, which settings it reads, and what
 it needs from the rest of the stack. The **resolver** turns a choice of components into a **resolved
 stack**: every instance's command line, environment and start order. **Renderers** turn that one

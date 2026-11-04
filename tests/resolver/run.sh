@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/resolver/run.sh — resolve each stack with roles.q only (no hooks, no component env hooks) and compare
+# tests/resolver/run.sh — resolve each stack from the component.q tables (no hooks, no component env hooks) and compare
 # to the golden output of Nick's launcher.   Usage: tests/resolver/run.sh [stack ...]   (default: all of $STACKS)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_HOME="$(cd "$HERE/../.." && pwd)"
@@ -9,7 +9,7 @@ Q="${Q:-$HOME/.kx/bin/q}"
 . "$HERE/stacks.sh"
 [ $# -gt 0 ] && STACKS="$*"
 
-one() (   # one stack in its own subshell: roles.q only, no hooks
+one() (   # one stack in its own subshell: component.q tables only, no hooks
   s=$1
   cd "$RA_HOME" || exit 2
   stack_env "$s"
@@ -22,8 +22,8 @@ for s in $STACKS; do
   if [ ! -f "$HERE/golden/$s.tsv" ]; then echo "SKIP $s (no golden/$s.tsv)"; skip=$((skip+1)); continue; fi
   comps=$(stack_components "$s") || { echo "SKIP $s (unknown stack)"; skip=$((skip+1)); continue; }
   missing=""
-  for c in ${comps//,/ }; do [ -f "$RA_HOME/components/$c/roles.q" ] || missing="$missing $c"; done
-  if [ -n "$missing" ]; then echo "SKIP $s (no roles.q for:$missing)"; skip=$((skip+1)); continue; fi
+  for c in ${comps//,/ }; do [ -f "$RA_HOME/components/$c/component.q" ] || missing="$missing $c"; done
+  if [ -n "$missing" ]; then echo "SKIP $s (no component.q for:$missing)"; skip=$((skip+1)); continue; fi
   if one "$s"; then echo "PASS $s"; pass=$((pass+1)); else echo "FAIL $s"; fail=$((fail+1)); failed="$failed $s"; fi
 done
 echo "---- $pass passed, $fail failed, $skip skipped${failed:+ (failed:$failed)}"

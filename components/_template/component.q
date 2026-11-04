@@ -1,5 +1,8 @@
-// components/<name>/component.q — component manifest (pure data; read by the launcher with sed
-// and by tests/test_components.py, so keep one definition per line and no expressions).
+// components/<name>/component.q — component manifest and contract. The .comp.* fields below are read
+// by the launcher with sed and by tests/test_components.py, so keep each on one line with no expressions.
+// The contract (ADDONS.md) follows them: .comp.roles, .comp.needs and .comp.extend tables, .comp.catalog,
+// and .comp.default / .comp.derive (settings computed in q). The resolver loads the file as q, with
+// .comp.dir set to the component's directory.
 //
 //   name        the directory name
 //   requires    other components this one needs (the dependency graph is a tree rooted at core)

@@ -3,11 +3,9 @@
 #
 # iw-qs2 + the kx-auth-envoy fixture, resolved in service mode and rendered. Then `docker compose config`
 # (Compose's own parser) reads it back as JSON, and the checks below read what Compose will actually run:
-#   - the add-on's `files` become bind mounts (read-only unless :rw), and its directory is mounted at its
-#     own path on the instances that reference it, so the absolute paths the resolver wrote hold there
-#   - `ready (`cmd) becomes a healthcheck, and a dependent waits for service_healthy
-#   - `user, `extraPorts and `expose loopback are rendered
-#   - a `command role carries none of the q containers' mounts, working_dir or prepare dependency
+#   - the add-on's `mounts` become bind mounts (read-only unless :rw), and its directory is mounted at its own
+#     path on the instances that reference it, so the absolute paths the resolver wrote hold there
+#   - `ready (`cmd) becomes a healthcheck, and `expose loopback publishes on 127.0.0.1 only
 #
 # Usage: bash tests/resolver/render-addon.sh      (needs docker; exits non-zero on any failed check)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,24 +35,16 @@ def ok(cond, msg):
 vols = lambda s: {v["target"]: v for v in c[s].get("volumes", [])}
 ports = lambda s: sorted((p.get("host_ip", ""), p["published"]) for p in c[s].get("ports", []))
 f = 0
-gw, env, kc = vols("gw"), vols("envoy"), vols("keycloak")
+gw = vols("gw")
 f += ok(gw.get("/opt/kx/mod/kx/auth", {}).get("source", "").endswith("/modules/kx/auth") and gw["/opt/kx/mod/kx/auth"].get("read_only"),
-        "a `files SRC=DEST entry is a read-only bind mount: /opt/kx/mod/kx/auth")
+        "a `mounts SRC=DEST entry is a read-only bind mount: /opt/kx/mod/kx/auth")
 f += ok(fix in gw and gw[fix]["source"] == fix and gw[fix].get("read_only"), "the add-on directory is mounted at its own path on the GW")
 q = fix + "/q-scripts"
-f += ok(q in gw and not gw[q].get("read_only"), "a `files SRC:rw entry is writable, at the same path")
+f += ok(q in gw and not gw[q].get("read_only"), "a `mounts SRC:rw entry is writable, at the same path")
 f += ok("healthcheck.q" in " ".join(c["gw"].get("healthcheck", {}).get("test", [])), "the GW's `ready (`cmd) is its healthcheck")
-f += ok(c["envoy"]["depends_on"].get("gw", {}).get("condition") == "service_healthy", "ENVOY waits for the GW to be healthy")
-f += ok(c["gw"].get("user") == "10001:10001", "the GW runs as the add-on's `user: " + str(c["gw"].get("user")))
 f += ok(ports("gw") == [("127.0.0.1", "5013")], "expose `loopback publishes the GW on 127.0.0.1 only: " + str(ports("gw")))
-f += ok(ports("envoy") == [("", "10000"), ("", "10001"), ("", "10002"), ("", "9901")], "ENVOY publishes its port and its `extraPorts: " + str(ports("envoy")))
-f += ok("/etc/envoy/envoy.yaml" in env and "/opt/ra" not in env and "/run/secrets/kx/kc.lic" not in env and "/data" not in env,
-        "ENVOY mounts its config, and none of the q containers' repo, licence or data")
-f += ok("working_dir" not in c["envoy"] and "prepare" not in c["envoy"].get("depends_on", {}), "ENVOY has no working_dir and does not wait on prepare")
-f += ok(c["keycloak"]["image"].startswith("quay.io/keycloak/") and ports("keycloak") == [("", "8081")] and "/opt/keycloak/data/import/realm-kx.json" in kc,
-        "KEYCLOAK is rendered from its `command role: image, port 8081, the realm import")
 pub = sorted(s for s in c if c[s].get("ports"))
-f += ok(pub == ["envoy", "gw", "keycloak"], "nothing else is published: " + ",".join(pub))
+f += ok(pub == ["gw", "rest-gw-0"], "nothing else is published beyond the REST adapters: " + ",".join(pub))
 f += ok(all(t in vols(x) for x in ("gw", "tp") for t in ("/opt/ra", "/run/secrets/kx/kc.lic", "/data")) and c["gw"].get("working_dir") == "/opt/ra"
         and "prepare" in c["gw"]["depends_on"], "q instances keep the repo, licence and data mounts, working_dir and the prepare dependency")
 f += ok(fix not in vols("tp") and "/opt/kx/mod/kx/auth" not in vols("rdb"), "instances the add-on doesn't touch get none of its mounts")

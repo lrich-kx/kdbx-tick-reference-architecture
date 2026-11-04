@@ -13,3 +13,5 @@
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
+
+// ---- contract (ADDONS.md): none. batch-load.sh and reload-hdb.sh are run on demand, not by the stack ----

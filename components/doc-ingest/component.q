@@ -16,3 +16,13 @@
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
+
+// ---- contract (ADDONS.md) ----------------------------------------------------------------------------
+// The listener refreshes every hdb-store (core HDB plus any worker HDBs) and searches through the gateway.
+// It splays content and vectors into HDB_DIR itself (.hdbw.savePart), so it declares that write: the
+// single-writer check flags it against the RDB.
+.comp.roles:flip `name`script`port`args`writes!flip enlist
+  (`INGEST; "components/doc-ingest/src/ingest.q"; `INGEST_PORT; ("-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR"); enlist `HDB_DIR);
+.comp.needs:flip `role`arg`provides`many!flip (
+  (`INGEST; "-hdbPort"; `$"hdb-store"; 1b);
+  (`INGEST; "-gwPort";  `gateway;      0b));

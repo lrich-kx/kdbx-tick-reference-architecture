@@ -1,6 +1,6 @@
 #!/bin/bash
-# tests/resolver/negative.sh — each negative/<case>/roles.q, added to the core stack through
-# -extra, must make resolve.q exit 1 with "resolve: ..." naming the rule (negative/<case>/expect).
+# tests/resolver/negative.sh — each negative/<case>/component.q, added to the core stack through
+# -extra, must make resolve.q exit 1 with "resolve: ..." containing negative/<case>/expect.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_HOME="$(cd "$HERE/../.." && pwd)"
 export RESOLVER_TMP="$HERE/.tmp"

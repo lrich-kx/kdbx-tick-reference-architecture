@@ -13,23 +13,21 @@
 {{- $root := .root -}}
 {{- $i := .inst -}}
 {{- $img := $i.image | default $root.Values.image -}}
-{{- $q := eq ($i.kind | default "q") "q" -}}
 {{- $by := dict -}}
 {{- range $root.Values.instances }}{{- $_ := set $by .name . }}{{- end -}}
 {{- $waits := list -}}
 {{- range $a := ($i.after | default list) }}
 {{- $d := get $by $a -}}
-{{- if and $d (eq ($d.lifecycle | default "service") "service") $d.port }}
+{{- if and $d $d.port }}
 {{- $waits = append $waits (printf "%s:%d" (include "ra.svc" $d) (int $d.port)) }}
 {{- end }}
 {{- end -}}
-restartPolicy: {{ if eq ($i.lifecycle | default "service") "service" }}Always{{ else }}Never{{ end }}
+restartPolicy: Always
 securityContext:
   fsGroup: {{ $root.Values.fsGroup }}
 initContainers:
   {{- /* the prepare Job's marker for this revision first (Compose: service_completed_successfully), then the after deps */}}
   - name: wait-for-deps
-    {{- /* the q image, which has bash: a `command role's own image need not */}}
     image: {{ $root.Values.image | quote }}
     imagePullPolicy: {{ $root.Values.imagePullPolicy }}
     env:
@@ -43,20 +41,9 @@ containers:
   - name: main
     image: {{ $img | quote }}
     imagePullPolicy: {{ $root.Values.imagePullPolicy }}
-{{- with $i.user }}
-{{- $u := splitList ":" . }}
-    securityContext:
-      runAsUser: {{ index $u 0 | int64 }}
-{{- if gt (len $u) 1 }}
-      runAsGroup: {{ index $u 1 | int64 }}
-{{- end }}
-{{- end }}
-{{- if $q }}
     workingDir: {{ $root.Values.raHome | quote }}
-{{- end }}
-{{- /* a `command role keeps its image's entrypoint, as Compose's command: does */}}
 {{- if $i.cmd }}
-    {{ if $q }}command{{ else }}args{{ end }}:
+    command:
 {{- range $i.cmd }}
       - {{ include "ra.home" (dict "s" (toString .) "root" $root) | quote }}
 {{- end }}
@@ -70,10 +57,6 @@ containers:
     ports:
       - name: q
         containerPort: {{ int $i.port }}
-{{- range $n, $p := ($i.extraPorts | default list) }}
-      - name: {{ printf "x%d" $n | quote }}
-        containerPort: {{ int $p }}
-{{- end }}
 {{- if and $i.ready (eq (index $i.ready 0) "http") }}
     readinessProbe:
       httpGet:
@@ -96,14 +79,12 @@ containers:
     resources:
 {{ toYaml . | indent 6 }}
 {{- end }}
-{{- if $q }}
     volumeMounts:
       - name: license
         mountPath: /run/secrets/kx
         readOnly: true
       - name: data
         mountPath: {{ $root.Values.dataDir | quote }}
-{{- end }}
 volumes:
   - name: license
     secret:

@@ -1,36 +1,32 @@
-// core/scripts/resolve.q — the stack resolver (tests/resolver/FORMAT.md).
+// core/scripts/resolve.q — the stack resolver (ADDONS.md; tests/resolver/FORMAT.md).
 //
-// Usage:  q core/scripts/resolve.q -out <dir> [-components c,...|all] [-scale n] [-env file] [-extra dir,...]
-//                                   [-hostMode local|service|env]
+//   q core/scripts/resolve.q [-show] [-out <dir>] [-components c,...|all] [-extra dir,...] [-scale n]
+//                            [-env file] [-hostMode local|service]
 //
-// Expands -components through each component.q's requires (checking the core contract); composes the settings
-// from -env, samples/env/core.env, each components/<c>/component.env and each <x>/component.env (FORMAT.md
-// §1a); loads core/roles.q, components/<c>/roles.q and <x>/roles.q; resolves every instance's command
-// line; validates; writes stack.tsv, stack.env, stack.prepare, stack.modules and stack.json into <dir>.
-// Needs no shell setup. Exits 0, or 1 with "resolve: <message>" on stderr.
-//
-// Representation notes (q gotchas): a list of same-keyed dicts collapses into a table, so dicts that
-// travel in lists are "boxed" as (dict;::). Instances live column-wise in the dict .res.C.
+// Loads core/component.q, each component's component.q (the -components closure over .comp.requires, then
+// each -extra dir) and unions their .comp.roles, .comp.needs and .comp.extend tables in that order. Then it
+// composes the settings, expands every instance, fills its needs, binds the extensions, validates, and
+// writes stack.tsv, stack.env, stack.prepare, stack.modules and stack.json into <dir>; -show prints the
+// resolved stack. Exits 0, or 1 with "resolve: <message>" on stderr.
 
 .res.fail:{-2 "resolve: ",x; exit 1};
 .res.US:"c"$31;
-
-// ---- small helpers ------------------------------------------------------------------------------
-.res.g:{[v] r:getenv v; $[10h=type r;r;""]};
+.res.g:{r:getenv x; $[10h=type r;r;""]};
 .res.s:{$[10h=type x;x;-10h=type x;enlist x;string x]};                 // anything -> string
-.res.syms:{$[10h=type x;enlist `$x;0=count x;`symbol$();(),x]};         // anything -> symbol list
+.res.syms:{$[10h=type x;enlist `$x;0=count x;`symbol$();(),x] except `}; // anything -> symbol list
 .res.strs:{$[10h=type x;enlist x;-10h=type x;enlist enlist x;0=count x;();.res.s each x]};
-.res.bx:{(x;::)};
-.res.gen:{1_(enlist (::)),x};
+.res.list:{", " sv string (),x};
 .res.nc:.Q.an,"_";
-.res.E:(`symbol$())!();                                                 // appended settings (override .res.V)
-.res.V:(`symbol$())!();                                                 // composed settings (the env files)
-.res.env:{[v] if[10h=type v;v:`$v]; $[v in key .res.E;.res.E v;v in key .res.V;.res.V v;.res.g v]};
+.res.V:(`symbol$())!();                                                 // composed settings
+.res.env:{[v] if[10h=type v;v:`$v]; $[v in key .res.V;.res.V v;.res.g v]};
 .res.envj:{"J"$.res.env x};
-.res.svc:{[n] ssr[lower .res.s n;"_";"-"]};
+.res.on:{v:.res.env x; (0<count v)&not v~enlist "0"};                    // a `when setting is set and not 0
+.res.svc:{ssr[lower .res.s x;"_";"-"]};
 .res.split:{x:" " vs x; x where 0<count each x};
+.res.ld:{[f] @[system;"l ",f;{[f;e] .res.fail "error loading ",f,": ",e}[f]];};
+.res.exists:{[f] not ()~key hsym `$f};
 
-// ${VAR}, $VAR and ${VAR:-default} expansion from the composed env
+// ${VAR}, $VAR and ${VAR:-default} expansion from the composed settings
 .res.xp:{[s]
   r:""; i:0; n:count s;
   while[i<n;
@@ -51,244 +47,25 @@
         r,:.res.env `$(m-j)#j _s; i:m; done:1b]];
     if[not done; r,:c; i+:1]];
   r};
+// a token that is a single $VAR / ${VAR} is word-split, as bash does unquoted; any other token is expanded whole
+.res.tokvar:{[t] v:$["${"~2#t;$["}"=last t;2_-1_t;""];"$"=first t;1_t;""];
+  $[(0<count v)&(all v in .res.nc)&not (first v) in .Q.n;`$v;`]};
+.res.tok:{[t] v:.res.tokvar t; $[null v;enlist .res.xp t;.res.split .res.env v]};
 
-// the variable name when the whole token is a single $VAR / ${VAR}, else null
-.res.tokvar:{[t]
-  n:count t;
-  if[n<2;:`$""];
-  if[not "$"=t 0;:`$""];
-  if["{"=t 1;
-    if[not "}"=last t;:`$""];
-    v:2_-1_t;
-    if[(0<count v)&(all v in .res.nc)&not (first v) in .Q.n;:`$v];
-    :`$""];
-  v:1_t;
-  if[(all v in .res.nc)&not (first v) in .Q.n;:`$v];
-  `$""};
-.res.tok:{[t] v:.res.tokvar t; $[null v;enlist .res.xp t;.res.split .res.env v]};   // -> list of strings
-
-// ---- registries --------------------------------------------------------------------------------
-.res.DEF:`name`role`kind`script`command`port`portToken`host`args`needs`tiers`provides`writes`produces`env`after`lifecycle`expose`files`ready`placement`resources`image`capabilities`schedule`user`extraPorts`replace!(`;`;`q;"";();"";"";`;();();`symbol$();`symbol$();`symbol$();`symbol$();()!();();`service;`internal;();();();();();();();"";();0b);
-.res.KS:((key .res.DEF) except `replace),`index`group;
-.res.NK:`arg`tier`provides`many`required`group`hostArg`wait`env;
-.res.DEFN:`arg`tier`provides`many`required`group`hostArg`wait`env!("";`symbol$();`symbol$();0b;1b;`any;`;1b;`);
-.res.SK:`name`role`kind`tier`provides`capability;
-.res.EK:`select`when`files`stage`args`needs`env`set;
-.res.PTK:`expose`placement`resources`image`files`ready`schedule`user`extraPorts;
-.res.OPS:`mkdir`link`rm`unlink;
-.res.D:();
-.res.reg:{[t;d] .res.D,:enlist (t;d)};
-// every declaration as written, with the component it came from (the catalogue reads this, not .res.D)
-.res.L:(); .res.from:"core";
-.res.note:{[k;d] .res.L,:enlist (k;d;.res.from)};
-.res.mode:"local";
-.res.dir:"";
-
-.res.list:{[l] "," sv string l};
-
-// any shape -> list of boxed dicts
-.res.dicts:{[x]
-  t:type x;
-  if[t=99h;:enlist (x;::)];
-  if[t=98h;:{[tb;i] (tb i;::)}[x] each til count x];
-  if[(t=0h)&0=count x;:()];
-  if[t=0h;:raze .res.dicts each x];
-  .res.fail "expected a dict (or list/table of dicts), got type ",string t};
-
-.res.nsel:{[who;d]
-  if[not 99h=type d;.res.fail who,": selector must be a dict"];
-  bad:(key d) except .res.SK;
-  if[count bad;.res.fail who,": unknown selector key ",.res.list[bad]," (allowed: ",.res.list[.res.SK],")"];
-  d};
-
-.res.nneeds:{[who;x]
-  bs:.res.dicts x; out:(); k:0;
-  while[k<count bs;
-    d:(bs k) 0;
-    bad:(key d) except .res.NK;
-    if[count bad;.res.fail who,": need has unknown selector key ",.res.list[bad]," (allowed: ",.res.list[.res.NK],")"];
-    n:.res.DEFN,d;
-    n[`tier]:.res.syms n`tier; n[`provides]:.res.syms n`provides;
-    n[`arg]:.res.s n`arg;
-    if[0=count (n`tier),n`provides;.res.fail who,": need ",n[`arg]," names neither tier nor provides"];
-    if[(0=count n`arg)&null n`env;.res.fail who,": need has neither arg nor env"];
-    out,:enlist (n;::);
-    k+:1];
-  out};
-
-.res.nrole:{[d]
-  if[not 99h=type d;.res.fail "role definition must be a dict"];
-  if[not `name in key d;.res.fail "role definition has no name"];
-  nm:`$.res.s d`name;
-  who:"role ",string nm;
-  bad:(key d) except key .res.DEF;
-  if[count bad;.res.fail who,": unknown role key ",.res.list bad];
-  r:.res.DEF,d;
-  r[`name]:nm;
-  if[null r`role;r[`role]:nm];
-  if[not r[`kind] in `q`command`external;.res.fail who,": kind must be q, command or external"];
-  if[not r[`lifecycle] in `service`job`cron;.res.fail who,": lifecycle must be service, job or cron"];
-  if[(r[`kind]=`q)&0=count .res.s r`script;.res.fail who,": kind q needs a script"];
-  if[(r[`kind]=`command)&0=count r`command;.res.fail who,": kind command needs a command"];
-  r[`script]:.res.s r`script;
-  r[`portToken]:.res.s r`portToken;
-  r[`command]:.res.strs r`command;
-  if[10h=type r`host;r[`host]:`$r`host];
-  p:r`port; if[not (100h=type p)|-11h=type p;r[`port]:.res.s p];
-  r[`tiers]:.res.syms r`tiers; r[`provides]:.res.syms r`provides;
-  r[`writes]:.res.syms r`writes; r[`produces]:.res.syms r`produces;
-  r[`capabilities]:.res.syms r`capabilities;
-  r[`needs]:.res.nneeds[who;r`needs];
-  ab:.res.dicts r`after; af:(); k:0;
-  while[k<count ab;af,:enlist (.res.nsel[who,": after";(ab k) 0];::);k+:1];
-  r[`after]:af;
-  r};
-
-// locate a role by name among the top-level roles and the members of groups: (entry;member) or (-1;-1)
-.res.find:{[nm]
-  k:0;
-  while[k<count .res.D;
-    e:.res.D k;
-    if[`role=e 0;if[nm=(e 1)`name;:(k;-1)]];
-    if[`group=e 0;
-      rs:(e 1)`roles; j:0;
-      while[j<count rs;if[nm=((rs j) 0)`name;:(k;j)];j+:1]];
-    k+:1];
-  (-1;-1)};
-
-.res.role:{[d]
-  r:.res.nrole d; .res.note[`role;r];
-  rep:r`replace; r[`replace]:0b;
-  f:.res.find r`name;
-  if[rep;
-    if[(f 0)<0;.res.fail "role ",string[r`name],": replacement has no original (nothing earlier declares that name)"];
-    $[(f 1)<0;.res.D[f 0]:(`role;r);
-      [g:(.res.D f 0) 1; rs:g`roles; rs[f 1]:(r;::); g[`roles]:rs; .res.D[f 0]:(`group;g)]];
-    :(::)];
-  if[(f 0)>=0;.res.fail "duplicate role name ",string[r`name]," (declare a replacement with replace=1b)"];
-  .res.reg[`role;r]};
-
-.res.group:{[d]
-  if[not 99h=type d;.res.fail "group definition must be a dict"];
-  bad:(key d) except `name`count`roles;
-  if[count bad;.res.fail "group: unknown key ",.res.list bad];
-  if[not all `name`count`roles in key d;.res.fail "group needs name, count and roles"];
-  bs:.res.dicts d`roles; rs:(); k:0;
-  while[k<count bs;
-    r:.res.nrole (bs k) 0;
-    if[(.res.find r`name)[0]>=0;.res.fail "duplicate role name ",string[r`name]," in group ",string d`name];
-    rs,:enlist (r;::); k+:1];
-  g:`name`count`roles!(d`name;d`count;rs); .res.note[`group;g];
-  .res.reg[`group;g]};
-
-.res.ext:{[d]
-  if[not 99h=type d;.res.fail "ext contribution must be a dict"];
-  bad:(key d) except .res.EK;
-  if[count bad;.res.fail "ext: unknown key ",.res.list bad];
-  e:`select`when`files`stage`args`needs`env`set!(()!();{[i;s] 1b};();`process;();();()!();()!());
-  e:e,d;
-  who:"ext ",$[count e`files;first .res.strs e`files;"(no files)"];
-  e[`select]:.res.nsel[who;e`select];
-  e[`files]:.res.strs e`files;
-  e[`stage]:`$.res.s e`stage;
-  if[not e[`stage] in `process`all;.res.fail who,": stage must be process or all"];
-  e[`args]:$[100h=type e`args;e`args;.res.litems e`args];
-  e[`needs]:.res.nneeds[who;e`needs];
-  if[count e`set;
-    bad:(key e`set) except .res.PTK;
-    if[count bad;.res.fail who,": set may only override ",.res.list[.res.PTK]," (not ",.res.list[bad],")"]];
-  .res.note[`ext;e]; .res.reg[`ext;e]};
-
-.res.append:{[d]
-  bad:(key d) except `var`value`sep;
-  if[count bad;.res.fail "append: unknown key ",.res.list bad];
-  a:`var`value`sep!(`$.res.s d`var;.res.s d`value;$[`sep in key d;.res.s d`sep;""]);
-  .res.note[`append;a]; .res.reg[`append;a]};
-
-.res.prepare:{[d]
-  bad:(key d) except `op`when`args`select;
-  if[count bad;.res.fail "prepare: unknown key ",.res.list bad];
-  if[not d[`op] in .res.OPS;.res.fail "prepare: op must be one of ",.res.list .res.OPS];
-  p:`op`when`args`select!(d`op;$[`when in key d;d`when;(::)];$[100h=type d`args;d`args;.res.strs d`args];$[`select in key d;.res.nsel["prepare";d`select];(::)]);
-  .res.note[`prepare;p]; .res.reg[`prepare;p]};
-
-.res.when:{[c;t] `tag`cond`tokens!(`when;c;$[100h=type t;t;.res.strs t])};
-
-// list of arg items from a role/ext `args` value
-.res.litems:{[x] $[10h=type x;enlist x;-10h=type x;enlist enlist x;99h=type x;enlist x;x]};
-
-// ---- selectors ----------------------------------------------------------------------------------
-.res.vsel:{[sel]
-  if[not 99h=type sel;.res.fail "selector must be a dict"];
-  bad:(key sel) except .res.SK;
-  if[count bad;.res.fail "unknown selector key ",.res.list[bad]," (allowed: ",.res.list[.res.SK],")"];
-  sel};
-.res.m1:{[sel;r]
-  all {[sel;r;k]
-    v:.res.syms sel k;
-    $[k in `name`role`kind;(r k) in v;
-      k=`tier;any (r`tiers) in v;
-      k=`provides;any (r`provides) in v;
-      any (r`capabilities) in v]}[sel;r] each key sel};
-.res.where:{[s;sel]
-  sel:.res.vsel sel;
-  if[0=count s;:`symbol$()];
-  (s`name) where .res.m1[sel] each s};
-.res.has:{[s;sel] 0<count .res.where[s;sel]};
-
-// ---- loading ------------------------------------------------------------------------------------
-.res.ld:{[f]
-  @[system;"l ",f;{[f;e] .res.fail "error loading ",f,": ",e}[f]];};
-.res.exists:{[f] not ()~key hsym `$f};
-
-// ---- components: the requires closure and the core contract ------------------------------------------
-// A component.q is pure data: load it, then read its fields (reset first: a field it omits is empty)
-.res.manifest:{[f]
-  .comp.requires:`symbol$(); .comp.core:""; .comp.modules:`symbol$();
-  .res.ld f;
-  `requires`core`modules!(.res.syms .comp.requires;.res.s .comp.core;.res.syms .comp.modules)};
-.res.semver:{[v] p:"." vs v; (3=count p)&all {(0<count x)&all x in .Q.n} each p};
-.res.comps:`symbol$(); .res.mods:`symbol$(); .res.man:(`symbol$())!();
-.res.addc:{[home;core;c]
-  if[c in .res.comps;:(::)];
-  f:home,"/components/",(string c),"/component.q";
-  if[not .res.exists f;.res.fail "unknown component ",(string c)," (no components/",(string c),"/component.q)"];
-  mf:.res.manifest f; cc:mf`core; .res.man[c]:mf;
-  if[not .res.semver cc;.res.fail "component ",(string c),": component.q lacks a semver .comp.core:\"x.y.z\""];
-  if[not (first "." vs cc)~first "." vs core;
-    .res.fail "component ",(string c)," requires core ",cc," but this core is ",core,": contract mismatch"];
-  .res.addc[home;core] each mf`requires;
-  .res.mods:distinct .res.mods,mf`modules;
-  .res.comps,:c};
-// every attachable component: a directory with a component.q, skipping the template (_*) and deploy
-.res.allc:{[home]
-  d:key hsym `$home,"/components";
-  d where {[home;c] (not "_"=first string c)&(not c=`deploy)&.res.exists home,"/components/",(string c),"/component.q"}[home] each d};
-
-// ---- settings: the env files, composed in q (FORMAT.md §1a) -----------------------------------------------
-// A line is blank, a # comment, or  export NAME=VALUE  where VALUE is "double-quoted", 'single-quoted' or a
-// bare word, then an optional # comment. "${NAME:-default}" on its own name fills a gap: an earlier file,
-// or the caller's environment, wins (as bash). Anything else assigns. Values expand as each line is read,
-// except $RA_HOME, which stays symbolic until a runner or renderer places the repo; $(pwd) means
-// $RA_HOME (the launcher runs from there) and $COMPONENT_DIR is the file's own directory. Any other $(...)
-// is shell: in a default it is deferred to a roles.q .res.default, elsewhere it is refused.
+// ---- settings: the env files, composed in q (FORMAT.md §1a; ticket 06 replaces them) ------------------
 .res.decl:`symbol$();                                                   // declared names, in order: stack.env
 .res.raw:(`symbol$())!(); .res.rawBy:(`symbol$())!();                   // first declaration's text, and where
-.res.seen:{[n;v] if[not n in key .res.raw;.res.raw[n]:v;.res.rawBy[n]:.res.from]};
-.res.defer:();                                                          // (name;file:line) awaiting .res.default
+.res.defer:();                                                          // (name;file:line) awaiting .comp.default
 .res.ltrim:{$[count x;(sum mins x in " \t")_x;x]};
 // index of the quote closing r's opening quote q; inside "...", quotes nested in $(...) do not close it
 .res.closeq:{[r;q]
   i:1; n:count r; d:0;
   while[i<n;
     c:r i; st:1;
-    $[(q="\"")&(c="$")&$[i+1<n;"("=r i+1;0b]; [d+:1; st:2];
-      (d>0)&c=")"; d-:1;
-      (d=0)&c=q; :i;
-      ::];
+    $[(q="\"")&(c="$")&$[i+1<n;"("=r i+1;0b]; [d+:1; st:2]; (d>0)&c=")"; d-:1; (d=0)&c=q; :i; ::];
     i+:st];
   n};
-.res.envLine:{[at;l]
+.res.envLine:{[from;at;l]
   l:.res.ltrim l;
   if[(0=count l)|"#"=first l;:(::)];
   bad:{[at;m] .res.fail at,": ",m," (a settings line is  export NAME=\"${NAME:-default}\"  or  export NAME=value)"}[at];
@@ -296,368 +73,316 @@
   l:.res.ltrim 7_l; e:l?"="; nm:e#l;
   if[(0=count nm)|(e=count l)|(not all nm in .res.nc)|(first nm) in .Q.n;bad "bad NAME="];
   r:(e+1)_l; q:first r;
-  $[q in "\"'";
-    [j:.res.closeq[r;q]; if[j>=count r;bad "unterminated quote"]; v:1_j#r; rest:(j+1)_r];
+  $[q in "\"'"; [j:.res.closeq[r;q]; if[j>=count r;bad "unterminated quote"]; v:1_j#r; rest:(j+1)_r];
     [j:min r?" \t"; v:j#r; rest:j _r]];
   rest:.res.ltrim rest;
   if[(count rest)&not "#"=first rest;bad "text after the value"];
   n:`$nm; .res.decl:distinct .res.decl,n;
-  if["'"=q;.res.seen[n;v]; .res.V[n]:v;:(::)];
+  if[not n in key .res.raw;.res.raw[n]:v;.res.rawBy[n]:from];
+  if["'"=q;.res.V[n]:v;:(::)];
   v:ssr[v;"$(pwd)";"$RA_HOME"];
   pre:"${",nm; dflt:0b;
   if[(pre~(count pre)#v)&"}"=last v;
     t:(count pre)_-1_v;
     if[":-"~2#t;dflt:1b;v:2_t];
     if[(not dflt)&(enlist "-")~1#t;dflt:1b;v:1_t]];
-  .res.seen[n;v];
-  c:.res.env n;
-  if[dflt&0<count c;.res.V[n]:c;:(::)];
+  if[dflt&0<count .res.env n;.res.V[n]:.res.env n;:(::)];
   if[0<count v ss "$(";
     if[not dflt;bad "command substitution $(...) is not evaluated"];
     .res.defer,:enlist (n;at); :(::)];
   .res.V[n]:.res.xp v};
-.res.envFile:{[f;cdir;need]
+.res.envFile:{[from;f;cdir;need]
   if[not .res.exists f;$[need;.res.fail "settings file not found: ",f;:(::)]];
   .res.V[`COMPONENT_DIR]:cdir;
   ls:read0 hsym `$f;
-  {[f;i;l] .res.envLine[f,":",string i+1;l]}[f]'[til count ls;ls];
+  {[from;f;i;l] .res.envLine[from;f,":",string i+1;l]}[from;f]'[til count ls;ls];
   .res.V:(key[.res.V] except `COMPONENT_DIR)#.res.V;};
-// A roles.q completes the settings: .res.default fills a gap its env file could only fill with shell;
-// .res.derive always computes (flags built from other settings).
-.res.default:{[n;f] .res.note[`default;`name`fn!(n;f)]; .res.decl:distinct .res.decl,n; if[0=count .res.env n;.res.V[n]:.res.s f[]]};
-.res.derive:{[n;f] .res.note[`derive;`name`fn!(n;f)]; .res.V[n]:.res.s f[]};
 
-// ---- instances ----------------------------------------------------------------------------------
-.res.mkInst:{[d;idx;grp;nm]
-  r:d; r[`name]:nm; r[`index]:idx; r[`group]:grp;
-  hv:r`host;
-  hvv:$[null hv;"";.res.env hv];
-  r[`host]:$[.res.mode~"service";$[`external=r`kind;hvv;.res.svc nm];.res.mode~"env";hvv;""];
-  p:r`port;
-  r[`port]:.res.s $[100h=type p;p r;-11h=type p;.res.env p;p];
-  if[0=count r`portToken;r[`portToken]:r`port];
-  r[`portToken]:.res.xp r`portToken;
-  (r;::)};
+// ---- components: each component.q is plain tables -------------------------------------------------------
+// The columns of each table and their defaults. An extension's mounts, ready, expose, resources and
+// placement override the role row's; an unset one is empty.
+.res.COLS:`roles`needs`extend!(
+  `name`script`port`args`provides`expose`scale`writes`mounts`ready`env`resources`placement`replace!
+    (`;"";`;();`symbol$();`internal;`;`symbol$();();();();();();0b);
+  `role`arg`provides`many`optional`pair`wait!(`;"";`;0b;0b;0b;1b);
+  `role`load`args`env`when`mounts`ready`expose`resources`placement!(`;();();();`;();();`;();()));
+.res.OV:`mounts`ready`expose`resources`placement;
+.res.EXPOSE:`internal`loopback`public;
+.res.when:{[c;t] `tag`cond`tokens!(`when;c;.res.strs t)};               // a conditional argument
+.res.litems:{$[(type x) in 10 -10 99h;enlist x;x]};                     // an args cell -> its items
+.res.P:();                                                              // prepare steps (ticket 12 removes them)
+.res.prepare:{[d] .res.P,:enlist (.res.from;d)};
+.res.at:{[c;k;i;l] "component ",(string c),", .comp.",(string k)," row ",(string i),$[count l;" (",l,")";""]};
 
-.res.cols:{[ks;bs] ks!{[bs;k] {[k;b] (b 0) k}[k] each bs}[bs] each ks};
-.res.SKS:`name`role`index`group`kind`tiers`provides`capabilities;
-.res.mkS:{[bs] flip .res.SKS!(.res.cols[.res.SKS;bs]) .res.SKS};
+// t as written -> every column (defaults filled), cells normalised, plus the component and row it came from
+.res.table:{[c;k;t]
+  d:.res.COLS k;
+  if[t~();t:flip (key d)!(count d)#enlist ()];
+  if[not 98h=type t;.res.fail "component ",(string c),": .comp.",(string k)," is not a table; write it as flip `col`col!flip (row;row)"];
+  bad:(cols t) except key d;
+  if[count bad;.res.fail .res.at[c;k;0;$[(type v:first t 0) in -11 10h;.res.s v;""]],": unknown column ",(.res.list bad),"; the columns are ",.res.list key d];
+  n:count t;
+  t:flip (key d)!{[t;d;n;x] $[x in cols t;t x;n#enlist d x]}[t;d;n] each key d;
+  t:update comp:c, row:til n from t;
+  // `load is a q keyword, so the cells are normalised with @ rather than q-sql
+  f:$[k=`roles;`script`provides`writes`mounts`args!(.res.s;.res.syms;.res.syms;.res.strs;.res.litems);
+    k=`needs;(enlist `arg)!enlist .res.s;
+    `load`mounts`args`when!(.res.strs;.res.strs;.res.litems;{$[10h=type x;`$x;x]})];
+  {[t;c;f] @[t;c;f each]}/[t;key f;value f]};
 
-.res.expand:{[]
-  ents:.res.D; n:count ents;
-  pre:n#enlist (); k:0; plain:();
-  while[k<n;
-    e:ents k;
-    if[`role=e 0;pre[k]:.res.mkInst[e 1;0N;`;(e 1)`name];plain,:enlist pre k];
+.res.TABS:`roles`needs`extend!3#enlist ();
+.res.comps:`symbol$(); .res.mods:`symbol$(); .res.man:(`symbol$())!(); .res.cat:();
+.res.semver:{[v] p:"." vs v; (3=count p)&all {(0<count x)&all x in .Q.n} each p};
+// load one component.q, check its core version, take its tables; returns its .comp.requires
+.res.loadc:{[c;f;dir;core]
+  .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:();
+  .comp.roles:.comp.needs:.comp.extend:(); .comp.default:.comp.derive:(`symbol$())!();
+  .comp.dir:dir; .res.from:c; .res.ld f;
+  if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name];
+  cc:.res.s .comp.core;
+  if[not .res.semver cc;.res.fail "component ",(string c),": ",f," lacks a semver .comp.core:\"x.y.z\" (the core it was written against)"];
+  if[not (first "." vs cc)~first "." vs core;
+    .res.fail "component ",(string c)," was written against core ",cc," but this core is ",core,"; update it for core ",core];
+  .res.man[c]:`requires`modules`dir`default`derive`catalog!(.res.syms .comp.requires;.res.syms .comp.modules;dir;.comp.default;.comp.derive;.res.strs .comp.catalog);
+  // (not ,: which, on a table, insists the new rows have the old rows' column types)
+  .res.TABS:.res.TABS,'.res.table[c]'[key .res.TABS;(.comp.roles;.comp.needs;.comp.extend)];
+  .res.cat,:.res.strs .comp.catalog;
+  .res.mods:distinct .res.mods,.res.syms .comp.modules;
+  (c;.res.syms .comp.requires)};
+.res.addc:{[home;core;c]
+  if[c in .res.comps,key .res.man;:(::)];
+  f:home,"/components/",(string c),"/component.q";
+  if[not .res.exists f;.res.fail "unknown component ",(string c)," (no components/",(string c),"/component.q)"];
+  rq:last .res.loadc[c;f;"$RA_HOME/components/",string c;core];
+  .res.addc[home;core] each rq;
+  .res.comps,:c};
+// every attachable component: a directory with a component.q, skipping the template (_*) and deploy
+.res.allc:{[home]
+  d:key hsym `$home,"/components";
+  d where {[home;c] (not "_"=first string c)&(not c=`deploy)&.res.exists home,"/components/",(string c),"/component.q"}[home] each d};
+
+// ---- instances -------------------------------------------------------------------------------------------
+// One row per instance, in stack order. A scaled role (X_N, scale S) expands index-major with every other row
+// scaled by S, at the first such row: RDB_0 HDB_0 QP_0 RDB_1 ...
+.res.expand:{[R]
+  sc:R`scale; out:(); done:`symbol$(); k:0;
+  while[k<count R;
+    s:sc k; nm:string R[`name] k; at:.res.at[R[`comp] k;`roles;R[`row] k;nm];
+    if[(not null s)<>"_N"~-2#nm;.res.fail at,": a scaled role's name ends in _N and its scale names a setting; give it both or neither"];
+    $[null s; out,:enlist (k;0N);
+      not s in done;
+        [done,:s; n:.res.envj s;
+         if[null n;.res.fail at,": scale setting ",(string s)," is '",(.res.env s),"', not a number; set it to an instance count"];
+         out,:raze {[rs;i] rs,\:i}[where sc=s] each til n];
+      ::];
     k+:1];
-  S0:.res.mkS plain;
-  bs:(); k:0;
-  while[k<n;
-    e:ents k;
-    if[`role=e 0;bs,:enlist pre k];
-    if[`group=e 0;
-      g:e 1; c:g`count;
-      c:$[-11h=type c;.res.envj c;100h=type c;c S0;c];
-      if[null c;.res.fail "group ",string[g`name],": count is not a number"];
-      i:0;
-      while[i<c;
-        gr:`$string[g`name],"_",string i; rs:g`roles; j:0;
-        while[j<count rs;
-          d:(rs j) 0;
-          bs,:enlist .res.mkInst[d;i;gr;`$string[d`name],string i];
-          j+:1];
-        i+:1]];
-    k+:1];
-  nms:{(x 0)`name} each bs;
-  dup:distinct nms where 1<(count each group nms) nms;
-  if[count dup;.res.fail "duplicate instance name ",.res.list dup];
-  .res.C:.res.cols[.res.KS;bs];
-  .res.n:count bs;
-  .res.S:.res.mkS bs;};
+  r:`long$out[;0]; ix:`long$out[;1];
+  nms:{[nm;i] $[null i;nm;`$(-1_string nm),string i]}'[R[`name] r;ix];
+  ([] name:nms; role:R[`name] r; index:ix; r:r)};
 
-.res.row:{[i] ks:key .res.C; ks!(value .res.C)@\:i};
-.res.setc:{[k;i;v] c:.res.gen .res.C k; c[i]:v; .res.C[k]:c};
+// a port cell -> (token after -p; the port number as a string)
+.res.port:{[p;i;at]
+  if[-11h=type p;t:$[null p;"";.res.env p];:(t;t)];
+  if[10h=type p;t:.res.xp p;:(t;last "," vs t)];
+  b:.res.envj p 0;
+  if[(3<>count p)|null b;.res.fail at,": port must be a setting name, a token, or (`BASE;stride;offset) with BASE a number"];
+  t:string b+(p 2)+(p 1)*i; (t;t)};
 
-// ---- extension binding --------------------------------------------------------------------------
+// does cell c (a setting name, `, or a {[i;s]} lambda) hold for instance i?
+.res.cond:{[c;i] $[100h=type c;c[.res.I i;.res.S];(null c)~1b;1b;.res.on c]};
+.res.isset:{not (x~`)|0=count x};                                       // an override column a row sets
+// the instances an extension (or prepare) `role cell names: role or instance names, or "$SETTING" holding them
+.res.hit:{[x] tg:$[10h=type x;`$.res.split ssr[.res.xp x;",";" "];.res.syms x]; where (.res.I[`role] in tg)|.res.I[`name] in tg};
+
+// ---- extensions: their files, args and env, and the deployment columns they override --------------------
 .res.bind:{[]
-  n:.res.n; S:.res.S;
-  .res.xf:n#enlist (); .res.xa:n#enlist (); .res.xn:n#enlist (); .res.xe:n#enlist ();
-  .res.allFiles:();
+  n:count .res.I; X:.res.X;
+  .res.xk:n#enlist `long$();                                          // the extend rows applied to each instance
+  .res.ob:.res.OV!(count .res.OV)#enlist n#0N;                        // the extend row that set each column
   k:0;
-  while[k<count .res.D;
-    e0:.res.D k; k+:1;
-    if[not `ext=e0 0;];
-    if[`ext=e0 0;
-      e:e0 1; sel:e`select;
-      if[e[`stage]=`all;
-        .res.allFiles,:e`files];
-      m:$[(e[`stage]=`all)&0=count sel;`symbol$();.res.where[S;sel]];
-      ix:(.res.C`name)?m; j:0;
-      while[j<count ix;
-        i:ix j; j+:1;
-        r:.res.row i;
-        if[e[`when][r;S];
-          if[e[`stage]=`process;.res.xf[i]:.res.xf[i],e`files];
-          .res.xa[i]:.res.xa[i],$[100h=type e`args;enlist (e`args;::);.res.litems e`args];
-          .res.xn[i]:.res.xn[i],e`needs;
-          .res.xe[i]:.res.xe[i],enlist (e`env;::);
-          sst:e`set; sk:key sst; q:0;
-          while[q<count sk;.res.setc[sk q;i;sst sk q];q+:1]]]]];};
-
-// ---- arg items and needs ------------------------------------------------------------------------
-.res.item:{[i;s;it]
-  if[99h=type it;
-    c:it`cond;
-    ok:$[-11h=type c;0<count .res.env c;c[i;s]];
-    :$[ok;raze .res.tok each it`tokens;()]];
-  .res.tok .res.s it};
-.res.items:{[i;s;items]
-  out:(); k:0;
-  while[k<count items;
-    it:items k; k+:1;
-    if[100h=type it;it:(it;::)];
-    if[(0h=type it)&2=count it;if[(100h=type it 0)&(::)~it 1;
-      out,:.res.strs it[0][i;s];:out]];
-    out,:.res.item[i;s;it]];
-  out};
-
-.res.needs:{[r;s;nl]
-  tk:(); wt:`symbol$(); ev:(`symbol$())!(); k:0;
-  while[k<count nl;
-    n:(nl k) 0; k+:1;
-    sk:`symbol$(); svl:();
-    if[count n`tier;sk,:`tier;svl,:enlist n`tier];
-    if[count n`provides;sk,:`provides;svl,:enlist n`provides];
-    m:.res.where[s;sk!svl];
-    m:m except r`name;
-    if[`same=n`group;m:m where (r`group)=(s`group) (s`name)?m];
-    dsc:$[count n`tier;"tier ",.res.list n`tier;"provides ",.res.list n`provides];
-    who:"instance ",string[r`name],": need ",$[count n`arg;n`arg;"env ",string n`env]," (",dsc,")";
-    if[(0=count m)&n`required;.res.fail who," has no match (required need unmet)"];
-    if[(not n`many)&1<count m;.res.fail who," matches ",string[count m]," instances but many=0b: ",.res.list m];
-    if[count m;
-      ix:(.res.C`name)?m; ps:(.res.C`port) ix; hs:(.res.C`host) ix;
-      if[any 0=count each ps;.res.fail who," matches an instance with no port"];
-      hsl:{$[count x;x;"localhost"]} each hs;
-      if[not null n`env;
-        ev[n`env]:" " sv {x,":",y}'[hsl;ps]];
-      if[null n`env;
-        tk,:enlist n`arg; tk,:ps;
-        ha:n`hostArg;
-        if[-11h=type ha;a:n`arg;ha:$[(4<=count a)&"Port"~-4#a;(neg[4]_a),"Host";""]];
-        if[(not .res.mode~"local")&(any 0<count each hs)&0<count ha;
-          tk,:enlist ha; tk,:hsl]];
-      if[n`wait;wt,:m]]];
-  (tk;wt;ev)};
-
-// ---- one instance -------------------------------------------------------------------------------
-.res.merge:{[ev;d;ex]
-  ks:key d; k:0;
-  while[k<count ks;
-    v:.res.s d ks k;
-    ev[ks k]:$[ex;.res.xp v;v];
-    k+:1];
-  ev};
-
-.res.build:{[i]
-  r:.res.row i; S:.res.S; nm:string r`name; kd:r`kind;
-  nR:.res.needs[r;S;r`needs]; nX:.res.needs[r;S;.res.xn i];
-  aR:.res.items[r;S;.res.litems r`args]; aX:.res.items[r;S;.res.xa i];
-  ev:(`symbol$())!();
-  f:.res.xf i;
-  if[count f;ev[`$"RA_EXT_",nm]:" " sv f];
-  if[(kd=`q)&count .res.allFiles;ev[`RA_EXT_ALL]:" " sv .res.allFiles];
-  es:enlist (r`env;::);
-  es,:.res.xe i;
-  j:0;
-  while[j<count es;
-    e:(es j) 0; j+:1;
-    if[100h=type e;ev:.res.merge[ev;e[r;S];0b]];
-    if[99h=type e;ev:.res.merge[ev;e;1b]]];
-  ev:.res.merge[ev;nR 2;0b]; ev:.res.merge[ev;nX 2;0b];
-  wt:(nR 1),nX 1;
-  aft:r`after; j:0;
-  while[j<count aft;wt,:.res.where[S;(aft j) 0];j+:1];
-  all_:.res.C`name;
-  ext:all_ where `external=.res.C`kind;
-  wt:distinct wt except (r`name),ext;
-  wt:all_ where all_ in wt;
-  sf:.res.env`S_FLAG; if[0=count sf;sf:"0"];
-  scr:r`script; if[not (first scr) in "$/";scr:"$RA_HOME/",scr];
-  cmd:$[kd=`q;
-    ("q";scr;"-p";r`portToken),aR,(nR 0),aX,(nX 0),("-s";sf),(.res.tok "$TLS_FLAG"),("-procName";nm);
-    kd=`command;
-    (.res.items[r;S;r`command]),aR,(nR 0),aX,nX 0;
-    ()];
-  cmd:.res.s each cmd;
-  (cmd;wt;{(string x),"=",y}'[key ev;value ev];ev)};
-
-// ---- validation ---------------------------------------------------------------------------------
-.res.validate:{[]
-  n:.res.n; nm:.res.C`name; ex:`external=.res.C`kind;
-  // duplicate ports (rp, reuse ports are exempt)
-  keys_:`symbol$(); kn:`symbol$(); k:0;
-  while[k<n;
-    p:(.res.C`port) k; tok:(.res.C`portToken) k;
-    if[(not ex k)&(0<count p)&not "rp,"~3#tok;
-      key_:`$(.res.s (.res.C`host) k),":",p;
-      if[key_ in keys_;.res.fail "duplicate port ",p," (host '",(.res.s (.res.C`host) k),"'): instances ",string[kn keys_?key_]," and ",string[nm k]," both bind it"];
-      keys_,:key_; kn,:nm k];
-    k+:1];
-  // single writer
-  wv:`symbol$(); wi:`symbol$(); wvar:`symbol$(); k:0;
-  while[k<n;
-    if[not ex k;
-      ws:(.res.C`writes) k; j:0;
-      while[j<count ws;
-        val:.res.env ws j;
-        if[count val;
-          key_:`$val;
-          if[key_ in wv;
-            o:wi wv?key_;
-            if[not o=nm k;.res.fail "single-writer rule: instances ",string[o]," and ",string[nm k]," both write the directory ",val," (",string[wvar wv?key_],", ",string[ws j],")"]];
-          wv,:key_; wi,:nm k; wvar,:ws j];
-        j+:1]];
-    k+:1];
-  // single producer
-  pt:`symbol$(); pi_:`symbol$(); k:0;
-  while[k<n;
-    ps:(.res.C`produces) k; j:0;
-    while[j<count ps;
-      if[ps[j] in pt;.res.fail "single-producer rule: instances ",string[pi_ pt?ps j]," and ",string[nm k]," both produce table ",string ps j];
-      pt,:ps j; pi_,:nm k; j+:1];
+  while[k<count X;
+    x:X k; ix:.res.hit x`role; ix:ix where .res.cond[x`when] each ix;
+    sc:.res.OV where .res.isset each x .res.OV;
+    j:0;
+    while[j<count ix;
+      i:ix j; j+:1;
+      .res.xk[i],:k;
+      {[k;i;c] o:.res.ob[c;i];
+        if[not null o;.res.fail .res.at[.res.X[`comp] k;`extend;.res.X[`row] k;""]," and ",.res.at[.res.X[`comp] o;`extend;.res.X[`row] o;""],
+          " both set ",(string c)," on ",(string .res.I[`name] i),"; only one extension may change it, so drop one"];
+        .res.ob[c;i]:k}[k;i] each sc];
     k+:1];};
 
-// ---- ordering -----------------------------------------------------------------------------------
+// ---- one instance: its needs, then its command line ------------------------------------------------------
+.res.fill:{[i]
+  me:.res.I i; N:select from .res.N where role in me`role`name;
+  tk:(); wt:`long$(); k:0;
+  while[k<count N;
+    n:N k; k+:1;
+    at:.res.at[n`comp;`needs;n`row;(string n`role)," ",n`arg];
+    m:(where (n`provides) in/: .res.I[`provides]) except i;
+    if[n`pair;m:m where (.res.I[`index] m)=me`index];
+    if[(0=count m)&not n`optional;
+      .res.fail at,": nothing in the stack provides ",(string n`provides)," for ",(string me`name),"; add a component that does, or set optional 1b"];
+    if[(not n`many)&1<count m;
+      .res.fail at,": ",(string count m)," instances provide ",(string n`provides)," (",(.res.list .res.I[`name] m),") for ",(string me`name),"; set many 1b to take them all"];
+    if[count m;
+      ps:.res.I[`port] m;
+      if[any 0=count each ps;.res.fail at,": ",(.res.list .res.I[`name] m where 0=count each ps)," has no port"];
+      tk,:(enlist n`arg),ps;
+      ha:$["Port"~-4#n`arg;(-4_n`arg),"Host";""];
+      if[(.res.mode~"service")&0<count ha;tk,:(enlist ha),.res.svc each .res.I[`name] m];
+      if[n`wait;wt,:m]]];
+  (tk;wt;distinct N`comp)};
+.res.items:{[i;l] raze {[i;it] $[99h=type it;$[.res.cond[it`cond;i];raze .res.tok each it`tokens;()];()~it;();.res.tok .res.s it]}[i] each l};
+.res.envs:{[i;ev;e] $[100h=type e;ev,e[.res.I i;.res.S];99h=type e;ev,(key e)!.res.xp each .res.s each value e;ev]};
+.res.build:{[i]
+  me:.res.I i; r:.res.R me`r; nm:string me`name; nf:.res.fill i;
+  xk:.res.xk i; ld:raze .res.X[`load] xk; ev:(`symbol$())!();
+  if[count ld;ev[`$"RA_EXT_",nm]:" " sv ld];
+  if[count .res.cat;ev[`RA_EXT_ALL]:" " sv .res.cat];
+  ev:.res.envs[i]/[.res.envs[i][ev;r`env];.res.X[`env] xk];
+  scr:r`script; if[not (first scr) in "$/";scr:"$RA_HOME/",scr];
+  sf:.res.env`S_FLAG;
+  cmd:("q";scr),$[count me`token;("-p";me`token);()],.res.items[i;r`args],(nf 0),(raze .res.items[i] each .res.X[`args] xk),
+    ("-s";sf),(.res.tok "$TLS_FLAG"),("-procName";nm);
+  wt:.res.I[`name] asc distinct (nf 1) except i;
+  `cmd`wait`env`from`load!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld)};
+
+// ---- validation ------------------------------------------------------------------------------------------
+.res.validate:{[]
+  I:.res.I; who:{[i] (string .res.I[`name] i)," (",(string .res.R[`comp] .res.I[`r] i),")"};
+  // two instances on one port ("rp," reuse ports are exempt)
+  k:where (0<count each I`port)&not (I`token) like "rp,*";
+  ky:(I[`host] k),'":",'I[`port] k; d:where 1<count each g:group ky;
+  if[count d;p:k g first d;
+    .res.fail "instances ",(who p 0)," and ",(who p 1)," both bind port ",(I[`port] p 0),"; give one of them another port"];
+  // one writer per directory
+  w:raze {[i] {[i;v] (i;v;.res.env v)}[i] each .res.R[`writes] .res.I[`r] i} each til count I;
+  if[0=count w;:(::)];
+  w:w where 0<count each w[;2];
+  d:where 1<count each distinct each w[;0] group w[;2];
+  if[count d;p:w (group w[;2]) first d; p:p (p[;0])?distinct p[;0];
+    .res.fail "instances ",(who p[0;0])," and ",(who p[1;0])," both write the directory ",(p[0;2]),
+      " (",(string p[0;1]),", ",(string p[1;1]),"); only one instance may write a directory"]};
+
+// start order: a topological order over the waits, stack order breaking ties
 .res.order:{[res]
-  n:.res.n; nm:.res.C`name;
-  deps:{[nm;x] nm?x 1} [nm] each res;          // list of index lists
-  done:`long$();
-  while[(count done)<n;
-    left:(til n) except done;
+  nm:.res.I`name; deps:nm?res`wait; done:`long$();
+  while[(count done)<count nm;
+    left:(til count nm) except done;
     ok:left where {[dn;d] all d in dn}[done] each deps left;
-    if[0=count ok;
-      .res.fail "after/wait cycle among instances: ",.res.list nm left];
+    if[0=count ok;.res.fail "the instances ",(.res.list nm left)," wait for each other; set wait 0b on one of their needs"];
     done,:first ok];
   done};
 
 // $VAR expansion inside pass-through values (strings, lists, dicts)
-.res.xpv:{[v]
-  t:type v;
-  if[t=10h;:.res.xp v];
-  if[t=99h;:(key v)!.res.xpv each value v];
-  if[(t=0h)&0<count v;:.res.xpv each v];
-  v};
-
-// ---- outputs ------------------------------------------------------------------------------------
+.res.xpv:{[v] t:type v; $[t=10h;.res.xp v;t=99h;(key v)!.res.xpv each value v;(t=0h)&0<count v;.res.xpv each v;v]};
 .res.wr:{[p;l] $[count l;(hsym `$p) 0: l;system "printf '' > \"",p,"\""]};
-.res.tsvq:{"\t" sv .res.s each x};
 
 .res.prepSteps:{[]
-  S:.res.S; out:(); k:0;
-  while[k<count .res.D;
-    e:.res.D k; k+:1;
-    if[`prepare=e 0;
-      p:e 1; sel:p`select; wh:p`when; ar:p`args;
-      if[(::)~sel;
-        if[$[(::)~wh;1b;wh S];
-          out,:enlist (string p`op;$[100h=type ar;ar S;.res.xp each ar])]];
-      if[not (::)~sel;
-        m:.res.where[S;sel]; ix:(.res.C`name)?m; j:0;
-        while[j<count ix;
-          i:.res.row ix j; j+:1;
-          if[$[(::)~wh;1b;wh[i;S]];
-            out,:enlist (string p`op;$[100h=type ar;.res.strs ar[i;S];.res.xp each ar])]]]]];
-  out};
+  raze {[x] p:x 1; ar:p`args; wh:$[`when in key p;p`when;{[s] 1b}];
+    if[not `role in key p;:$[wh .res.S;enlist (string p`op;$[100h=type ar;ar .res.S;.res.xp each ar]);()]];
+    ix:.res.hit p`role; ix:ix where {[wh;i] wh[.res.I i;.res.S]}[wh] each ix;
+    {[p;ar;i] (string p`op;$[100h=type ar;.res.strs ar[.res.I i;.res.S];.res.xp each ar])}[p;ar] each ix} each .res.P};
 
 .res.main:{[]
-  a:.Q.opt .z.x;
-  if[not `out in key a;.res.fail "usage: q core/scripts/resolve.q -out <dir> [-components c,..] [-scale n] [-env file] [-extra dirs] [-hostMode m]"];
-  od:first a`out;
+  a:.Q.opt .z.x; show_:`show in key a;
   opt:{[a;k] $[k in key a;{x where 0<count each x} raze "," vs' a k;()]}[a];   // -k a,b c -> ("a";"b";"c")
+  if[not show_|(`out in key a)|`catalog in key a;
+    .res.fail "usage: q core/scripts/resolve.q [-show] [-out <dir>] [-components c,..|all] [-extra dirs] [-scale n] [-env file] [-hostMode local|service]"];
   home:.res.g `RA_HOME;
   if[0=count home;                                         // core/scripts/resolve.q -> the repo root
     f:string .z.f; if[not "/"=first f;f:(first system "pwd"),"/",f];
     home:{(last where x="/")#x}/[3;f]];
-  m:opt`hostMode; if[count m;.res.mode:first m];
-  if[not .res.mode in ("local";"service";"env");.res.fail "-hostMode must be local, service or env (got ",.res.mode,")"];
-  // components: the requires closure, in dependency order
+  .res.mode:$[count m:opt`hostMode;first m;"local"];
+  if[not .res.mode in ("local";"service");.res.fail "-hostMode must be local or service (got ",.res.mode,")"];
+  // components: core, the requires closure of -components in dependency order, then each -extra dir
   core:raze read0 hsym `$home,"/core/VERSION"; core:core where not core in " \t";
+  .res.loadc[`core;home,"/core/component.q";"$RA_HOME/core";core];
+  .res.comps:`core,.res.comps;
   cs:`$opt`components; if[cs~enlist `all;cs:.res.allc home];
   .res.addc[home;core] each cs;
-  xs:opt`extra; .res.extras:$[count xs;xs;()];
-  // settings: -env first (it assigns), then the defaults in load order
+  xs:opt`extra;
+  .res.extras:xs:{$["/"=last x;-1_x;x]} each xs;
+  {[home;core;x] f:x,"/component.q";
+    if[not .res.exists f;.res.fail "extra component directory ",x," has no component.q"];
+    nr:.res.loadc[`$last "/" vs x;f;x;core];
+    if[(c:nr 0) in .res.comps;.res.fail "extra component ",x," is named ",(string c),", as a component already in the stack; give it another .comp.name"];
+    .res.addc[home;core] each nr 1; .res.comps,:c}[home;core] each xs;
+  // settings: -env first (it assigns), then each component's defaults in order; then .comp.default/.comp.derive
   .res.V[`RA_HOME]:"$RA_HOME";
-  ef:opt`env; if[count ef;.res.from:"-env"; .res.envFile[first ef;"";1b]];
-  .res.from:"core"; .res.envFile[home,"/samples/env/core.env";"$RA_HOME/samples/env";0b];
-  {[home;c] .res.from:string c; .res.envFile[home,"/components/",(string c),"/component.env";"$RA_HOME/components/",string c;0b]}[home] each .res.comps;
-  {.res.from:x; .res.envFile[x,"/component.env";x;0b]} each xs;
-  sc:opt`scale; if[count sc;.res.V[`RA_SCALE]:first sc];
+  if[count ef:opt`env;.res.envFile["-env";first ef;"";1b]];
+  .res.envFile["core";home,"/samples/env/core.env";"$RA_HOME/samples/env";0b];
+  {[home;c] d:.res.man[c]`dir; $["$RA_HOME/"~9#d;.res.envFile[string c;home,(8_d),"/component.env";d;0b];
+    not c=`core;.res.envFile[string c;d,"/component.env";d;0b];::]}[home] each .res.comps;
+  if[count sc:opt`scale;.res.V[`RA_SCALE]:first sc];
   if[0=count .res.env`RA_SCALE;.res.V[`RA_SCALE]:"1"];
   if[0=count .res.env`S_FLAG;.res.V[`S_FLAG]:"0"];
-  .res.V[`RA_COMPONENTS]:" " sv string .res.comps;
-  // roles
-  // -catalog <file.md>: load everything, describe it, stop (core/scripts/catalog.q); no stack is resolved
-  cat:opt`catalog; .res.nocontract:`symbol$();
-  .res.from:"core"; .res.dir:"$RA_HOME/core"; .res.ld home,"/core/roles.q";
+  .res.V[`RA_COMPONENTS]:" " sv string 1_.res.comps;
+  {m:.res.man x; d:m`default; .res.decl:distinct .res.decl,key d;
+    {[d;n] if[0=count .res.env n;.res.V[n]:.res.s d[n][]]}[d] each key d;
+    {[d;n] .res.V[n]:.res.s d[n][]}[m`derive] each key m`derive} each .res.comps;
+  {if[0=count .res.env x 0;.res.fail (x 1),": ",(string x 0),"'s default needs the shell ($(...)); give it a .comp.default in the component's component.q"]} each .res.defer;
+  // the stack's tables: each component's, in component order
+  o:{[c;t] raze {[c;t;x] select from t where comp=x}[c;t] each c}[.res.comps];
+  R:o .res.TABS`roles; .res.N:o .res.TABS`needs; .res.X:o .res.TABS`extend;
+  if[count cat:opt`catalog;.res.R:R; .res.ld home,"/core/scripts/catalog.q"; .cat.write first cat; exit 0];
+  // a replacement takes the place of the earlier role of its name, and drops the needs declared before it
+  ci:{.res.comps?x};
   k:0;
-  while[k<count .res.comps;
-    c:string .res.comps k; k+:1;
-    f:home,"/components/",c,"/roles.q";
-    if[not .res.exists f;
-      if[count cat;.res.nocontract,:`$c];
-      if[not count cat;.res.fail "component ",c," has no roles.q (",f,")"]];
-    if[.res.exists f;.res.from:c; .res.dir:"$RA_HOME/components/",c; .res.ld f]];
-  k:0;
-  while[k<count xs;
-    f:(xs k),"/roles.q"; k+:1;
-    if[not .res.exists f;.res.fail "extra component directory ",(xs k-1)," has no roles.q"];
-    .res.from:xs k-1; .res.dir:xs k-1; .res.ld f];
-  if[count cat;.res.ld home,"/core/scripts/catalog.q"; .cat.write first cat; exit 0];
-  {if[0=count .res.env x 0;.res.fail (x 1),": ",(string x 0),"'s default needs the shell ($(...)); give it a .res.default in the component's roles.q"]} each .res.defer;
-  // appended settings, in registration order: new value = old, sep, expanded value
-  k:0; av:`symbol$();
-  while[k<count .res.D;
-    e:.res.D k; k+:1;
-    if[`append=e 0;
-      d:e 1; old:.res.env d`var; v:.res.xp d`value;
-      .res.E[d`var]:$[count old;old,(d`sep),v;v];
-      av:distinct av,d`var]];
-  .res.expand[];
+  while[k<count R;
+    if[R[`replace] k;
+      nm:R[`name] k; e:first where nm=R`name;
+      if[e=k;.res.fail .res.at[R[`comp] k;`roles;R[`row] k;string nm],": replaces ",(string nm)," but nothing before it declares that role; set replace 0b"];
+      .res.N:delete from .res.N where role=nm, (ci comp)<ci R[`comp] k;
+      R[e]:R k; R:R _ k; k-:1];
+    k+:1];
+  if[count d:where 1<count each g:group R`name;
+    p:g first d;
+    .res.fail .res.at[R[`comp] p 1;`roles;R[`row] p 1;string R[`name] p 1],": the role ",(string R[`name] p 0)," is already declared by ",(string R[`comp] p 0),"; rename it, or set replace 1b to replace it"];
+  if[count b:where not (R`expose) in .res.EXPOSE;.res.fail .res.at[R[`comp] b 0;`roles;R[`row] b 0;string R[`name] b 0],": expose must be one of ",.res.list .res.EXPOSE];
+  if[count b:where not ((.res.X`expose) in .res.EXPOSE)|null .res.X`expose;.res.fail .res.at[.res.X[`comp] b 0;`extend;.res.X[`row] b 0;""],": expose must be one of ",.res.list .res.EXPOSE];
+  if[count b:where (null .res.N`provides)|0=count each .res.N`arg;.res.fail .res.at[.res.N[`comp] b 0;`needs;.res.N[`row] b 0;""],": a need names its flag (arg) and what it needs (provides)"];
+  .res.R:R;
+  // instances, then what predicates see: one row per instance before extensions bind
+  I:.res.expand R;
+  pt:{[R;r;i] .res.port[R[`port] r;i;.res.at[R[`comp] r;`roles;R[`row] r;string R[`name] r]]}[R]'[I`r;I`index];
+  hs:$[.res.mode~"service";.res.svc each I`name;(count I)#enlist ""];
+  .res.I:update token:pt[;0], port:pt[;1], provides:R[`provides] r, host:hs from I;
+  .res.S:select name, role, index, provides from .res.I;
   .res.bind[];
-  res:.res.build each til .res.n;
+  res:.res.build each til count .res.I;
   .res.validate[];
   ord:.res.order res;
-  nm:.res.C`name; US:.res.US;
-  lines:{[res;nm;US;i]
-    r:res i;
-    .res.tsvq (string nm i;(.res.C`port) i;US sv string r 1;string (.res.C`lifecycle) i;string (.res.C`kind) i;US sv r 2;US sv r 0)}[res;nm;US] each ord;
+  // the resolved stack: one row per instance, in start order, with the deployment columns after overrides
+  ov:{[c] {[c;i] o:.res.ob[c;i]; $[null o;.res.R[c] .res.I[`r] i;.res.X[c] o]}[c] each til count .res.I} each .res.OV;
+  T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`provides`writes!
+    (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;
+     .res.I`provides;.res.R[`writes] .res.I`r);
+  T:(T,(.res.OV except `expose)!ov 0 1 3 4)@\:ord;
+  .res.T:T;
+  if[show_;system "c 2000 2000"; show `name`role`port`expose`from`load`cmd#update cmd:" " sv' cmd from flip T];
+  if[not `out in key a;:(::)];
+  od:first a`out; US:.res.US;
   system "mkdir -p \"",od,"\"";
-  .res.wr[od,"/stack.tsv";lines];
-  // The stack's runtime settings: every variable the env files declare, plus the appended ones. q processes
-  // read several with getenv (PROCESS_LOG_DIR, LOG_LEVEL, CATALOG_FILE, ...), so a target that does not
-  // inherit a shell, such as a container, gets them from here. $RA_HOME in a value is still symbolic.
-  rv:distinct .res.decl,av;
-  rv:rv where 0<count each .res.env each rv;
+  .res.wr[od,"/stack.tsv";"\t" sv' flip (string T`name;T`port;US sv' string T`wait;{.res.US sv {(string x),"=",y}'[key x;value x]} each T`env;US sv' T`cmd)];
+  // The stack's runtime settings: every variable the env files and .comp.default declare. q processes read
+  // several with getenv (PROCESS_LOG_DIR, LOG_LEVEL, CATALOG_FILE, ...), so a target that does not inherit a
+  // shell, such as a container, gets them from here. $RA_HOME in a value is still symbolic.
+  rv:.res.decl where 0<count each .res.env each .res.decl;
   .res.wr[od,"/stack.env";{(string x),"=",.res.env x} each rv];
   steps:.res.prepSteps[];
-  .res.wr[od,"/stack.prepare";{.res.US sv (enlist x 0),x 1}'[steps]];
+  .res.wr[od,"/stack.prepare";{.res.US sv (enlist x 0),x 1} each steps];
   // KDB-X modules the components declare: checked by whatever runs the stack, on the host that runs it
   .res.wr[od,"/stack.modules";string .res.mods];
-  js:{[res;i]
-    r:.res.row i; x:res i;
-    pass:(`script`command`files`ready`placement`resources`image`capabilities`schedule`user`extraPorts`tiers`provides`writes`produces) where not 0=count each (r`script`command`files`ready`placement`resources`image`capabilities`schedule`user`extraPorts`tiers`provides`writes`produces);
-    d:`name`role`kind`lifecycle`expose`port`portToken`host`svc`group`index`after`env`cmd!(string r`name;string r`role;string r`kind;string r`lifecycle;string r`expose;$[count r`port;"J"$r`port;0N];r`portToken;r`host;.res.svc r`name;string r`group;r`index;string x 1;(`symbol$())!();x 0);
-    d[`env]:x 3;
-    d[`after]:string x 1;
-    d[`cmd]:x 0;
-    if[0=count r`host;d:(`host`group`index) _ d];
-    if[0=count string r`group;d:(`group`index) _ d];
-    j:0; while[j<count pass;d[pass j]:.res.xpv r pass j;j+:1];
-    .j.j d}[res] each ord;
-  pjs:{.j.j `op`args!(x 0;x 1)} each steps;
-  envd:rv!.res.env each rv;
-  top:"{\"instances\":[",(",\n" sv js),"],\"prepare\":[",(",\n" sv pjs),"],\"env\":",(.j.j envd),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string .res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
+  js:{[T;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!
+      (r`name;r`role;$[count r`port;"J"$r`port;0N];r`token;.res.svc r`name;r`expose;r`from;r`load;r`wait;r`env;r`cmd);
+    if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
+    p:`provides`writes`mounts`ready`resources`placement; p:p where 0<count each r p;
+    .j.j d,p!.res.xpv each r p}[T] each til count T`name;
+  top:"{\"instances\":[",(",\n" sv js),"],\"prepare\":[",(",\n" sv {.j.j `op`args!x} each steps),"],\"env\":",(.j.j rv!.res.env each rv),
+    ",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
   .res.wr[od,"/stack.json";enlist top];};
 
 .res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{-2 "resolve: internal error: ",x; exit 1}]; exit 0};

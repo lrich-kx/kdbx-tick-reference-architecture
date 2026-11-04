@@ -1,0 +1,3 @@
+// a port that is none of the three forms
+.comp.core:"1.0.0";
+.comp.roles:flip `name`script`port!flip enlist (`P;"core/src/hdb.q";(`PARALLEL_PORT_RANGE_START;3));

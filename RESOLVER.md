@@ -1,5 +1,11 @@
 # A stack resolver for core + components
 
+> **Out of date.** Contracts are now plain q tables in each `component.q` (`.comp.roles`, `.comp.needs`,
+> `.comp.extend`, `.comp.catalog`): no `roles.q`, `.res.role`/`.res.group`/`.res.ext`, selectors, stages,
+> `kind`/`tier`/`capability`, `set` or groups. [ADDONS.md](ADDONS.md) is the model and
+> [tests/resolver/FORMAT.md](tests/resolver/FORMAT.md) the resolver's working spec; this page is merged into
+> them later.
+
 Status: a working prototype on branch `proto/stack-resolver`, built on top of
 `architecture-decomposition-by-component` (commit `2fdb6bf`).
 - It is **additive but for one fix**: Nick's `component.q` manifests didn't load as q, so ten lines

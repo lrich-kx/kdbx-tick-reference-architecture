@@ -6,8 +6,8 @@
 #   iw            intraday-writedown (the tick-x equivalent)
 #   iw-qs2        + query-scaling with 2 worker groups
 #   iw-qs3-dm-gpu + dual-mode and gpu on 3 workers (GPU resources, per-process env)
-#   auth          iw-qs2 + the kx-auth Envoy add-on (a command role, an external role, an extension)
-#   gpurte        iw-qs2 + the GPU-runtime capability and a GPU RTE
+#   auth          iw-qs2 + the kx-auth add-on (an extension of the GW: mounts, healthcheck, loopback)
+#   gpurte        iw-qs2 + the GPU runtime and a GPU RTE
 #
 # Usage: bash tests/resolver/render-real.sh [local|service]     (default: both)
 

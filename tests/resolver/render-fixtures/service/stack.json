@@ -4,8 +4,6 @@
   {
    "name": "TP",
    "role": "TP",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5010,
    "after": [],
    "env": {
@@ -29,17 +27,15 @@
     "TP"
    ],
    "expose": "internal",
+   "svc": "tp",
+   "host": "tp",
    "provides": [
     "tickerplant"
-   ],
-   "svc": "tp",
-   "host": "tp"
+   ]
   },
   {
    "name": "HDB",
    "role": "HDB",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5012,
    "after": [],
    "env": {
@@ -61,17 +57,15 @@
     "HDB"
    ],
    "expose": "internal",
-   "tiers": [
-    "hdb"
-   ],
    "svc": "hdb",
-   "host": "hdb"
+   "host": "hdb",
+   "provides": [
+    "hdb"
+   ]
   },
   {
    "name": "RDB",
    "role": "RDB",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5011,
    "after": [
     "TP"
@@ -113,21 +107,19 @@
     "RDB"
    ],
    "expose": "internal",
-   "tiers": [
-    "rdb"
-   ],
    "ready": [
     "q",
     "1b"
    ],
    "svc": "rdb",
-   "host": "rdb"
+   "host": "rdb",
+   "provides": [
+    "rdb"
+   ]
   },
   {
    "name": "FH",
    "role": "FH",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5014,
    "after": [
     "TP"
@@ -161,8 +153,6 @@
   {
    "name": "RTE",
    "role": "RTE",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5016,
    "after": [
     "TP"
@@ -196,8 +186,6 @@
   {
    "name": "RDB_1",
    "role": "RDB",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5021,
    "after": [
     "TP"
@@ -225,19 +213,16 @@
     "RDB_1"
    ],
    "expose": "internal",
-   "group": "worker_1",
    "index": 1,
-   "tiers": [
-    "rdb"
-   ],
    "svc": "rdb-1",
-   "host": "rdb-1"
+   "host": "rdb-1",
+   "provides": [
+    "rdb"
+   ]
   },
   {
    "name": "HDB_1",
    "role": "HDB",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5022,
    "after": [],
    "env": {
@@ -259,26 +244,22 @@
     "HDB_1"
    ],
    "expose": "internal",
-   "group": "worker_1",
    "index": 1,
-   "tiers": [
-    "hdb"
-   ],
    "svc": "hdb-1",
-   "host": "hdb-1"
+   "host": "hdb-1",
+   "provides": [
+    "hdb"
+   ]
   },
   {
    "name": "GW",
    "role": "GW",
-   "kind": "q",
-   "lifecycle": "service",
    "port": 5013,
    "after": [
     "RDB",
     "HDB",
     "RDB_1",
-    "HDB_1",
-    "EXCHANGE"
+    "HDB_1"
    ],
    "env": {
     "RA_EXT_GW": "samples/ext/common.q samples/ext/gw.q",
@@ -327,75 +308,6 @@
    },
    "svc": "gw",
    "host": "gw"
-  },
-  {
-   "name": "BACKFILL",
-   "role": "BACKFILL",
-   "kind": "q",
-   "lifecycle": "job",
-   "port": null,
-   "after": [
-    "HDB"
-   ],
-   "env": {
-    "RA_EXT_BACKFILL": "samples/ext/common.q samples/ext/backfill.q",
-    "RA_EXT_ALL": "samples/ext/all.q"
-   },
-   "cmd": [
-    "q",
-    "$RA_HOME/core/src/backfill.q",
-    "-from",
-    "2026.01.01",
-    "-s",
-    "0",
-    "-procName",
-    "BACKFILL"
-   ],
-   "expose": "internal",
-   "image": "portal.dl.kx.com/kdbx-q:5.0.20260723-rocky9-r1",
-   "svc": "backfill",
-   "host": "backfill"
-  },
-  {
-   "name": "EOD_REPORT",
-   "role": "EOD_REPORT",
-   "kind": "q",
-   "lifecycle": "cron",
-   "port": null,
-   "after": [
-    "HDB"
-   ],
-   "env": {
-    "RA_EXT_EOD": "samples/ext/common.q samples/ext/eod_report.q",
-    "RA_EXT_ALL": "samples/ext/all.q"
-   },
-   "cmd": [
-    "q",
-    "$RA_HOME/core/src/report.q",
-    "-out",
-    "/data/reports",
-    "-s",
-    "0",
-    "-procName",
-    "EOD_REPORT"
-   ],
-   "expose": "internal",
-   "schedule": "30 23 * * *",
-   "svc": "eod-report",
-   "host": "eod-report"
-  },
-  {
-   "name": "EXCHANGE",
-   "role": "EXCHANGE",
-   "kind": "external",
-   "lifecycle": "service",
-   "port": 9000,
-   "after": [],
-   "env": {},
-   "cmd": [],
-   "expose": "internal",
-   "svc": "exchange",
-   "host": "exchange.example.com"
   }
  ],
  "env": {
