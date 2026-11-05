@@ -118,7 +118,15 @@ stack: one row per instance, with its port, exposure, contributing components, l
 line. With no arguments it prints its usage. Every renderer reads the same table, and every refusal names
 the component and row at fault and what to change. Core is always included; `-extra` directories load
 after every `-components` entry. Run `-show` without your add-on first: it lists the role names, flags and
-exposures you can extend.
+exposures you can extend. `-show capabilities` prints the stack's wiring: each capability, what it means, the
+instances that provide it and the instances that need it, by flag.
+
+**Read the cards first.** Every component has a generated `CARD.md` beside its `component.q`
+([CATALOG.md](CATALOG.md) lists them): its purpose, and for each role the script's overview, its flags with
+what each means and needs, what it provides and the command line it resolves to; its extensions; the
+capabilities it provides; its settings with their comments. Each root stack has one in `stacks/`, with its
+capability map. A card answers what the role you extend reads, needs and provides without opening its
+script, README or ARCHITECTURE.md, and `core/scripts/catalog.sh <your dir>` writes your add-on's.
 
 **Readiness.** An instance reports its own readiness in `ready`; `stack.sh up` waits for every check, and Compose and Helm run it as a healthcheck and a readiness probe (see [Readiness](#readiness)).
 
@@ -187,13 +195,13 @@ tests/resolver/fixtures/probe` (or `helm-live.sh`, the same) deploys it and asks
 ## Reference
 
 For RA maintainers. An author never needs this section; it adds what the resolver does with the tables
-above. [CATALOG.md](CATALOG.md) is generated from every component's tables, as a lookup.
+above. [CATALOG.md](CATALOG.md) indexes the generated cards, as a lookup.
 
 ### Running it
 
 ```
-q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
-                         [-scale n] [-hostMode local|service] [-catalog <file>] [-contract <dir>]
+q core/scripts/resolve.q [-show [settings|capabilities]] [-out <dir>] [-components c,...|all] [-extra dir,...]
+                         [-scale n] [-hostMode local|service] [-contract <dir>]
 ```
 
 The resolver loads `core/component.q`, then each `-components` entry through its `.comp.requires`
@@ -276,12 +284,17 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
 - `stack.tsv`: `NAME PORT AFTER ENV CMD READY` in start order, `ENV` holding `RA_EXT_<NAME>`, `RA_EXT_ALL` and
   the instance's env, `READY` the `ready` check's kind and value. The bash runner reads it.
 - `stack.env`: `K=V` for every runtime setting. `stack.modules`: the declared KDB-X modules.
-- `stack.json`: `instances`, `env`, `hostMode`, `components`, `modules`, `extras`. Each instance has
-  `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
+- `stack.json`: `instances`, `env`, `capabilities`, `hostMode`, `components`, `modules`, `extras`. Each instance
+  has `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
   `provides writes mounts ready resources placement` when set. Renderers read only this.
+  `capabilities` is the capability map, one entry per capability: `capability providers neededBy external
+  meaning note`. `neededBy` is `INSTANCE -flag`; `external` is true when an exposed (loopback or public)
+  instance provides it; `meaning` is the `@capability` in a providing role's file, read from its header in
+  plain q; `note` says where a replacement changed the provider (intraday-writedown's `RDB` no longer
+  provides `rdb`, so `CHAINED_RDB` does). `-show capabilities` prints the same.
 
-`-catalog <file>` writes CATALOG.md (`core/scripts/catalog.q`). `-contract <dir>` saves the unioned tables to
-`<dir>/contract`, reading no `needs.q`, for the catalog step and the qdoc lint.
+`-contract <dir>` saves the unioned tables and manifests to `<dir>/contract` (`core/scripts/catalog.q`),
+reading no `needs.q`, for the catalog step and the qdoc lint.
 
 ### Needs from the source
 
@@ -290,15 +303,32 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
 parser (`core/scripts/qdoc.q`) and writes the needs they declare to `needs.q` beside each `component.q`:
 `.comp.needs`, the table the resolver reads, and `.comp.needsFrom`, the files it came from with an md5 of
 each one's header. A component whose files declare no `@needs` has none. With no directory it covers every
-component in the repo and CATALOG.md; with directories, those add-ons. `-check` writes nothing and fails
-when anything differs. The rows come in role order, each role's script then its extension files in row
-order, each file's `@needs` in its order.
+component in the repo; with directories, those add-ons. `-check` writes nothing and fails when anything
+differs. The rows come in role order, each role's script then its extension files in row order, each file's
+`@needs` in its order.
 
 The resolver never parses: it loads `needs.q` and refuses it when a recorded file is no longer the
 component's, when a header's md5 differs, or when another of its files mentions `@needs`, naming the
 component and saying to run the catalog step. A component.q that sets `.comp.needs` itself is refused.
 `core/scripts/needs.q` holds the reading (`.needs.build`, which takes the parser as an argument), the
 rendering and the check, in plain q.
+
+### Cards
+
+After the needs, `core/scripts/catalog.sh` resolves each root stack (`STACKS` in `tests/resolver/stacks.sh`, with
+its scale) and each component on its own, in a clean environment, and `core/scripts/cards.q` writes the cards:
+
+- `CARD.md` beside each `component.q`: the README's `## In a stack`; per role, its script's `@fileoverview`
+  (once per card, and only on the card of the component that owns the script), its `@param` flags with their
+  `@needs`, its contract row's facts (provides, replace, scale, exposure, writes) and the command line it
+  resolves to in the smallest root stack that has it (else the component's own stack, or its refusal); per
+  extension row, what it adds and its files' qdoc; each capability it provides with its `@capability`; and
+  its settings, grouped by the comment above them in `component.q`, each with its trailing comment.
+- `stacks/<stack>.md` per root stack: its instances and its capability map (as `-show capabilities`).
+- `CATALOG.md`: the index, with every capability and the roles on each side.
+
+Paths are from the repo root, and an add-on's own directory reads `<dir>`, so a card is the same on every
+machine. `tests/resolver/catalog.sh` fails when any card is stale.
 
 ### Script qdoc
 
@@ -425,5 +455,5 @@ and back to 1 under a query load and checks the registrations and an end of day.
 `tests/resolver/run.sh` compares 7 stacks' `stack.tsv` with the stored references in
 `tests/resolver/golden/` (per instance; `ENV` as dicts; `CMD` after dropping `$RA_HOME/`, order-insensitive
 between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and this page's worked example,
-`catalog.sh` the generated files (every `needs.q`, CATALOG.md) and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
+`catalog.sh` the generated files (every `needs.q` and card, CATALOG.md) and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
 `helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it.

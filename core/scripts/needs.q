@@ -104,3 +104,10 @@
   u:fs where not fs in ab;
   if[count b:where {.needs.mentions .needs.header .needs.lines x} each u;:(rc u first b),": it declares @needs that ",$[count F;"needs.q does not record";"no needs.q records (there is none)"]];
   ""};
+
+// ---- capabilities ------------------------------------------------------------------------------------------------
+// the meaning an @capability <k> in a header gives k, as qdoc reads a tag: its text runs to the next tag
+.needs.capability:{[k;h]
+  t:{trim 2_trim x} each h; s:where t like "@*";
+  b:s where {[k;l] (2#.needs.words l)~("@capability";string k)}[k] each t s;
+  {[t;s;i] e:first s where s>i; e:$[null e;count t;e]; " " sv (2_.needs.words t i),trim each (i+1)_e#t}[t;s] each b};

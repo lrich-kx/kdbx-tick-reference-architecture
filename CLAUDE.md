@@ -10,8 +10,8 @@ Shared collection of architecture diagrams and technical documents. The committe
 
 - [ADDONS.md](ADDONS.md) — the manual: read first to compose a stack, write or change a
   component's tables, add an add-on, or change the resolver or a renderer (its Reference
-  section). [RESOLVER.md](RESOLVER.md) is the design note; [CATALOG.md](CATALOG.md) is a
-  generated lookup of what exists
+  section). [RESOLVER.md](RESOLVER.md) is the design note; [CATALOG.md](CATALOG.md) indexes the
+  generated cards (`CARD.md` per component, `stacks/<stack>.md` per root stack), the quickest read of what exists
 
 - [arch/](arch/) — architecture diagrams (`.drawio.png` files), one per architecture variant
 - [tick/](tick/) — base tick stack (TP / RDB / HDB / FH / RTE / GW); simplest reference pattern

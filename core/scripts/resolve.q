@@ -1,6 +1,6 @@
 // core/scripts/resolve.q — the stack resolver (ADDONS.md, and its Reference section).
 //
-//   q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
+//   q core/scripts/resolve.q [-show [settings|capabilities]] [-out <dir>] [-components c,...|all] [-extra dir,...]
 //                            [-scale n] [-hostMode local|service]
 //
 // Loads core/component.q, each component's component.q (the -components closure over .comp.requires, then
@@ -8,7 +8,8 @@
 // one is refused), and unions their .comp.roles, .comp.needs and .comp.extend tables in that order. Then it
 // composes the settings (each .comp.defaults, overridden by the environment), expands every instance, fills
 // its needs, binds the extensions, validates, and writes stack.tsv, stack.env, stack.modules
-// and stack.json into <dir>; -show prints the resolved stack (-show settings, the settings and their source).
+// and stack.json into <dir>; -show prints the resolved stack (-show settings, the settings and their source;
+// -show capabilities, each capability with its meaning, its providers and the instances that need it).
 // -contract <dir> saves the unioned tables to <dir>/contract without reading any needs.q, for the catalog step
 // (core/scripts/catalog.sh), which regenerates them.
 // Exits 0, or 1 with "resolve: <message>" on stderr.
@@ -201,6 +202,7 @@
       .res.fail at,": nothing in the stack provides ",(string n`provides)," for ",(string me`name),"; add a component that does, or make the flag optional ([",(n`arg),"] on its @param)"];
     if[(not n`many)&1<count m;
       .res.fail at,": ",(string count m)," instances provide ",(string n`provides)," (",(.res.list .res.I[`name] m),") for ",(string me`name),"; give its @param a list type ({long[]}) to take them all"];
+    .res.W,:enlist `name`arg`provides`from!(me`name;n`arg;n`provides;.res.I[`name] m);
     if[count m;
       ps:.res.I[`port] m;
       if[any 0=count each ps;.res.fail at,": ",(.res.list .res.I[`name] m where 0=count each ps)," has no port"];
@@ -223,6 +225,23 @@
     ("-s";sf),$[.res.on`TLS_MODE;("-E";.res.env`TLS_MODE);()],("-procName";nm);
   wt:.res.I[`name] asc distinct (nf 1) except i;
   `cmd`wait`env`from`load!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld)};
+
+// ---- the capability map (-show capabilities, and stack.json's capabilities) ------------------------------
+.res.W:(); .res.repl:();                                                 // each need's matches; each replacement
+// a capability's meaning: its @capability in a file of a role that provides it (the header, scanned in plain q)
+.res.meaning:{[k] fs:.needs.abs[.res.home] each exec script from .res.R where k in/: provides;
+  fs,:raze {.needs.abs[.res.home] each x} each (.res.X`load) where {[k;r] $[10h=type r;0b;any (),r in exec name from .res.R where k in/: provides]}[k] each .res.X`role;
+  m:raze {[k;f] .needs.capability[k] .needs.header .needs.lines f}[k] each distinct fs where 0<count each fs; $[count m;first m;""]};
+// how replacements changed a capability's providers, in words
+.res.replNote:{[k] if[0=count .res.repl;:""];
+  "; " sv raze {[k;r] o:k in r`old; n:k in r`new; w:(string r`name)," is ",(string r`by),"'s replacement of ",(string r`was),"'s";
+    $[o&n;enlist w;o;enlist w,", which provided it: the replacement doesn't";n;enlist w,", which didn't provide it";()]}[k] each .res.repl};
+.res.capmap:{[T]
+  ex:(T`name)!T`expose; W:$[count .res.W;.res.W;()];
+  ks:distinct (raze .res.I`provides),$[count W;W`provides;`symbol$()];
+  {[ex;W;k] pv:.res.I[`name] where k in/: .res.I`provides;
+    nb:$[count W;{(string x`name)," ",x`arg} each W where k=W`provides;()];
+    `capability`providers`neededBy`external`meaning`note!(k;pv;nb;any ex[pv] in `loopback`public;.res.meaning k;.res.replNote k)}[ex;W] each ks};
 
 // ---- validation ------------------------------------------------------------------------------------------
 .res.validate:{[]
@@ -258,7 +277,7 @@
 .res.main:{[]
   a:.Q.opt .z.x; show_:`show in key a;
   opt:{[a;k] $[k in key a;{x where 0<count each x} raze "," vs' a k;()]}[a];   // -k a,b c -> ("a";"b";"c")
-  if[not show_|(`out in key a)|(`catalog in key a)|`contract in key a;
+  if[not show_|(`out in key a)|`contract in key a;
     .res.fail "usage: q core/scripts/resolve.q [-show] [-out <dir>] [-components c,..|all] [-extra dirs] [-scale n] [-hostMode local|service]"];
   home:.res.g `RA_HOME;
   if[0=count home;                                         // core/scripts/resolve.q -> the repo root
@@ -294,7 +313,6 @@
   o:{[c;t] raze {[c;t;x] select from t where comp=x}[c;t] each c}[.res.comps];
   R:o .res.TABS`roles; .res.N:o .res.TABS`needs; .res.X:o .res.TABS`extend;
   if[count ct:opt`contract;.res.R:R; .res.ld home,"/core/scripts/catalog.q"; .cat.contract first ct; exit 0];
-  if[count cat:opt`catalog;.res.R:R; .res.ld home,"/core/scripts/catalog.q"; .cat.write first cat; if[count od:opt`out;.cat.contract first od]; exit 0];
   // a replacement takes the place of the earlier role of its name, and drops the needs declared before it
   ci:{.res.comps?x};
   k:0;
@@ -303,6 +321,7 @@
       nm:R[`name] k; e:first where nm=R`name;
       if[e=k;.res.fail .res.at[R[`comp] k;`roles;R[`row] k;string nm],": replaces ",(string nm)," but nothing before it declares that role; set replace 0b"];
       .res.N:delete from .res.N where role=nm, (ci comp)<ci R[`comp] k;
+      .res.repl,:enlist `name`was`by`old`new!(nm;R[`comp] e;R[`comp] k;R[`provides] e;R[`provides] k);
       R[e]:R k; R:R _ k; k-:1];
     k+:1];
   if[count d:where 1<count each g:group R`name;
@@ -328,7 +347,10 @@
      .res.I`provides;.res.R[`writes] .res.I`r);
   T:(T,(.res.OV except `expose)!ov 0 1 3 4 5)@\:ord;
   .res.T:T;
-  if[show_;system "c 2000 2000"; $[(enlist "settings")~a`show;
+  .res.C:.res.capmap T;
+  if[show_;system "c 2000 2000"; $[(enlist "capabilities")~a`show;
+    show {x[`providers]:" " sv string x`providers; x[`neededBy]:", " sv x`neededBy; `capability`external`providers`neededBy`meaning`note#x} each .res.C;
+    (enlist "settings")~a`show;
     [ks:.res.decl,`RA_SCALE`S_FLAG`RA_COMPONENTS; show flip `setting`value`source!(ks;`$.res.env each ks;{$[null s:.res.src x;$[count .res.g x;`env;`resolver];s]} each ks)];
     show `name`role`port`expose`image`from`load`cmd#update cmd:" " sv' cmd, image:`$.res.xp each image from flip T]];
   if[not `out in key a;:(::)];
@@ -355,7 +377,7 @@
     p:`provides`writes`mounts`ready`resources`placement`image; p:p where 0<count each r p;
     .j.j d,p!.res.xpv each r p}[T] each til count T`name;
   top:"{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
-    ",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
+    ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
   .res.wr[od,"/stack.json";enlist top];};
 
 .res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{-2 "resolve: internal error: ",x; exit 1}]; exit 0};

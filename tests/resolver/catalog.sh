@@ -1,6 +1,7 @@
 #!/bin/bash
 # tests/resolver/catalog.sh — everything the catalog step generates is current (core/scripts/catalog.sh -check:
-# every needs.q, in the repo and in the test fixtures, and CATALOG.md), every component's and fixture's qdoc
+# every needs.q and card, in the repo and in the test fixtures, the root stacks' cards and CATALOG.md), every
+# component's and fixture's qdoc
 # agrees with its contract, and every component's README opens with its fixed section (core/scripts/doclint.q),
 # with a negative case per lint rule in doclint/.
 # UPDATE=1 regenerates instead of checking (core/scripts/catalog.sh, then the same for the fixtures).
@@ -8,15 +9,16 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RA_HOME="$(cd "$HERE/../.." && pwd)"
 Q="${Q:-$HOME/.kx/bin/q}"
 out="$HERE/out/catalog"; rm -rf "$out"; mkdir -p "$out"
-# the add-on directories with generated needs: the fixtures, and the negative cases whose scripts declare @needs
-# (stale-needs is stale on purpose, and needs-without-file has none on purpose)
-gen=$(ls -d "$HERE"/fixtures/*/ "$HERE"/negative/{unmet-need,cycle}/)
+# the add-on directories with generated files: the fixtures (needs.q and CARD.md), and the negative cases whose
+# scripts declare @needs (needs.q only; stale-needs is stale on purpose, and needs-without-file has none)
+fx=$(ls -d "$HERE"/fixtures/*/); ng=$(ls -d "$HERE"/negative/{unmet-need,cycle}/)
+cat="$RA_HOME/core/scripts/catalog.sh"
 if [ "${UPDATE:-0}" = 1 ]; then
-  bash "$RA_HOME/core/scripts/catalog.sh" && bash "$RA_HOME/core/scripts/catalog.sh" $gen; exit $?
+  bash "$cat" && bash "$cat" $fx && CARDS=0 bash "$cat" $ng; exit $?
 fi
-if r=$(bash "$RA_HOME/core/scripts/catalog.sh" -check 2>&1) && r2=$(bash "$RA_HOME/core/scripts/catalog.sh" -check $gen 2>&1); then
-  echo "PASS generated files are current: $(echo "$r" | tr '\n' ' ')"
-else echo "FAIL generated files are stale; regenerate with UPDATE=1 bash tests/resolver/catalog.sh"; echo "$r"; echo "${r2:-}"; exit 1; fi
+if r=$(bash "$cat" -check 2>&1) && r=$r$'\n'$(bash "$cat" -check $fx 2>&1) && r=$r$'\n'$(CARDS=0 bash "$cat" -check $ng 2>&1); then
+  echo "PASS generated files are current (every needs.q, CARD.md, stacks/*.md and CATALOG.md)"
+else echo "FAIL generated files are stale; regenerate with UPDATE=1 bash tests/resolver/catalog.sh"; echo "$r"; exit 1; fi
 
 # the qdoc lint, on every component, then on every test fixture (as add-ons beside them)
 env -u RA_HOME "$Q" "$RA_HOME/core/scripts/resolve.q" -components all -contract "$out" < /dev/null >/dev/null || { echo "FAIL the contract did not save"; exit 1; }
