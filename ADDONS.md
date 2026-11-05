@@ -1,23 +1,37 @@
 # Writing a component or an add-on
 
+The manual for the stack model. An add-on author needs only the first section, **The page you need**,
+and the worked example after it. The [reference](#reference) at the end is for RA maintainers: every rule
+the resolver applies, its outputs, its refusals and the renderers. Why the model is shaped this way is
+[RESOLVER.md](RESOLVER.md).
+
+## The page you need
+
 A **component** adds processes to a stack, or adds behaviour to processes that are already there. An
 **add-on** is a component that lives outside this repo, attached with `-extra <dir>`. Both are written the
 same way: one `component.q` of plain q tables, plus the q files it loads. You never edit the RA's files.
 
-## The page you need
+**Terms.**
 
-**Ten terms.** A **role** is a row in a roles table: a q script started with a port and arguments. An
-**instance** is one running copy of a role. A role **provides** capabilities (symbols such as `` `tickerplant ``
-or `` `rdb ``), and a **need** fills a command-line flag with the ports of whatever provides something. An
-**extension** adds q files, arguments or settings to an existing role. **Expose** says who can reach an
-instance. A **setting** is a named value with a default, overridden by the environment. **Scale** runs
-several instances of one role. The **resolved stack** is the table of every instance with its full command
-line, and a **renderer** turns it into Compose, Helm or the bash runner.
+| Term | Meaning |
+|---|---|
+| **Role** | A row in a roles table: a q script started with a port and arguments |
+| **Instance** | One running copy of a role, named by its `-procName` (`GW`, `HDB_1`) |
+| **Provides** | Capabilities a role offers, as symbols (`` `tickerplant ``, `` `rdb ``, `` `gateway ``) |
+| **Need** | A command-line flag filled with the ports of whatever provides something |
+| **Extension** | q files, arguments or settings added to an existing role |
+| **Expose** | Who can reach an instance: `internal` (the default), `loopback` or `public` |
+| **Setting** | A named value with a default, overridden by the environment |
+| **Scale** | Several instances of one role: `HDB_N` runs `HDB_0`, `HDB_1`, … |
+| **Resolved stack** | The table of every instance with its port and full command line |
+| **Renderer** | Turns the resolved stack into Compose or Helm; the bash runner runs it directly |
 
 **The file.** `component.q` sets `.comp.name` (shown in `-show`), `.comp.core` (the core version it was
-written against, `"1.0.0"`; a different major version is refused), and optionally `.comp.requires` (other
-components it needs) and `.comp.modules` (KDB-X modules its q files `use`, checked before start-up).
-`.comp.dir` is set to the component's own directory before the file loads; use it for your own paths.
+written against, `"1.0.0"`; a different major version is refused), and optionally `.comp.requires` (a
+symbol list of other components it needs: `` enlist `$"dual-mode" ``) and `.comp.modules` (KDB-X modules
+its q files `use`, checked before start-up). `.comp.dir` is set to the component's own directory before the
+file loads; use it for your own paths. `component.q` is read only by the resolver: nothing it defines
+reaches a process, so put the tables and functions your processes use in the q files you `load`.
 
 **Two verbs.**
 - *Add a role*: a row in `.comp.roles`.
@@ -29,15 +43,15 @@ take their defaults.
 
 | `.comp.roles` | |
 |---|---|
-| `name` | The role's name, and the instance's `-procName`. A scaled role's name ends in `_N` (`HDB_N` runs `HDB_0`, `HDB_1`, …) |
+| `name` | The role's name, and the instance's `-procName`. A scaled role's name ends in `_N` |
 | `script` | The q script, relative to the repo root, or absolute |
 | `port` | A setting name (`` `GW_PORT ``), or a literal token (`"rp,$REST_PORT"`). A scaled role gives `` (`BASE;stride;offset) ``: port = BASE + stride×index + offset |
-| `args` | Argument tokens. `"$VAR"` expands a setting. A conditional argument is `` .res.when[`SETTING;tokens] `` |
+| `args` | Argument tokens, each one argument. `"$VAR"` expands a setting. A conditional argument is `` .res.when[`SETTING;tokens] `` |
 | `provides` | Symbols this role provides |
 | `expose` | `` `internal `` (default), `` `loopback `` (127.0.0.1 on the host), or `` `public `` |
 | `scale` | The setting holding the instance count, for a role named `…_N` |
 | `writes` | Settings naming directories this role writes. Two instances writing one directory is refused |
-| `mounts`, `ready`, `env` | Deployment: files made available (`SRC[=DEST][:rw]`), a readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), process environment |
+| `mounts`, `ready`, `env` | Deployment: files made available (`SRC[=DEST][:rw]`), a readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), process environment (`` `NAME!"value" ``) |
 | `replace` | `1b` replaces an earlier role of the same name, needs included |
 
 | `.comp.needs` | |
@@ -56,7 +70,7 @@ take their defaults.
 | `load` | q files loaded into the instance after its script, in order |
 | `args`, `env` | Added to the instance's arguments and environment |
 | `when` | A setting name: the row applies only when that setting is set and not `0` |
-| `mounts`, `ready`, `expose` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
+| `mounts`, `ready`, `expose`, `resources`, `placement` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
 
 **Settings.** `.comp.defaults` is a dictionary of setting names to string defaults (`$VAR` expands one
 already known). A default may be a niladic function that reads settings with `.res.env`, computed once all
@@ -68,17 +82,27 @@ and `-show settings` prints each value and where it came from.
 **Processes set themselves up**: a process creates the directories and links it needs when it starts.
 
 **Inside an extension file.** It runs in the instance's process after the role's script, so the role's
-functions exist. Read your own arguments with `.Q.opt .z.x`, and your settings with `getenv`.
+functions already exist; on the GW, so do the analytics `-analyticsDir` loaded. Read your own arguments
+with `.Q.opt .z.x`, and your settings with `getenv`. To wrap a function of any rank, so that a check runs
+before it, make the wrapper variadic with `(')[f;enlist]`; write it that way round, because an expression
+starting `'[` parses as a signal:
+
+```q
+.my.guard:{[f;a] .my.check[]; f . a};      / a: the call's arguments, as a list
+.gw.query:(')[.my.guard .gw.query;enlist];
+```
 
 **Seeing the result.** `q core/scripts/resolve.q -show -components a,b -extra <dir>,…` prints the resolved
 stack: one row per instance, with its port, exposure, contributing components, loaded files and command
-line. Every renderer reads the same table, and every refusal names the component and row at fault and what
-to change. Core is always included; `-extra` directories load after every `-components` entry. Run `-show`
-without your add-on first: it lists the role names, flags and exposures you can extend.
+line. With no arguments it prints its usage. Every renderer reads the same table, and every refusal names
+the component and row at fault and what to change. Core is always included; `-extra` directories load
+after every `-components` entry. Run `-show` without your add-on first: it lists the role names, flags and
+exposures you can extend.
 
 **Where things run.** `loopback` means 127.0.0.1 on Compose, and cluster-internal on Helm; on the bash
-runner a process binds whatever its script binds. On Compose, a component's directory is mounted into
-every instance that refers to it, at the same path, so don't list it in `mounts`.
+runner a process binds whatever its script binds. A component's directory is made available, at the same
+path, to every instance that refers to it, so don't list it in `mounts`. A file outside it (a policy file
+kept elsewhere, say) needs a `mounts` entry.
 
 **Other processes.** The RA renders q processes only. An add-on that needs a proxy, an identity provider or
 anything else ships its own Compose file that `include`s the rendered project. On Helm, an add-on's own
@@ -124,3 +148,114 @@ o:.Q.opt .z.x; h:hopen `$":",(raze o`gwHost),":",first o`gwPort;
 GW loading `probe-gw.q` after the RA's own extensions. Nothing else changes. This add-on is
 [`tests/resolver/fixtures/probe/`](tests/resolver/fixtures/probe/), and `tests/resolver/compose-live.sh iw
 tests/resolver/fixtures/probe` (or `helm-live.sh`, the same) deploys it and asks the GW for `.probe.ping[]`.
+
+## Reference
+
+For RA maintainers. An author never needs this section; it adds what the resolver does with the tables
+above. [CATALOG.md](CATALOG.md) is generated from every component's tables, as a lookup.
+
+### Running it
+
+```
+q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
+                         [-scale n] [-hostMode local|service] [-catalog <file>]
+```
+
+The resolver loads `core/component.q`, then each `-components` entry through its `.comp.requires`
+(dependency order, each once), then each `-extra` dir (its requires first, a relative path made
+absolute); `.comp.core`'s major must equal `core/VERSION`'s. It composes the settings, unions every
+`.comp.roles`, `.comp.needs` and `.comp.extend` in that order, applies replacements, expands instances,
+fills needs, binds extensions, validates and writes its outputs. It starts nothing. The flags are not
+`-c`/`-m`/`-e`/`-x` because q reserves those: `core/scripts/stack.sh` takes the short forms, and its
+`-e <file>` sources the file (`set -a`) first; the resolver reads no settings files (`-env` is refused).
+`-scale` sets `RA_SCALE` (default 1). `.comp.version` is read only by `tests/test_components.py`.
+
+### Settings
+
+1. `RA_HOME` stays the literal `$RA_HOME` all the way to `stack.json`; the runner and renderers place it.
+2. Plain defaults, in component order: the first component to declare a name wins; its value is the
+   environment's if non-empty, else the string with each `$VAR` expanded against the settings known so
+   far (then the environment). There is no `${...}`; a component's own paths use `.comp.dir`.
+3. `RA_SCALE`, `S_FLAG` (0) and `RA_COMPONENTS` (the stack's components, core excluded).
+4. Computed defaults, in component order then key order: unless the environment set the name, the
+   function's string replaces any earlier default. Examples: core's `NO_PERSIST`, dual-mode's
+   `SCHEMA_DIR` and `DM_VECTOR_HDBS`, gpu's `CUVS_LIB_DIR` and `GPU_DESIGNATED_HDBS`.
+
+Every declared name is a runtime setting, written with its value to `stack.env` and `stack.json`'s `env`
+when non-empty. `-show settings` prints `setting value source` (`env`, a component, `-scale`, `resolver`).
+
+### Rules beyond the column tables
+
+- **Roles.** A duplicate name without `replace`, or a `replace` with nothing to replace, is refused. A
+  replacement keeps the original's position; the needs earlier components declared for it are dropped,
+  their extensions stay. A literal port token's port is the digits after its last comma; `rp,` ports are
+  exempt from the duplicate-port check. `resources` and `placement` exist only on extension rows.
+- **Needs** match every other instance that provides the symbol, in stack order. A flag an extension's
+  file reads is a `.comp.needs` row on the role it extends (intraday-writedown's `-idbPort` on the GW).
+- **Extensions.** `` `HDB_N `` covers every `HDB_i`; a `"$SETTING"` role holds names separated by spaces
+  or commas. A role naming nothing in the stack is not an error (dual-mode's `BATCH` row), and its `load`
+  files still reach `stack.env` as `RA_EXT_<NAME>`. `load` files go to the instance's `RA_EXT_<NAME>`, which
+  the role's script loads at `.ra.extend[]`; `.comp.catalog` files go to `RA_EXT_ALL`. An override column
+  replaces the role row's value, it doesn't merge.
+- **Arg items** are string tokens (one argument each, `$VAR` expanded, spaces kept) or
+  `.res.when[SETTING;tokens]`. No cell of a table may hold a function at any depth.
+- **Command line**: `q $RA_HOME/<script> -p <port> <args> <needs> <extension args> -s $S_FLAG
+  [-E $TLS_MODE] -procName <name>`, with `-E` when `TLS_MODE` is set and not `0`.
+- **Host mode.** `local` (the bash runner) emits no host flags. `service` (Compose, Helm) names each
+  instance's host by its service name, `name` lower-cased with `_` → `-` (`chained-rdb`).
+- **Order.** Stack order is component order, then row order; scaled roles expand index-major at the first
+  row with their scale setting, across every row with it (`RDB_0 HDB_0 QP_0 RDB_1 …`). Start order is
+  topological over `wait`, stack order breaking ties.
+- **Processes set themselves up**: the HDB and IDB create the HDB root, the TP its log directory, the
+  writedown RDB `IDB_DIR`, a dual-mode reader HDB its index link. `writes` is only the single-writer check.
+
+### Outputs
+
+`-show` prints one row per instance in start order: `name role port expose from load cmd`, where `from` is
+the declaring component, then every component whose needs or extensions changed the instance. `-out <dir>`
+writes the same rows, TAB-separated, with lists separated by `\x1f`:
+
+- `stack.tsv`: `NAME PORT AFTER ENV CMD` in start order, `ENV` holding `RA_EXT_<NAME>`, `RA_EXT_ALL` and the
+  instance's env. The bash runner reads it.
+- `stack.env`: `K=V` for every runtime setting. `stack.modules`: the declared KDB-X modules.
+- `stack.json`: `instances`, `env`, `hostMode`, `components`, `modules`, `extras`. Each instance has
+  `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
+  `provides writes mounts ready resources placement` when set. Renderers read only this.
+
+`-catalog <file>` writes CATALOG.md (`core/scripts/catalog.q`); `tests/resolver/catalog.sh` checks it.
+
+### Refusals
+
+The resolver stops at the first problem, printing `resolve: <message>` and exiting 1. Each message names
+the component and row (`component <c>, .comp.<table> row <i> (<name>)`), or the instances, and says what
+to change. It refuses: an unknown column; a table that is not a table; a lambda in a table; a
+`.comp.defaults` that is not a dictionary, a default that is neither a string nor a function, or a function
+that fails or returns no string; a `.comp.core` of another major; a duplicate role without `replace`; a
+`replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
+is not a number; a bad `port`; a need without `arg` or `provides`; a need nothing provides (not optional);
+several matches without `many`; two extensions setting one column on one instance; two instances on one
+port; two instances writing one directory; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
+for each.
+
+### Renderers and runners
+
+`q core/scripts/render.q -in <dir> -target compose|helm -out <dir> [-image I] [-raHome /opt/ra]
+[-dataDir /data] [-filesInImage 1]` reads `stack.json` resolved with `-hostMode service`.
+
+| Target | Output |
+|---|---|
+| Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `down`, `env`) |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from `stack.env` and ENV; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) ``; the repo, licence and data volume |
+| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; readiness from `ready`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
+
+Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
+Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). Helm's
+data volume is one PVC: `ReadWriteOnce` holds while every pod is on one node.
+
+### Tests
+
+`tests/resolver/run.sh` compares 7 stacks' `stack.tsv` with the stored references in
+`tests/resolver/golden/` (per instance; `ENV` as dicts; `CMD` after dropping `$RA_HOME/`, order-insensitive
+between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and this page's worked example,
+`render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
+`helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it.

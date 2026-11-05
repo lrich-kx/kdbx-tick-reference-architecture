@@ -146,5 +146,5 @@ resource "helm_release" "aws_privateca_issuer" {
 # creating it via the kubernetes provider in the same apply as the CRD install
 # is a well-known race (CRD not yet registered when the provider plans). Create
 # it with `kubectl apply` once cert-manager + aws-privateca-issuer are up, or in
-# a second `terraform apply` once the CRDs exist. Point the Helm chart's
-# `tls.issuerName` (values-eks.yaml) at output cert_manager_cluster_issuer_name.
+# a second `terraform apply` once the CRDs exist. An ingress in front of the rendered stack
+# names output cert_manager_cluster_issuer_name; the generic chart has no TLS values of its own.

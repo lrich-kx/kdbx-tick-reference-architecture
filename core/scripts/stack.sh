@@ -1,5 +1,5 @@
 #!/bin/bash
-# core/scripts/stack.sh — run a resolved stack on this host: the bash runner of stack.tsv (tests/resolver/FORMAT.md §5).
+# core/scripts/stack.sh — run a resolved stack on this host: the bash runner of stack.tsv (ADDONS.md, Reference).
 #
 #   stack.sh up|down|status|print|env [-c components] [-m scale] [-e envfile] [-x extra-component-dirs]
 #   stack.sh restart <NAME> [-e envfile]

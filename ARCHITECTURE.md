@@ -1,8 +1,10 @@
 # KDB-X Tick Reference Architecture: Core and Pluggable Components
 
-Status: vision and inventory. No code in this repository has been changed to match
-this document yet. [IMPLEMENTATION.md](IMPLEMENTATION.md) lists the concrete changes
-needed to realise it.
+Status: vision and inventory, now largely built. [IMPLEMENTATION.md](IMPLEMENTATION.md)
+lists the changes that realised it. How a stack is composed (each component's `component.q`
+tables, the resolver, the bash runner and the Compose and Helm renderers) is
+[ADDONS.md](ADDONS.md), the manual; why is [RESOLVER.md](RESOLVER.md). Where this document
+describes the composition mechanism, the manual wins.
 
 ## 1. The pivot
 
@@ -22,7 +24,7 @@ The new model has one core and a set of **pluggable components**:
   assume exists.
 - **A component** is a self-contained directory that attaches to the core and extends it
   along one axis. It owns its own processes, its own additions to core processes, its own
-  env fragment, scripts, tests, README and diagram. A component never requires another
+  setting defaults, scripts, tests, README and diagram. A component never requires another
   component to function unless the dependency is declared, and the declared dependency
   graph is a tree with the core at the root.
 - **The dual-mode repository** (`~/Git/reference-architectures/dual-mode-reference-architecture`)
@@ -197,14 +199,14 @@ kdbx-tick-reference-architecture/
 ├── README.md                    # entry point: pick core, attach components
 ├── arch/                        # rendered .drawio.png per core, per component, composed; base/core.drawio + compose.sh
 ├── config/                      # catalog.q (required deployment catalog) for the shipped samples
-├── samples/                     # shared schemas, analytics, enrichments, data, sample_env fragments
-│   ├── env/                     # core.env + one <component>.env fragment each
+├── samples/                     # shared schemas, analytics, enrichments, data
+│   ├── env/                     # example.env: an example settings file (stack.sh -e)
 │   └── ...
 ├── core/                        # the hardened basic tick architecture (today's tick/)
 │   ├── README.md
 │   ├── src/        tick.q u.q rdb.q hdb.q fh.q rte.q gw.q client.q
 │   ├── utils/      main.q catalog.q catalog-gen.q logging.q timer.q metrics.q tls.q hooks.q
-│   ├── scripts/    startup.sh shutdown.sh restart.sh monitor.sh rotate-logs.sh fh-timer.sh lib/
+│   ├── scripts/    resolve.q render.q stack.sh (startup/shutdown/restart.sh wrap it) monitor.sh …
 │   └── tests/      api-test.q rest-test.q e2e-test.q
 └── components/
     ├── intraday-writedown/      # tick-x: writedown RDB role, CHAINED_RDB, IDB, idb tier
@@ -219,48 +221,30 @@ kdbx-tick-reference-architecture/
 ```
 
 Every component directory has the same shape as the core: `README.md`, `src/`, `scripts/`,
-`tests/`, `arch/fragment.drawio`, optionally `utils/`, plus a `component.env` fragment
-and a `component.q` manifest. `tick/` and `tick-x/` are retained during the transition and removed when
+`tests/`, `arch/fragment.drawio`, optionally `utils/`, plus a `component.q` holding its
+manifest fields, its tables and its setting defaults ([ADDONS.md](ADDONS.md)). `tick/` and `tick-x/` are retained during the transition and removed when
 `core/` + `components/intraday-writedown/` reproduce `tick-x/` end to end.
 
 ## 5. The component contract
 
 A component is attachable when it satisfies all of the following.
 
-### 5.1 Manifest
+### 5.1 Manifest and contract
 
-`components/<name>/component.q` declares, as data:
+`components/<name>/component.q` declares, as plain q: `.comp.name`, `.comp.requires`,
+`.comp.core`, `.comp.modules` and `.comp.version`, then the component's tables
+(`.comp.roles`, `.comp.needs`, `.comp.extend`), its catalog files and its setting defaults.
+[ADDONS.md](ADDONS.md) is the format. The resolver reads it; nothing it defines reaches a process.
 
-```q
-.comp.name:`intraday-writedown;
-.comp.requires:`$();                              / other components it needs (tree, rooted at core)
-.comp.processes:`IDB`CHAINED_RDB;                  / processes it launches
-.comp.overrides:`RDB;                              / core processes whose script it replaces
-.comp.extends:`TP`GW;                              / core processes it adds code to (via hooks)
-.comp.env:`IDB_DIR`IDB_PORT`CHAINED_RDB_PORT`FLUSH_INTV_MIN;
-.comp.tiers:enlist `idb;                           / GW query tiers it registers
-.comp.version:"0.1.0";                             / the component's own semver
-.comp.core:"1.0.0";                                / minimum core/VERSION; MAJOR must match
-.comp.modules:`symbol$();                          / KDB-X modules it loads beyond the core's
-```
-
-The manifest is read by the core launcher to order startup, by the core GW to register
-tiers, and by the docs/test tooling to check that nothing undeclared is touched.
-
-The last three fields version the contract. `core/VERSION` (semver, exposed to every process
-as `.ra.coreVersion`) is bumped on a MAJOR when a hook, manifest field or launcher function
-in §5.2 changes incompatibly, on a MINOR when one is added. `.comp.core` is the minimum core a
-component was built against: the launcher (`ra_add_component`) refuses to attach a component
-whose `.comp.core` MAJOR differs from `core/VERSION`, before any process starts. `.comp.version`
-is the component's own release number. `.comp.modules` lists the KDB-X modules the component
-`use`s or loads itself (`kx.ai`, `kx.rest`, `kx.gpu`, `kx.cuvs`, ...; empty when it needs only
-what the core loads, `kx.log` and `kx.rest`). Only KX-shipped `kx.*` modules may be declared:
-the dependency rule is that a component depends on the KDB-X runtime and the core, never on a
-third-party module tree. The launcher checks each declared module is installed under the
-module roots q searches (`$QPATH`, `$QHOME/mod/kx`, `~/.kx/mod/kx`) as a `<name>/` directory
-or a bare `<name>.*` file (`gpu.li64.so`) and fails fast otherwise; `RA_SKIP_MODULE_CHECK=1`
-skips that check on hosts that will not run the module. `tests/test_components.py` asserts the
-fields are well-formed and that every `use\`kx.*` in a component's sources is declared.
+The version fields version the contract. `core/VERSION` (semver, exposed to every process
+as `.ra.coreVersion`) is bumped on a MAJOR when a hook, manifest field or table column
+changes incompatibly, on a MINOR when one is added. The resolver refuses a component whose
+`.comp.core` MAJOR differs from `core/VERSION`. `.comp.version` is the component's own release
+number. `.comp.modules` lists the KX-shipped `kx.*` modules the component `use`s beyond the
+core's (`kx.log`, `kx.rest`): a component depends on the KDB-X runtime and the core, never on a
+third-party module tree. The runner checks each declared module is installed before starting
+anything (`RA_SKIP_MODULE_CHECK=1` skips it). `tests/test_components.py` asserts the fields are
+well-formed and that every `use\`kx.*` in a component's sources is declared.
 
 ### 5.2 Attachment points in the core
 
@@ -280,15 +264,15 @@ them; it never edits a core file.
 | Catalog | `config/catalog.q` (mandatory, see §9.4): `.catalog.tiers` appended by tier-adding components, `.catalog.validators` for component rules, `.catalog.roles` for component table roles | intraday-writedown, dual-mode |
 | FH | `.fh.upsert.*` namespace loaded from `FH_ANALYTIC_DIR` | samples only |
 | RTE | registration API (`.rte.addEnrichment/.rte.addSubscription/.rte.pub`) and the `<X>Raw` → `.rte.enrich.<X>` convention, both supported | samples only |
-| Scripts | `core/scripts/lib/launch.sh` functions (`launch_q`, `proc_alive`, `kill_proc`, `wait_ready`), component `scripts/hooks.sh` providing `component_start`, `component_stop`, `component_restart`, `component_status` | every component |
+| Stack | rows in the component's `.comp.roles`, `.comp.needs` and `.comp.extend` ([ADDONS.md](ADDONS.md)); the resolver turns them into command lines and `-ext` lists | every component |
 
 ### 5.3 Self-containment rules
 
-- Every q load path is resolved from `$RA_HOME` (the repository root, exported by the
-  env file and defaulting to the launch directory) and the component's own directory,
-  never from a hard-coded `tick/` or `dual-mode/` prefix.
-- A component's env fragment declares only its own variables, with defaults, and is
-  composed by the launcher after `core.env`.
+- Every q load path is resolved from `$RA_HOME` (the repository root, placed by the
+  runner or renderer) and the component's own directory, never from a hard-coded `tick/`
+  or `dual-mode/` prefix.
+- A component's `.comp.defaults` declares only its own settings, with defaults; the
+  environment overrides them.
 - A component's tests run against **core + this component + its declared dependencies**
   and nothing else. They must pass in that configuration.
 - A component's README documents: what it adds, which hooks it uses, how to attach it,
@@ -304,19 +288,15 @@ them; it never edits a core file.
 ### 5.4 Composition
 
 ```
-./core/scripts/startup.sh -e .env                                  # core only
-./core/scripts/startup.sh -e .env -c intraday-writedown            # tick-x equivalent
-./core/scripts/startup.sh -e .env -c query-scaling -m 2            # core + QR/QP triplets
-./core/scripts/startup.sh -e .env -c query-api,batch-ingest,dual-mode,mcp
-./core/scripts/startup.sh -e .env -c all -m 2                      # the dual-mode reference
+./core/scripts/stack.sh up                                         # core only
+./core/scripts/stack.sh up -c intraday-writedown                   # tick-x equivalent
+./core/scripts/stack.sh up -c query-scaling -m 2                   # core + QR/QP triplets
+./core/scripts/stack.sh up -e my.env -c all -m 2                   # the dual-mode reference
 ```
 
-The launcher reads each manifest, checks `requires`, orders processes (core first, then
-components in dependency order, within a component in declared order), starts them with
-the composed env and the right `-ext` lists, and runs the two-pass verification that
-dual-mode's `startup.sh` already performs. `-c` is remembered in the run directory so
-`shutdown.sh`, `restart.sh`, `monitor.sh` and `scale.sh` know the topology without being
-told again.
+The resolver reads each `component.q`, follows `requires`, and resolves the stack: every
+instance's command line, environment and start order. The bash runner starts it; the Compose
+and Helm renderers deploy the same rows. [ADDONS.md](ADDONS.md) has the rules and commands.
 
 ## 6. The components
 
@@ -375,8 +355,9 @@ safety through `.rdb.applyWatermark`, UTC cutoff.
 
 Attachment: `-ext components/intraday-writedown/src/tp-ext.q` on the TP adds
 `shedSubs/regShed/broadcastWatermark` through `.u.hooks`; `-ext .../gw-ext.q` registers
-tier `` `idb `` with `IDB_PORT`; the launcher starts IDB before the RDB, launches
-`CHAINED_RDB`, and points the GW's `` `rdb `` tier at `CHAINED_RDB_PORT`.
+tier `` `idb `` with `IDB_PORT`; its `component.q` adds the IDB and `CHAINED_RDB` roles and
+replaces the RDB with the writedown RDB, which stops providing `rdb`, so the GW's `` `rdb ``
+tier finds `CHAINED_RDB`.
 
 Depends on: core only.
 
@@ -406,9 +387,8 @@ unchanged, so `samples/analytics/*.q` load in either place.
 Attachment: `-ext .../gw-ext.q` replaces `.kxgw.dispatch` with the QR path and installs
 `REQUESTS`, `.kxgw.callback/.kxgw.cancel`, the timeout sweep and the QR reconnect timer;
 `-ext .../rdb-ext.q` adds the follower role and EOD peer broadcast; `-ext .../tp-ext.q`
-adds `.u.failoverRDB` to the `.z.pc` hook chain; `scripts/hooks.sh` contributes triplet
-and REST_GW launch, `scale.sh`, `wait-ready.q`, topology-aware `monitor.sh` and
-`restart.sh` names.
+adds `.u.failoverRDB` to the `.z.pc` hook chain; its `component.q` adds the triplet and
+REST_GW roles, scaled by `RA_SCALE` and `REST_GW_COUNT`.
 
 Depends on: core only.
 
@@ -465,8 +445,8 @@ is exactly one HDB and it is the writer.
 
 Attachment: `-ext .../hdb-ext.q` on the HDB when `-buildIndex 1`; `-ext .../gw-ext.q`
 adds `.api.searchVec/searchTokens/listIndexes` and registers targets
-`` `searchVec`searchTokens ``; `scripts/hooks.sh` computes the writer/reader flags and
-`AIUROOT` symlinks per HDB; `enrich.sh`/`enrich-batch.sh`/`prestage-models.sh` are
+`` `searchVec`searchTokens ``; its `component.q` computes the writer/reader flags per HDB
+from settings, and each reader HDB links its own `AIUROOT` at start-up; `enrich.sh`/`enrich-batch.sh`/`prestage-models.sh` are
 component scripts; `samples/schemas` gains the content contract.
 
 Depends on: query-api (search entry points live in `.api`), batch-ingest (content
@@ -478,8 +458,8 @@ Purpose: accept documents from an external RAG pipeline over the NVIDIA `.rag.*`
 protocol and write them into the dual-mode content and vector tables with incremental
 index refresh.
 
-Processes added: `INGEST`. Depends on: dual-mode. Attachment: a standalone process plus
-`hooks.sh` launch; discovers HDBs by `-procName` for `.hdb.ingestRefresh`. Carries the
+Processes added: `INGEST`. Depends on: dual-mode. Attachment: a standalone process, a
+role in its `component.q`; discovers HDBs by `-procName` for `.hdb.ingestRefresh`. Carries the
 `pykx.q` prerequisite for tokenize-on-write.
 
 ### 6.8 Component: gpu
@@ -504,11 +484,10 @@ tools additionally depend on dual-mode. Attachment: `mcp.sh` lifecycle wrapper,
 
 ### 6.10 Component: deploy
 
-Dockerfiles, Compose profiles, Helm values blocks and Terraform grouped by the component
-they package. The chart's `tripletCount`, `vectorHdbCount`, `cuvs`, `ingest`, `mcp`,
-`restGw` and `batchLoad` blocks already map one-to-one onto components; the work is to
-make each block conditional on the component being enabled and to add the core-only and
-intraday-writedown shapes.
+What runs beside the rendered stack: the enrichment and MCP images, GPU time-slicing for
+Kubernetes, and the AWS Terraform. Compose and Helm themselves are rendered from the resolved
+stack (`core/scripts/render.q`, [ADDONS.md](ADDONS.md)), so no per-component deployment
+files are kept.
 
 ## 7. Composition matrix
 
@@ -519,7 +498,7 @@ intraday-writedown shapes.
 | core + query-scaling | dual-mode `-p realtime,query` with `VECTOR_HDB_COUNT=0` | exists inside dual-mode; to be extracted |
 | core + query-api + batch-ingest + dual-mode | dual-mode without triplets | new combination; dual-mode code supports it in principle (single HDB is the writer) |
 | core + query-scaling + query-api + batch-ingest + dual-mode (+ doc-ingest, gpu, mcp) | the dual-mode reference | exists in the dual-mode repository |
-| core + intraday-writedown + query-scaling | IDB as a third peer of every QP (`-idbPort` from the intraday hooks); `all` through the router keyed `rdb idb hdb` | routes and composes (oracle api-test 68/68), **with a caveat**: the worker RDB replicas are followers and do not shed on the flush watermark, so after the first intraday flush `all` double counts rows present in both `rdb` and `idb` (measured in `reports/2026-10-30-attach-validation.md`); running the replicas in the chained role is the fix and remains future |
+| core + intraday-writedown + query-scaling | IDB as a third peer of every QP (`-idbPort`, a need on `idb`); `all` through the router keyed `rdb idb hdb` | routes and composes (oracle api-test 68/68), **with a caveat**: the worker RDB replicas are followers and do not shed on the flush watermark, so after the first intraday flush `all` double counts rows present in both `rdb` and `idb` (measured in `reports/2026-10-30-attach-validation.md`); running the replicas in the chained role is the fix and remains future |
 | core + intraday-writedown + dual-mode | vectors on HDB, text streaming through IDB | future |
 
 Rule: a combination is supported only when its e2e suite exists and passes. The matrix

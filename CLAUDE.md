@@ -8,8 +8,10 @@ Shared collection of architecture diagrams and technical documents. The committe
 
 ## Layout
 
-- [STACKS.md](STACKS.md) — read first to compose a stack, write or change a role's contract, add a
-  component or an add-on, or add a deployment target; [CATALOG.md](CATALOG.md) lists what exists
+- [ADDONS.md](ADDONS.md) — the manual: read first to compose a stack, write or change a
+  component's tables, add an add-on, or change the resolver or a renderer (its Reference
+  section). [RESOLVER.md](RESOLVER.md) is the design note; [CATALOG.md](CATALOG.md) is a
+  generated lookup of what exists
 
 - [arch/](arch/) — architecture diagrams (`.drawio.png` files), one per architecture variant
 - [tick/](tick/) — base tick stack (TP / RDB / HDB / FH / RTE / GW); simplest reference pattern
@@ -34,12 +36,11 @@ self-contained pluggable components**. Read these before changing anything:
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — the vision, the full inventory of what `tick-x/`
   adds to `tick/` and of every component in the dual-mode reference, the component
-  contract (manifest, hooks, env fragments, self-containment rules), the composition
-  matrix and the open decisions.
-- [IMPLEMENTATION.md](IMPLEMENTATION.md) — the concrete, phased change list with the
-  source file for every piece of code to extract, the core hooks to add, the hardening
-  backports, the known defects (D1–D9) to fix during extraction, and the verification
-  plan.
+  contract (manifest, core q hooks, self-containment rules), the composition matrix and
+  the decisions. How a stack is composed is [ADDONS.md](ADDONS.md).
+- [IMPLEMENTATION.md](IMPLEMENTATION.md) — the phased change list with the source file
+  for every piece of code extracted, the core hooks, the hardening backports, the known
+  defects (D1–D9), the verification plan and the progress log.
 
 Working rules for this effort:
 

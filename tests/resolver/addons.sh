@@ -108,7 +108,7 @@ check $? "a setting with a space stays one argument (no word-splitting)"
 echo "── the sample add-on: ADDONS.md's worked example is fixtures/probe, file for file ──"
 python3 - "$RA_HOME/ADDONS.md" "$FIX/probe" <<'EOF'
 import os, re, sys
-md = open(sys.argv[1]).read(); md = md[md.index("## Worked example"):]
+md = open(sys.argv[1]).read(); md = md[md.index("## Worked example"):]; md = md[:md.find("\n## ")]
 blocks = re.findall(r"```q\n(.*?)```", md, re.S)
 names = [b.split("\n")[0].split()[1] for b in blocks]
 f = sorted(names) == sorted(os.listdir(sys.argv[2])) and all(open(os.path.join(sys.argv[2], n)).read() == b for n, b in zip(names, blocks))

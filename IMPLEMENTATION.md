@@ -1,8 +1,13 @@
 # Implementation Notes: Core + Pluggable Components
 
 Working notes for whoever (human or assistant) implements [ARCHITECTURE.md](ARCHITECTURE.md).
-This file lists the changes that are actually needed, in dependency order, with the
-source of every piece of code to carry over. Nothing here has been done yet.
+This file lists the changes, in dependency order, with the source of every piece of code
+carried over; the progress log at the end is history. Stack composition was later moved
+from the bash launcher (`lib/launch.sh`, each component's `hooks.sh` and `component.env`,
+the prepare step and the hand-kept Compose and Helm files) to each component's
+`component.q` tables and the resolver: [ADDONS.md](ADDONS.md) is the manual and
+[RESOLVER.md](RESOLVER.md) the reasons. Where this file describes composition, the
+manual wins.
 
 Ground rules that apply throughout:
 
@@ -38,7 +43,7 @@ Changes:
 3. Add the `-ext` mechanism to `core/utils/main.q`: `CLI_ARGS[`ext]` is a list of q files
    loaded by `.ra.loadExtensions[]`, which each core process calls at the point marked
    "extension point" (after its own definitions, before `system"t"`). Also honour
-   `RA_EXT_<PROCNAME>` env lists so the launcher can pass extensions without rewriting
+   `RA_EXT_<PROCNAME>` env lists so the runner can pass extensions without rewriting
    every launch line.
 4. Scripts: replace `q tick/src/X.q` with `q "$RA_CORE/src/X.q"`; keep `-procName` as the
    process identity.
@@ -114,16 +119,16 @@ REST_GWs take over.
 | `.main.loadDir` fail-loud loader; use it for schemas, analytics, FH dir | `DM/dual-mode/utils/main.q` 92–118 | `core/utils/main.q`; call sites in tick.q, rdb.q, hdb.q, gw.q, rte.q, fh.q |
 | Protected `.z.ts` with `.timer.i.onError` | `DM/dual-mode/utils/timer.q` | `core/utils/timer.q` |
 | `LOG_STDOUT`/`LOG_FILE`, open-before-remove, rollover open-new-before-close | `DM/dual-mode/utils/logging.q` | `core/utils/logging.q` (keep tick's `app/proclogs` default when `PROCESS_LOG_DIR` unset) |
-| `.tls.mode/.tls.host/.tls.dial`, `.cli.host/.cli.hostList`, `-E` flag in scripts | `DM/dual-mode/utils/main.q` 6–50; `startup.sh` TLS_FLAG | `core/utils/tls.q`, all `hopen` sites, `core/scripts/lib/launch.sh` |
+| `.tls.mode/.tls.host/.tls.dial`, `.cli.host/.cli.hostList`, `-E` flag in scripts | `DM/dual-mode/utils/main.q` 6–50; `startup.sh` TLS_FLAG | `core/utils/tls.q`, all `hopen` sites, `core/component.q` (`-E $TLS_MODE` on every instance) |
 | `metrics.q` (`/metrics /health /ready`, `.metrics.collectors`, shallow readiness) and the per-process collector blocks for TP, RDB, HDB, FH, RTE | `DM/dual-mode/utils/metrics.q`; foot of each `DM/dual-mode/src/*.q` | `core/utils/metrics.q`; foot of each core process |
 | `-noPersist` on TP and RDB; `REALTIME_PERSIST` env | `DM/dual-mode/src/tick.q` 29–31, 118–126; `r.q` 21–26, 126–139 | `core/src/tick.q`, `core/src/rdb.q`, `core.env` |
 | Trapped tplog replay in `.u.rep` | `DM/dual-mode/src/r.q` 142–152 | `core/src/rdb.q` |
 | `.rdb.i.eodTables` / `.rdb.i.hdpf` (never truncate a partition another writer created) | `DM/dual-mode/src/r.q` 89–124 | `core/src/rdb.q` |
-| `-T $QUERY_TIMEOUT` on RDB and HDB launches | `DM/dual-mode/scripts/startup.sh` | `core/scripts/lib/launch.sh` |
+| `-T $QUERY_TIMEOUT` on RDB and HDB launches | `DM/dual-mode/scripts/startup.sh` | `core/component.q` |
 | FH: `.fh.upsert.*` namespace loaded from `-fhDir`, `.Q.trp`-protected timer with dyadic handler, `-fhTimer` default guard | `DM/dual-mode/src/fh.q` 27–61 | `core/src/fh.q` (keep tick's inline synthetic rows as the default `samples/data/fh-analytics/publish-sample.q`) |
 | GW `-reqTimeout`-style explicit arg parsing with warnings | `DM/dual-mode/src/gw.q` 25–57 pattern | `core/src/fh.q`, `core/src/gw.q` argument reads |
 | `.u.RDB_CONNECTIONS` registration (table and `upsert` on subscribe only; no failover action) | `DM/dual-mode/src/tick.q` 36–37; `r.q` 170–173 | `core/src/u.q`, `core/src/rdb.q` |
-| Startup verification (appear/settle/re-check passes), directory pre-create, writable check | `DM/dual-mode/scripts/startup.sh` 103–127, 300–363 | `core/scripts/startup.sh` via `lib/launch.sh` |
+| Startup verification (appear/settle/re-check passes), directory pre-create, writable check | `DM/dual-mode/scripts/startup.sh` 103–127, 300–363 | `core/scripts/stack.sh up` (each process creates its own directories) |
 | Shutdown scoped to current user and `-procName`, watchdog pause flag | `DM/dual-mode/scripts/shutdown.sh` | `core/scripts/shutdown.sh` (with D6 fix: warn and skip the pause file when `PROCESS_LOG_DIR` is unset) |
 | Watchdog with `flock` single instance, pause file, `status` read-only mode | `DM/dual-mode/scripts/monitor.sh` | `core/scripts/monitor.sh` (topology from the recorded `-c` set, not fixed flags) |
 | Log rotation | `DM/dual-mode/scripts/rotate-logs.sh` | `core/scripts/rotate-logs.sh` |
@@ -184,22 +189,15 @@ GW target check, RTE staging detection. `core/utils/catalog-gen.q -schemaDir D` 
 catalog with every table on every tier and `*Raw` tables as staging. Ship
 `config/catalog.q` for the tick samples (energy, weather, weatherHeatIndex) and, when
 the dual-mode component lands, `components/dual-mode/config/catalog.q` for its samples;
-the launcher points `CATALOG_FILE` at the composed one. Tests: `tests/test_catalog.py`
+the settings point `CATALOG_FILE` at the composed one. Tests: `tests/test_catalog.py`
 (port from `DM/tests/test_catalog.py`) with cases for each validation rule.
 
-### 1.5 Launcher library (new `core/scripts/lib/launch.sh`)
+### 1.5 Runner and resolver
 
-Functions: `ra_env_compose` (source `core.env`, then each requested component's
-`component.env`, then the user's `-e` file), `launch_q NAME SCRIPT ARGS...` (adds `-p`,
-`-s`, `-E`, `-T`, `-procName`, `RA_EXT_NAME` extensions, redirects to `startup.log`),
-`proc_alive`, `kill_proc`, `wait_for`, `record_topology` (writes `-c`/`-m` to
-`$PROCESS_LOG_DIR/.topology`), `read_topology`. `startup.sh`, `shutdown.sh`,
-`restart.sh`, `monitor.sh` become thin drivers over this library. `startup.sh -c LIST`
-reads each `components/<name>/component.q` with `q -q` to get `requires`/`processes`/
-`overrides`/`extends`, orders them, and calls each component's `scripts/hooks.sh`
-functions in order: `component_env`, `component_pre_core` (e.g. start IDB before RDB),
-`component_core_args NAME` (extra args or `-ext` for a core process), `component_start`,
-`component_verify`.
+Superseded by the resolver. `core/scripts/resolve.q` reads every chosen `component.q` and
+writes each instance's command line, environment and start order; `core/scripts/stack.sh`
+runs that (`up`, `down`, `status`, `restart`, `print`, `env`), and `startup.sh`,
+`shutdown.sh` and `restart.sh` wrap it. See [ADDONS.md](ADDONS.md).
 
 ### 1.6 Core tests
 
@@ -223,12 +221,11 @@ and alert names, capacity method. `arch/core.drawio.png` from `arch/tick.drawio.
 ## Phase 2: component scaffolding
 
 Create `components/` with a template directory `components/_template/` containing
-`component.q`, `component.env`, `scripts/hooks.sh` (no-op functions), `README.md`
-skeleton, `tests/` and `src/`. Add `tests/test_components.py` at the repo root that, for
-every component: parses `component.q`, checks `requires` is acyclic and names existing
-components, checks every env var in `component.env` is declared in the manifest, checks
-no file under `components/<name>/` references `tick/`, `tick-x/` or `dual-mode/` paths,
-and checks the README has the required sections.
+`component.q`, a `README.md` skeleton, `tests/` and `src/`. Add `tests/test_components.py`
+at the repo root that, for every component: parses `component.q`, checks `requires` is
+acyclic and names existing components, checks the resolver accepts it with the core,
+checks no file under `components/<name>/` references `tick/`, `tick-x/` or `dual-mode/`
+paths, and checks the README has the required sections.
 
 ---
 
@@ -244,8 +241,7 @@ Files and their transformation:
 | `src/tp-ext.q` | `TX/src/u.q` 12–16, 23, 67–78 | `shedSubs`, `.u.regShed`, `.u.broadcastWatermark` using `.u.broadcast`; register `.u.hooks.pc[`shed]:{shedSubs::shedSubs except x}`. |
 | `src/gw-ext.q` | `TX/src/gw.q` diff | `.kxgw.addTier[`idb;"IDB_";CLI_ARGS`idbPort;...]`; nothing else (the `all` fan-out already iterates tiers). |
 | `src/catalog-ext.q` | new | `.catalog.tiers,:`idb`; validator: every streaming table is also placed on `idb` (the IDB serves exactly the flushed streaming tables). Loaded by every process via `RA_EXT_ALL`. |
-| `component.env` | `samples/sample_env` | `IDB_DIR`, `IDB_PORT`, `CHAINED_RDB_PORT`, `FLUSH_INTV_MIN`. |
-| `scripts/hooks.sh` | `TX/scripts/startup.sh`, `restart.sh` | `component_pre_core` starts IDB; `component_core_args RDB` adds `-role writedown -idbDir -idbPort -flushIntvMin -ext src/rdb-writedown.q`; `component_core_args TP` adds `-ext src/tp-ext.q`; `component_core_args GW` adds `-idbPort $IDB_PORT -ext src/gw-ext.q` and rewrites `-rdbPort` to `$CHAINED_RDB_PORT`; `component_start` launches CHAINED_RDB; restart names `IDB`, `CHAINED_RDB`. |
+| `component.q` | `samples/sample_env`, `TX/scripts/startup.sh` | Settings `IDB_DIR`, `IDB_PORT`, `CHAINED_RDB_PORT`, `FLUSH_INTV_MIN`; roles IDB and CHAINED_RDB; the writedown RDB replacing core's (it stops providing `rdb`, so the GW's `-rdbPort` finds CHAINED_RDB); `-idbPort` needs; extensions on TP and GW. |
 | `tests/` | `TX/tests/*` | Diff against core tests is 2–22 lines; keep only the delta (idb tier, `all` shape, IDB reload after flush, watermark shedding, restart of RDB mid-day does not re-flush). |
 | `README.md` | `TX/README.md` | Keep the Intraday Writedown Flow, Flushed watermark, Trade-offs and When-to-pick sections; drop everything duplicated from the core README. |
 | `arch/intraday-writedown.drawio.png` | `arch/tick-x.drawio.png` | Redraw to show only RDB(writedown), CHAINED_RDB, IDB, the watermark relay via TP, and the `idb` tier on GW. |
@@ -268,9 +264,7 @@ to README pointers) in a dedicated commit.
 | `src/tp-ext.q` | `DM/dual-mode/src/tick.q` 36–57 | `.u.failoverRDB` registered on `.u.hooks.pc`. |
 | `src/rest-gw.q` | `DM/dual-mode/src/rest-gw.q` | Path fix; **apply D7** (`.restgw.requireDate`). |
 | `utils/add-hdb-peer.q`, `utils/wait-ready.q` | same names under `DM/dual-mode/utils/` | `wait-ready.q` checks "at least one alive worker" here; the dual-mode component overrides the predicate to "alive and vectorCapable". |
-| `scripts/hooks.sh` | `DM/dual-mode/scripts/startup.sh` `start_query`, `restart.sh`, `monitor.sh` | Triplet port scheme, RDB_N/HDB_N/QP_N launch after core (`-hdbPort` list for the leader), QR before GW before QPs, REST_GW pool with `-p rp,$REST_PORT`, `component_core_args GW` adds `-qrPort -reqTimeout -noRest -ext src/gw-ext.q`, `component_core_args RDB` adds `-ext src/rdb-ext.q -hdbPort <list>`, `component_core_args TP` adds `-ext src/tp-ext.q`. |
-| `scripts/scale.sh` | `DM/dual-mode/scripts/scale.sh` | D6 portability; drop cuVS/vector branches (they become hook calls that dual-mode/gpu provide: `component_hdb_flags i`). |
-| `component.env` | `DM/samples/sample_env` query section | `QR_PORT`, `REST_PORT`, `REST_GW_COUNT`, `PARALLEL_PORT_RANGE_START`, `QUERY_TIMEOUT`, `REQ_TIMEOUT`, `MAX_QUEUE_DEPTH`. |
+| `component.q` | `DM/dual-mode/scripts/startup.sh` `start_query`, `DM/samples/sample_env` query section | Settings `QR_PORT`, `REST_PORT`, `REST_GW_COUNT`, `PARALLEL_PORT_RANGE_START`, `QUERY_TIMEOUT`, `REQ_TIMEOUT`, `MAX_QUEUE_DEPTH`; the scaled RDB_N/HDB_N/QP_N roles (`RA_SCALE`), QR, the REST_GW pool on `rp,$REST_PORT`; extensions on GW, RDB and TP. |
 | `tests/` | `DM/dual-mode/tests/api-test.q` (non-search cases), `load-test.sh`, `client.q`, `rest-test.q` (with D4 fixes) | Plus new cases: QR phantom-inflight regression, QP kill-recover, GW timeout on killed worker, backpressure at `MAX_QUEUE_DEPTH`, REST_GW scale up/down. These exist in `DM/tests/run_e2e.py`; port the relevant checks. |
 | `README.md` | `DM/arch/README.md`, `DM/docs/operations.md`, `DM/docs/functionality-report.md` "Query execution and isolation" | Plus the trade-offs section (central GW/QR, replicas do not shard, memory per triplet). |
 | `arch/query-scaling.drawio.png` | `DM/arch/dual-mode.drawio` query path | Sketch style. |
@@ -307,7 +301,7 @@ is run standalone in CI.
 | --- | --- | --- |
 | `src/batch.q`, `utils/hdbwrite.q`, `src/gen-sample-data.q`, `samples/data/sample-generators.q` | same names under `DM/` | Path fixes; `.catalog.*` references guarded (`$[`catalog in key `; ...; default]`). |
 | `scripts/batch-load.sh`, `gen-and-load.sh`, `reload-hdb.sh`, `houseclean-data.sh`, `utils/reload-hdb-helper.q` | same names | D6 portability (date regex, `grep -E`); HDB discovery by `-procName` pattern `HDB( |_[0-9]+)`; writer-first ordering is a no-op unless an HDB reports `vectorWriter` in its capability flags. |
-| `component.env` | | none beyond core paths; document `SAMPLE_DATA`. |
+| `component.q` | | no settings beyond core paths; document `SAMPLE_DATA`. |
 | `tests/` | `DM/tests/run_smoke.py` batch section, `DM/tests/run_e2e.py` batch edge cases (bad date, missing column map, overwrite vs append, reload visibility) | |
 
 Acceptance: core + batch-ingest loads a partition and `.kxgw.query[`hdb;...]` sees it
@@ -324,11 +318,10 @@ after reload, on macOS and Linux.
 | `src/api-search-ext.q` | `DM/dual-mode/src/api.q` 774–1010 | `.api.searchVec/searchTokens/listIndexes` and result schemas; appends `` `searchVec`searchTokens `` to `.kxgw.targets`; with the core sync GW these targets dispatch to the `` `hdb `` tier with the query `(`.hdb.search; params)`; the HDB ext defines `.hdb.search` wrapping `.aiu.search`/BM25 (today that wrapping lives in `qp.q` `.qp.execSearchVec/execSearchTokens`; move it to the HDB so both GW strategies share it). |
 | `src/qp-ext.q`, `src/qr-ext.q` | `DM/dual-mode/src/qp.q` 100–230, `qr.q` capability lines | Only when query-scaling is present: `.qr.targetRequires[`searchVec`searchTokens]:`vectorCapable`; `wait-ready.q` predicate override. |
 | `scripts/enrich.sh`, `enrich-batch.sh`, `prestage-models.sh`, `embed_text.py`, `embed_query.py`, `src/enrich-load.q` | same names | Path fixes; `enrich-load.q` uses `hdbwrite.q` from batch-ingest. |
-| `scripts/hooks.sh` | `DM/dual-mode/scripts/startup.sh` 185–246 | `component_hdb_flags i`: `-buildIndex 1` for `i < VECTOR_HDB_COUNT`, `-vectorWriter 1` for `i=0` or `INDEX_PER_HDB=1`, `AIUROOT` symlink creation for readers, `-ext src/hdb-ext.q`. With the core alone, `i=0` only. |
+| `component.q` | `DM/dual-mode/scripts/startup.sh` 185–246, `DM/samples/sample_env` vector section | Computed settings pick the vector HDBs (`-buildIndex 1`) and the writer (`-vectorWriter 1`, the first or all with `INDEX_PER_HDB=1`); `hdb-ext.q` on them; each reader HDB links its own `AIUROOT` at start-up; settings `AIU_LIB`, `EMBED_*`, `VECTOR_HDB_COUNT`, `INDEX_PER_HDB`, `RELOAD_*`, `XDG_CACHE_HOME`. |
 | `samples/schemas/` | `DM/samples/schemas/sample-schemas.q` content/vectors only | Add as `samples/schemas/dual-mode-schemas.q` with **`content` and `vectors` only** (ARCHITECTURE §9.2: `annotations` dropped, no trade/chat shapes), loaded only when the component is attached (the launcher composes `SCHEMA_DIR` from core + component schema dirs). The sample corpus is the DUKES PDF under `samples/data/unstructured/`, chunked by a small `scripts/chunk-pdf.py` (pypdf) into a `content` CSV for `batch-load.sh`; `sample-generators.q`/`gen-sample-data.q` lose their trade/content generators and keep only what the energy/weather samples need. Replace `annotation-analytics.q`/`content-analytics.q`/`trade-analytics.q` with `content-analytics.q` over the energy document corpus. |
 | `config/catalog.q`, `src/catalog-ext.q` | `DM/config/catalog.q` | Component catalog for its samples (ARCHITECTURE §9.4 second example); `catalog-ext.q` registers the validator requiring `.catalog.roles[`content`vectors]`, both partitioned on `hdb`. Replace every `.catalog.contentTable`/`.catalog.vectorTable` read in the extracted code with `.catalog.roles`content` / `.catalog.roles`vectors` (also in the MCP server's `kdbx_search_content.py` and `kdbx_schemas.py`). |
 | `pyproject.toml`, `uv.lock` | `DM/` root | Component-local Python project. |
-| `component.env` | `DM/samples/sample_env` vector section | `AIU_LIB`, `EMBED_*`, `VECTOR_HDB_COUNT`, `INDEX_PER_HDB`, `RELOAD_*`, `XDG_CACHE_HOME`. |
 | `tests/` | `DM/dual-mode/tests/vector-search.q`, `hnsw-verify.q`, `recall-eval.q`, `vbench/`, `DM/tests/test_embed_text.py`, search subset of `api-test.q`, HNSW/BM25 checks from `run_e2e.py` (real MiniLM embeddings via `E2E_MODEL`) | Fix the vbench `selftest.q` k-clamp minor. |
 | `README.md` | `DM/docs/ingestion.md`, `source-contracts.md`, `functionality-report.md` "Unstructured storage and retrieval" | Plus GPU-free sizing guidance (index RAM per HDB). |
 
@@ -342,14 +335,14 @@ writer/reader behaviour including the D5 reader catch-up.
 ## Phase 8: components `doc-ingest`, `gpu`, `mcp`
 
 doc-ingest: `DM/dual-mode/src/ingest.q` (fix the `count ids` error text minor), `tests/ingest-test.q`,
-`ingest-parity.py`, `hooks.sh` launch with `-hdbPort` list from the topology record;
+`ingest-parity.py`, an INGEST role in `component.q` with `-hdbPort` every `hdb-store`;
 README from `DM/docs/ingestion.md` "Document compatibility adapter" plus the `pykx.q`
 prerequisite. Requires dual-mode.
 
 gpu: `DM/dual-mode/src/hdb-cuvs.q` as `src/hdb-gpu-ext.q` (loaded by `hdb-ext.q` when the
 three gates hold; registers `.hdb.capabilities[`cuvsCapable]`), `.qr.targetRequires[`searchVecGpu]:`vectorCapable`cuvsCapable`
 in a `qr-ext.q`, `.api.cuvsIndexName` retarget in an `api-ext.q`, `scripts/cuvs-env.sh`,
-OMP pinning in `hooks.sh`, `tests/cuvs-*.q`, `gpu-benchmark.q` (**apply D9**:
+OMP pinning as extension `env` in `component.q`, `tests/cuvs-*.q`, `gpu-benchmark.q` (**apply D9**:
 `.gpu:use`kx.gpu`), `cpu-vs-gpu/`, `vbench/bench-cagra.q`. README must carry the GPU
 packaging notes the comparison report found missing (tarballs, `LD_LIBRARY_PATH` scoping,
 VRAM per serving process). Requires dual-mode; `cpu-vs-gpu/` runs on core alone.
@@ -365,17 +358,11 @@ tools require dual-mode (the server should degrade: register search tools only w
 
 ## Phase 9: `deploy`
 
-Move `DM/containerization/` to `components/deploy/` and restructure by component:
-`docker/core.Dockerfile` (today's `Dockerfile`), `docker/gpu.Dockerfile`,
-`docker/enrich.Dockerfile`, `docker/ingest.Dockerfile`, `docker/mcp.Dockerfile`; Compose
-with one profile per component (`intraday`, `query`, `batch`, `enrich`, `ingest`, `gpu`,
-`mcp`); Helm chart with `components.<name>.enabled` gates in front of the existing
-`tripletCount`, `vectorHdbCount`, `cuvs`, `ingest`, `mcp`, `restGw`, `batchLoad`,
-`enrichJob` blocks and a new `intradayWritedown` block (IDB StatefulSet, CHAINED_RDB,
-shared `IDB_DIR` volume); Terraform unchanged. `values-prod.yaml` needs
-`ingestCron.source.bucket` set to template. Validate with `helm lint`/`helm template` for
-every overlay and `docker compose config` for every profile; cluster apply remains
-out of scope.
+Superseded. Compose and Helm are rendered from the resolved stack (`core/scripts/render.q`,
+the generic chart in `core/scripts/render/helm/`), so the per-component Dockerfiles, Compose
+profiles and Helm chart that this phase moved from `DM/containerization/` are deleted.
+`components/deploy/` keeps what runs beside the rendered stack: the enrichment and MCP
+images, `k8s/gpu/` and the `aws/` Terraform.
 
 ---
 

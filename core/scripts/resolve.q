@@ -1,4 +1,4 @@
-// core/scripts/resolve.q — the stack resolver (ADDONS.md; tests/resolver/FORMAT.md).
+// core/scripts/resolve.q — the stack resolver (ADDONS.md, and its Reference section).
 //
 //   q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
 //                            [-scale n] [-hostMode local|service]

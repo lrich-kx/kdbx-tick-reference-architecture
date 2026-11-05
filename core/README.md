@@ -256,7 +256,7 @@ Components attach only through these; none of them requires editing a core file.
 | Process | Hook | Purpose |
 | --- | --- | --- |
 | all | `-ext f [f…]` / `RA_EXT_<PROCNAME>` | Extension files loaded at the process's extension point (after its definitions, before its first connect/boot and before its timer) |
-| all | `-extAll f` / `RA_EXT_ALL` | Early extensions loaded in every process right after the catalog, before validation (for `.catalog.addTier`, validators) |
+| all | `-extAll f` / `RA_EXT_ALL` | Catalog files (a component's `.comp.catalog`) loaded in every process right after the catalog, before validation (for `.catalog.addTier`, validators) |
 | all | `.timer.funcs[`name]` | Timer functions, each protected |
 | all | `.hooks.pc[`name]:{[h] …}` | Named `.z.pc` chain |
 | all | `.metrics.collectors[`name]` | Prometheus collectors |

@@ -14,7 +14,7 @@ Each reference architecture contains a detailed README on how to deploy the arch
   components attached with `./core/scripts/stack.sh up -c <name>[,<name>]` (or `startup.sh`, its
   older name): intraday writedown, query scaling, the structured query API, batch ingest, dual mode
   (text + vectors), document ingest, GPU search and the MCP server. Every stack is resolved from the
-  components' `component.q` contracts ([ADDONS.md](./ADDONS.md)) and runs on one host, on Docker
+  components' `component.q` contracts ([ADDONS.md](./ADDONS.md), the manual for writing a component or an add-on) and runs on one host, on Docker
   Compose or on Kubernetes through Helm. [OPERATIONS.md](./OPERATIONS.md)
   is the operator's guide (prerequisites, attach recipe, ports, verified compositions);
   [ARCHITECTURE.md](./ARCHITECTURE.md) the design

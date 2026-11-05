@@ -192,7 +192,7 @@ Also proven by the component harnesses (free ports, generated env): `query-api,q
   Linux kernel behaviour.
 - **`mcp`** is not watched by `monitor.sh` (not a q process); use `mcp.sh status` or a
   supervisor. Its first start needs `uv` and network access for `uv sync`.
-- **Two stacks of one checkout on one host** need different ports in their env files; shutdown
+- **Two stacks of one checkout on one host** need different ports in their `-e` files; shutdown
   scopes by `-procName` and port, so a stack never kills the other's processes.
 - **The sample feed** publishes one `energyRaw` and one `weather` row per `FH_TIMER`; the first
   `rdb` count after startup is 0 until the first tick.

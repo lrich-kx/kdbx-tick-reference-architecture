@@ -1,4 +1,4 @@
-// tests/resolver/compare.q — the stored reference (golden/<stack>.tsv) vs the resolver's stack.tsv, per FORMAT.md section 5.
+// tests/resolver/compare.q — the stored reference (golden/<stack>.tsv) vs the resolver's stack.tsv, per ADDONS.md § Reference, Tests.
 // Usage: q tests/resolver/compare.q -stack <s> [-golden <file>] [-actual <file>]    exit 0 = identical, 1 = differences
 a:.Q.opt .z.x;
 st:first a`stack;

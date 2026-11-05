@@ -1,6 +1,6 @@
 # DRAFT — cluster addons installed via Helm. Each wires its service account to
 # the matching IRSA role from iam.tf. These are the "platform-owned" pieces the
-# dual-mode chart assumes exist (REQUIREMENTS.md §3/§4/§5).
+# rendered stack assumes exist (REQUIREMENTS.md §3/§4/§5).
 
 # ── AWS Load Balancer Controller (ingress.className=alb) ───────────────────────
 resource "helm_release" "aws_lb_controller" {
@@ -96,7 +96,7 @@ resource "helm_release" "nvidia_device_plugin" {
   depends_on = [module.eks]
 }
 
-# ── Route53 private zone for the ALB hostnames (values-eks: *.dual-mode.internal) ──
+# ── Route53 private zone for the ALB hostnames (*.dual-mode.internal) ──────────────
 resource "aws_route53_zone" "private" {
   count = var.create_route53_zone ? 1 : 0
   name  = var.route53_zone_name
