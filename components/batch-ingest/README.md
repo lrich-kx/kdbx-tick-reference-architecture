@@ -4,6 +4,12 @@ Loads historical structured data from delimited files straight into date partiti
 bypassing the tickerplant, and makes the result visible to the running HDBs without a
 restart. One-shot processes only; no core process changes.
 
+## In a stack
+
+- **Purpose:** loads historical delimited files straight into date partitions, bypassing the tickerplant, and refreshes the running HDBs.
+- **External capabilities:** none at run time: `batch-load.sh` and `reload-hdb.sh` are tools an operator runs on demand.
+- **Qualities:** none while idle. A load costs disk I/O and an HDB refresh; it is not a transactional multi-writer, so concurrent loads of one table and date need coordinating.
+
 ## Value to the system
 
 The core persists exactly what flowed through the tickerplant today. Backfilling history,

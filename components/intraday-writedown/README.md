@@ -5,6 +5,12 @@ disk every few minutes, and keeps queries off the writedown path. It is the `tic
 configuration of this repository re-expressed as a pluggable component: attach it to the core
 and you have tick-x; detach it and you have the core.
 
+## In a stack
+
+- **Purpose:** bounds the RDB's memory and data-loss window by flushing today's data to disk every few minutes, and keeps queries off the writedown path.
+- **External capabilities:** the `idb` tier on the gateway: today's flushed rows, so all of today is `rdb` plus `idb`.
+- **Qualities:** Memory: the writedown RDB holds at most one flush interval; the chained RDB doubles the realtime footprint. Durability: a crash loses at most one flush interval. Concurrency: queries never wait on a writedown. I/O: continuous, every interval.
+
 ## Value to the system
 
 In the core, one RDB ingests, serves queries and does the whole day's writedown at midnight.

@@ -3,6 +3,12 @@
 One paragraph: what this component adds to the core tick architecture and the problem it
 solves.
 
+## In a stack
+
+- **Purpose:** one line: the job this component does in a stack.
+- **External capabilities:** what a client of the stack can call that it could not before (a q function, a tier, an endpoint, a protocol), or "none".
+- **Qualities:** the qualities it changes (memory, concurrency, durability, security, ...), and in which direction.
+
 ## Value to the system
 
 Written for a reader deciding whether to attach this component. What changes for them, what

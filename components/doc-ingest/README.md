@@ -6,6 +6,12 @@ tables as today's partitions, with an incremental index refresh on every HDB. It
 adapter over the source-neutral text contract, not a required source provider: the offline
 pipeline in [dual-mode](../dual-mode/README.md) keeps working beside it.
 
+## In a stack
+
+- **Purpose:** a live target for RAG pipelines that push already-embedded chunks, written into today's partitions and searchable minutes later.
+- **External capabilities:** NVIDIA's `.rag.*` protocol over q-IPC on the INGEST process: `createCollection`, `insert`, `search`, `listCollections`, `getDocuments`.
+- **Qualities:** Memory: one more q process, and a Python with pykx and transformers when it tokenizes. I/O: every insert makes the HDBs remap and append to their indexes.
+
 ## Value to the system
 
 Dual mode's enrichment pipeline is batch and date-oriented: chunk, embed, load, refresh. Many

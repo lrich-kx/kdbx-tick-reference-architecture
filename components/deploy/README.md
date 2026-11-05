@@ -6,6 +6,12 @@ runs it on one host, all from the same `component.q` contracts ([ADDONS.md](../.
 directory holds what sits beside that stack rather than in it. It is not a runtime component: it
 adds no process, extends nothing, and `-components all` skips it.
 
+## In a stack
+
+- **Purpose:** packages what sits beside the rendered stack: the enrichment and batch images, GPU time-slicing for a cluster, and AWS Terraform.
+- **External capabilities:** none: it adds no process and extends nothing.
+- **Qualities:** none.
+
 ## What is here
 
 | Piece | Packages |

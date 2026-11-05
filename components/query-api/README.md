@@ -8,6 +8,12 @@ statements after a parse-tree allowlist walk, `.api.meta` describes the tables, 
 core's deployment catalog; every entry point ends in `.kxgw.query`, so the API works unchanged
 with the core's synchronous dispatch and with query-scaling's deferred-sync dispatch.
 
+## In a stack
+
+- **Purpose:** a validated, schema-aware query surface on the gateway, safe for callers that must not run arbitrary q.
+- **External capabilities:** `.api.query`, `.api.qsql`, `.api.meta` and `.api.compareWindows` on the gateway.
+- **Qualities:** Security: untrusted callers send parameters or read-only q-SQL, never arbitrary q. Latency: a little validation work on each call.
+
 ## Value to the system
 
 The core GW's `.kxgw.query` evaluates whatever it is given. That is right for trusted q

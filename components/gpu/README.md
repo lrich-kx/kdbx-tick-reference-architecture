@@ -6,6 +6,12 @@ purely by index name (`cagra0`) through the same `.api.searchVec`; and carries `
 benchmarks of structured analytics (as-of joins, VWAP, sorts, matrix products) that need only
 the core. No new process.
 
+## In a stack
+
+- **Purpose:** adds a GPU-resident CAGRA index as a second dense search backend, served only by designated HDBs.
+- **External capabilities:** the `cagra0` index through the same `.api.searchVec`, with optional CAGRA `searchParams`.
+- **Qualities:** Throughput: batched dense searches and index builds much faster than on the CPU. Memory: VRAM for one copy of the graph per serving HDB. Cost: a GPU and the cuVS stack on those HDBs only.
+
 ## Value to the system
 
 HNSW on the CPU answers a dense search in a few milliseconds and scales with cores. A GPU graph

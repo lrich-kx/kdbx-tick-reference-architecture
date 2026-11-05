@@ -5,6 +5,12 @@ partitioned database, and searches it through the same gateway API. Dense (HNSW)
 lexical (BM25) indexes live on the HDB; an offline pipeline chunks documents, embeds them
 and loads the result as partitions. No new long-running process.
 
+## In a stack
+
+- **Purpose:** stores text and its embeddings beside the structured tables, in the same partitioned database, and searches them through the same gateway.
+- **External capabilities:** `.api.searchVec` (dense, HNSW), `.api.searchTokens` (lexical, BM25) and `.api.listIndexes` on the gateway.
+- **Qualities:** Memory: the indexes are resident on the vector HDBs. Concurrency: with the core gateway, searches run on the HDB one at a time; query-scaling routes them to vector-capable workers.
+
 ## Value to the system
 
 A tick database answers "what happened" from numbers. The documents that explain *why*

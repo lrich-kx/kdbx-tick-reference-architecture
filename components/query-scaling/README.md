@@ -6,6 +6,12 @@ and a pool of REST adapters sharing one HTTP port. The streaming path is unchang
 GW keeps its public API (`.kxgw.query`, `all`, the tier names) and only its dispatch strategy
 is replaced.
 
+## In a stack
+
+- **Purpose:** adds concurrency and read isolation to the query path, with N query workers behind a router and a pool of REST adapters.
+- **External capabilities:** the REST endpoints, served by REST adapters sharing one public HTTP port; the gateway's API is unchanged.
+- **Qualities:** Concurrency: N queries at once and a gateway that never blocks, with bounded queueing and timeouts. Isolation: reads never touch the ingesting RDB. Memory: each worker's RDB holds today, N times the core's. Availability: a follower takes over end of day when the leader RDB drops.
+
 ## Value to the system
 
 In the core, the GW makes a synchronous call to the one RDB and the one HDB, so a slow query

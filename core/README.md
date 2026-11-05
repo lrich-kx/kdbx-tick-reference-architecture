@@ -4,6 +4,12 @@ The hardened basic KDB-X tick architecture, and the only thing a [component](../
 may assume exists. It is complete and useful on its own; components attach to it through the
 hooks described below without editing any core file.
 
+## In a stack
+
+- **Purpose:** the base tick stack every component attaches to: feeds publish to a tickerplant, an RDB holds today, an HDB holds history, an RTE enriches, and a gateway answers queries over both.
+- **External capabilities:** the gateway, `.kxgw.query[target;query]` over q-IPC and the analytics' REST endpoints over HTTP; the tickerplant's `.u.upd`, for external feeds.
+- **Qualities:** the baseline the components change. Memory: one RDB holds the whole day until the end-of-day save. Concurrency: one synchronous gateway, one query at a time. Durability: the TP log replays the day after a crash. Security: TLS on every link with `TLS_MODE`.
+
 ## Description
 
 Six q processes:

@@ -6,6 +6,12 @@ hybrid search with the query text embedded in the server with the same model as 
 enrichment pipeline. Schema discovery is live, read from the deployment catalog. The server is
 a Python process (`kdb-x-mcp-server/`); nothing in q changes.
 
+## In a stack
+
+- **Purpose:** exposes the gateway to LLM clients as MCP tools, with live schema discovery from the deployment catalog.
+- **External capabilities:** MCP tools over streamable HTTP or stdio: `kdbx_query`, `kdbx_meta`, `kdbx_run_q_sql_query`, and the search tools when dual-mode is attached; the `kdbx://schemas` resource.
+- **Qualities:** Security: one more port to secure, and LLM clients reach the data only through the query API. Memory: the embedding model is resident in the server.
+
 ## Value to the system
 
 An LLM assistant can only use what it can discover and call safely. The gateway already has
