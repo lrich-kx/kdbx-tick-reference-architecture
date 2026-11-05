@@ -32,7 +32,7 @@
   // it through its Service (core/utils/metrics.q). Each QP reports its own readiness instead: registered.
   (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `; ());
   (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);
-    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";.res.when[`NO_PERSIST;("-noPersist";"1")]);
+    ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `$"rdb-replica"; `internal; `RA_SCALE; ());
   // Maps the shared HDB root (registering with the TP, so the EOD owner reloads it) and serves its own QP.
   (`HDB_N; "core/src/hdb.q"; (`PARALLEL_PORT_RANGE_START;3;1);

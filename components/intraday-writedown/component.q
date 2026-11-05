@@ -31,12 +31,12 @@
   // The same contract plus the flush arguments. It no longer serves queries (provides nothing, so the GW's
   // -rdbPort finds CHAINED_RDB) and is the one writer of both the HDB (EOD save) and the IDB staging directory.
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
-    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
+    ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
      "-role";"writedown";.res.when[`NO_PERSIST;("-noPersist";"1")];"-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");
     `symbol$(); `HDB_DIR`IDB_DIR; 1b);
   // Serves `rdb from the TP stream and the IDB watermark. It reloads nothing: the writedown RDB owns EOD.
   (`CHAINED_RDB; "core/src/rdb.q"; `CHAINED_RDB_PORT;
-    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
+    ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
      "-idbDir";"$IDB_DIR";"-role";"chained";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `rdb; `symbol$(); 0b));
 
