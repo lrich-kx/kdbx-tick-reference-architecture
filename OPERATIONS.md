@@ -45,7 +45,7 @@ The design is in [ARCHITECTURE.md](ARCHITECTURE.md); the core's own settings and
 | dual-mode | `kx.ai` module (HNSW/BM25; `use\`kx.ai` must succeed on the HDB host); a Python venv for the pipeline: `python3 -m venv components/dual-mode/.venv && components/dual-mode/.venv/bin/pip install -r components/dual-mode/requirements.txt`; the embedding model cached offline once: `./components/dual-mode/scripts/prestage-models.sh -e .env` (needs internet that one time; `HF_HUB_OFFLINE=1` afterwards) |
 | doc-ingest | dual-mode's prerequisites; for tokenize-on-write (`INGEST_TOKENIZE=1`, the default) `pip install pykx` into the dual-mode venv so q can load `pykx.q`; without it the listener runs dense-only and says so in its log |
 | gpu | dual-mode's prerequisites; for a live `cagra0` an NVIDIA GPU host with the `kx.cuvs` module and `libcuvs` (`CUVS_LIB_PATH`), see [components/gpu/README.md](components/gpu/README.md#packaging-the-gpu-stack-what-a-server-needs). Without them the stack starts and `cagra0` is reported unavailable |
-| mcp | query-api; [`uv`](https://docs.astral.sh/uv/) on `PATH` (the first start runs `uv sync --frozen` in `components/mcp/kdb-x-mcp-server/`, several hundred MB with torch); with dual-mode also the cached embedding model |
+| mcp | query-api; [`uv`](https://docs.astral.sh/uv/) on `PATH` (the first start runs `uv sync --frozen --extra search --extra nim` in `components/mcp/kdb-x-mcp-server/`, several hundred MB with torch); with dual-mode also the cached embedding model. On Compose, `components/mcp/scripts/compose.sh up` instead; on Helm, `components/mcp/k8s/mcp.yaml` (see its README) |
 | deploy | not attachable; Docker / Helm / Terraform tooling, see its README |
 
 ## The attach recipe
@@ -89,7 +89,8 @@ any process died during initialisation; the reason is in `$PROCESS_LOG_DIR/start
 own `<NAME>_<timestamp>.log`. `stack.sh print` shows what the options resolve to without starting anything.
 
 The resolved stack is installed in `$PROCESS_LOG_DIR/.stack`, so the other scripts only need the same
-`-e`. The MCP server is not a q process: start it with `components/mcp/scripts/mcp.sh start -e ...`.
+`-e`. The MCP server is not a q process: start it with `components/mcp/scripts/mcp.sh start -e ...`
+(on Compose and Helm the component ships its own Compose file and manifest, [components/mcp/README.md](components/mcp/README.md#running-it)).
 
 ### 3. Verify
 

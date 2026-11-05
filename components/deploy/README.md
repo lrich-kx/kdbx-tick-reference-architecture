@@ -12,14 +12,15 @@ adds no process, extends nothing, and `-components all` skips it.
 |---|---|
 | `docker/enrich.Dockerfile`, `docker/entrypoints/enrich-entrypoint.sh`, `reload-ports.sh` | the dual-mode enrichment job (q plus the embedding stack), run with `docker run` |
 | `docker/entrypoints/batch-entrypoint.sh` | a batch load in a container, with the same writer-first HDB refresh |
-| `docker/mcp.Dockerfile` | the Python MCP server (mcp component) |
 | `k8s/gpu/` | GPU time-slicing for a cluster (gpu component) |
 | `aws/` | Terraform (VPC, EKS, storage, ECR, IAM, observability), carried from the reference. Its comments still name the values files of the retired hand-written chart |
 
 ```bash
 docker build -f components/deploy/docker/enrich.Dockerfile -t kdbx-tick-enrich:dev .
-docker build -f components/deploy/docker/mcp.Dockerfile -t kdbx-tick-mcp:dev .
 ```
+
+The MCP server's image and Compose file are the mcp component's own (`components/mcp/mcp.Dockerfile`,
+`components/mcp/compose.yaml`).
 
 The enrichment image needs the KDB-X distribution as `components/deploy/docker/kdb-x.tgz`
 (operator-supplied, never committed) and a licence mounted at run time.

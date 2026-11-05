@@ -9,7 +9,7 @@ absent (graceful degradation); with --with-dual-mode they must be present, the D
 embedded with the real model (DM_PYTHON or components/dual-mode/.venv) and the search tools are
 exercised end to end.
 
-The server's own venv is created on first start (uv sync in components/mcp/kdb-x-mcp-server,
+The server's own venv is created on first start (uv sync --extra search --extra nim in components/mcp/kdb-x-mcp-server,
 gitignored; downloads torch + sentence-transformers). Needs uv and curl.
 
 Usage: python3 components/mcp/tests/run_e2e.py [--keep] [--with-dual-mode]

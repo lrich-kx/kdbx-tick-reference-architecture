@@ -11,5 +11,6 @@ __pycache__/
 core/tests/e2e-results/
 components/*/tests/e2e-results/
 components/*/.venv/
+components/*/.run/
 tests/oracle/e2e-results/
 tests/unit/results/

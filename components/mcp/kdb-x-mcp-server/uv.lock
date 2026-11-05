@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -254,37 +254,37 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cublas" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cuda-runtime" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cufft" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-cufile" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cuda-cupti" },
 ]
 curand = [
-    { name = "nvidia-curand", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-curand" },
 ]
 cusolver = [
-    { name = "nvidia-cusolver", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cusolver" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cusparse" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-nvjitlink" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cuda-nvrtc" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-nvtx" },
 ]
 
 [[package]]
@@ -650,17 +650,23 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "mcp", extra = ["cli"] },
-    { name = "openai" },
+    { name = "packaging" },
     { name = "pydantic-settings" },
     { name = "pykx" },
-    { name = "sentence-transformers" },
-    { name = "torch" },
-    { name = "transformers" },
+    { name = "python-dotenv" },
 ]
 
 [package.optional-dependencies]
 llm-test = [
     { name = "anthropic" },
+]
+nim = [
+    { name = "openai" },
+]
+search = [
+    { name = "sentence-transformers" },
+    { name = "torch" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -678,14 +684,16 @@ dev = [
 requires-dist = [
     { name = "anthropic", marker = "extra == 'llm-test'", specifier = ">=0.40.0" },
     { name = "mcp", extras = ["cli"], specifier = ">=1.2.0" },
-    { name = "openai", specifier = ">=1.0" },
+    { name = "openai", marker = "extra == 'nim'", specifier = ">=1.0" },
+    { name = "packaging" },
     { name = "pydantic-settings" },
     { name = "pykx", specifier = ">=4.0.0b4" },
-    { name = "sentence-transformers", specifier = "==5.4.1" },
-    { name = "torch", specifier = "==2.11.0" },
-    { name = "transformers", specifier = "==5.7.0" },
+    { name = "python-dotenv" },
+    { name = "sentence-transformers", marker = "extra == 'search'", specifier = "==5.4.1" },
+    { name = "torch", marker = "extra == 'search'", specifier = "==2.11.0" },
+    { name = "transformers", marker = "extra == 'search'", specifier = "==5.7.0" },
 ]
-provides-extras = ["llm-test"]
+provides-extras = ["search", "nim", "llm-test"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1630,7 +1638,7 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version < '3.12'" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7a/97/5a3609c4f8d58b039179648e62dd220f89864f56f7357f5d4f45c29eb2cc/scipy-1.17.1.tar.gz", hash = "sha256:95d8e012d8cb8816c226aef832200b1d45109ed4464303e997c5b13122b297c0", size = 30573822, upload-time = "2026-02-23T00:26:24.851Z" }
 wheels = [
@@ -1685,7 +1693,7 @@ resolution-markers = [
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version >= '3.12'" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5f/b2/c9caa00aef1369da8e7aeae2d372fd72b5702cf0a0ce04dd67beb318b967/scipy-1.18.0rc2.tar.gz", hash = "sha256:a0e432930da210b6417a328de1c49c6307910c190ce9c3d2e0cf23c02384e249", size = 30777036, upload-time = "2026-06-09T16:44:54.477Z" }
 wheels = [

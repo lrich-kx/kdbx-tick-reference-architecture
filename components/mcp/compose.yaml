@@ -1,0 +1,45 @@
+# components/mcp/compose.yaml — the MCP server beside the rendered q stack.
+#
+# The RA renders q processes only, so this component runs its Python server the way an add-on runs a proxy
+# (ADDONS.md, "Other processes"): this file adds the `mcp` service and includes the rendered project, so both
+# share one network and the server reaches the GW by its service name. scripts/compose.sh render resolves and
+# renders the stack into .run/stack/ (with its .env: RA_REPO, KX_LICENSE_FILE) and writes .env here, which this
+# file interpolates: the resolved stack's own settings (GW_PORT, MCP_*, EMBED_*), so the server and the stack
+# cannot drift. Then:
+#   docker compose -f components/mcp/compose.yaml up -d --wait
+#   docker compose -f components/mcp/compose.yaml down -v
+name: ${COMPOSE_PROJECT:-kdbx-tick-mcp}
+
+include:
+  - .run/stack/compose.yaml
+
+services:
+  mcp:
+    # kdbx-ra:mcp (structured tools), or kdbx-ra:mcp-search when dual-mode is attached (mcp.Dockerfile)
+    image: ${MCP_IMAGE:-kdbx-ra:mcp}
+    init: true
+    restart: on-failure
+    environment:
+      KDBX_DB_HOST: ${GW_HOST:-gw}
+      KDBX_DB_PORT: ${GW_PORT:-5013}
+      KDBX_DB_TLS: ${KDBX_DB_TLS:-false}
+      # Inside the container the server listens on every interface; MCP_HOST is where the host publishes it
+      KDBX_MCP_HOST: 0.0.0.0
+      KDBX_MCP_PORT: ${MCP_PORT:-8000}
+      KDBX_MCP_TRANSPORT: streamable-http
+      KDBX_MCP_LOG_LEVEL: ${MCP_LOG_LEVEL:-INFO}
+      KDBX_MCP_SERVER_NAME: ${MCP_SERVER_NAME:-KDBX_MCP_Server}
+      MCP_TOON_OUTPUT: ${MCP_TOON_OUTPUT:-1}
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      EMBED_DIMS: ${EMBED_DIMS:-}
+      EMBED_QUERY_PREFIX: ${EMBED_QUERY_PREFIX:-}
+      EMBED_DEVICE: ${EMBED_DEVICE:-cpu}
+    ports:
+      - "${MCP_HOST:-127.0.0.1}:${MCP_PORT:-8000}:${MCP_PORT:-8000}"
+    volumes:
+      - ${KX_LICENSE_FILE:-${HOME}/.kx/kc.lic}:/run/secrets/kx/kc.lic:ro
+      # the embedding model, cached offline by components/dual-mode/scripts/prestage-models.sh (search tools only)
+      - ${HF_CACHE:-${HOME}/.cache/huggingface}:/opt/hf-cache:ro
+    depends_on:
+      gw:
+        condition: service_started

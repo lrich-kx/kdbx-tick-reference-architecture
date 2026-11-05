@@ -19,7 +19,7 @@ variable "environment" {
 }
 
 variable "ecr_images" {
-  description = "ECR repositories to create: kdbx-tick (the RA app image), kdbx-tick-gpu and kdbx-tick-ingest (built FROM it, ADDONS.md), kdbx-tick-enrich and kdbx-tick-mcp (components/deploy/docker)."
+  description = "ECR repositories to create: kdbx-tick (the RA app image), kdbx-tick-gpu and kdbx-tick-ingest (built FROM it, ADDONS.md), kdbx-tick-enrich (components/deploy/docker) and kdbx-tick-mcp (components/mcp/mcp.Dockerfile)."
   type        = list(string)
   default     = ["kdbx-tick", "kdbx-tick-gpu", "kdbx-tick-ingest", "kdbx-tick-enrich", "kdbx-tick-mcp"]
 }

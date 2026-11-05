@@ -5,8 +5,9 @@
 // search tools (kdbx_search, kdbx_search_tokens, kdbx_hybrid_search, kdbx_search_content,
 // kdbx_list_indexes) only when the gateway exposes .api.searchVec (dual-mode attached) — with a
 // live kdbx://schemas resource read from the deployment catalog. It embeds query text locally
-// with the same model as the enrichment pipeline. Not a q process: the lifecycle hooks drive
-// scripts/mcp.sh. Nothing in q changes.
+// with the same model as the enrichment pipeline. Not a q process, so no role: scripts/mcp.sh runs it
+// on the bash runner, compose.yaml (beside the included, rendered stack) on Compose, k8s/mcp.yaml on Helm.
+// Nothing in q changes.
 .comp.name:`mcp;
 .comp.requires:enlist `$"query-api";
 .comp.version:"0.1.0";

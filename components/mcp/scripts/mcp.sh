@@ -10,6 +10,7 @@
 #   KDBX_MCP_HOST/PORT/TRANSPORT/LOG_LEVEL/SERVER_NAME from MCP_*
 #   EMBED_MODEL/EMBED_DIMS/EMBED_QUERY_PREFIX/EMBED_DEVICE, HF_HUB_OFFLINE, TRANSFORMERS_OFFLINE
 # The server is not a q process, so the stack runner does not start it: run this after `stack.sh up -c mcp`.
+# (On Compose, scripts/compose.sh and ../compose.yaml run it; on Helm, ../k8s/mcp.yaml.)
 # The server runs from components/mcp/kdb-x-mcp-server with uv (`uv sync` once to create its
 # .venv, gitignored). Pid file and log live in PROCESS_LOG_DIR (MCP.pid, MCP_<timestamp>.log).
 set -uo pipefail
@@ -63,7 +64,7 @@ start() {
   command -v "$UV" >/dev/null 2>&1 || { echo "ERROR: uv not found (MCP_UV=$UV); install uv to run the MCP server" >&2; return 1; }
   if [ ! -x "$SERVER_DIR/.venv/bin/mcp-server" ]; then
     echo "Creating the MCP server venv (uv sync, first start only)..."
-    ( cd "$SERVER_DIR" && "$UV" sync --frozen --no-dev ) || { echo "ERROR: uv sync failed" >&2; return 1; }
+    ( cd "$SERVER_DIR" && "$UV" sync --frozen --no-dev --extra search --extra nim ) || { echo "ERROR: uv sync failed" >&2; return 1; }
   fi
   local log="$LOG_DIR/MCP_$(date -u +%Y%m%dT%H%M%S).log"
   # The subshell exec's into the server, so $! is the server's pid and ALL of its descriptors

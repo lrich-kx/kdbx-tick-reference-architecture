@@ -8,12 +8,8 @@ dependencies = [
     "mcp[cli]>=1.2.0",
     "pykx>=4.0.0.b4",
     "pydantic-settings",
-    # Query-side embedding stack, pinned to match the indexer (root pyproject).
-    "torch==2.11.0",
-    "sentence-transformers==5.4.1",
-    "transformers==5.7.0",
-    # OpenAI-compatible client for the NIM<->MCP bridge (mcp-clients/nim_bridge.py).
-    "openai>=1.0",
+    "packaging",        # server.py checks the gateway's versions; came only through torch before
+    "python-dotenv",
     # "tiktoken",
 ]
 
@@ -29,6 +25,15 @@ dev = [
 ]
 
 [project.optional-dependencies]
+# Query-side embedding stack, pinned to match the indexer (root pyproject). Imported only when the gateway
+# has .api.searchVec (dual-mode attached), so a structured-tools-only server runs without it.
+search = [
+    "torch==2.11.0",
+    "sentence-transformers==5.4.1",
+    "transformers==5.7.0",
+]
+# OpenAI-compatible client for the NIM<->MCP bridge (mcp-clients/nim_bridge.py) and the openai embedding provider.
+nim = ["openai>=1.0"]
 # Used only by mcp-tests/test_client.py `content` subcommand — drives the MCP
 # server with a real Anthropic model so we can validate tool schemas the way
 # an LLM client (Claude Desktop, Copilot, …) actually exercises them.

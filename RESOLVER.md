@@ -102,5 +102,6 @@ These are limits of the q application or of the model's scope:
   resolved; it should take registrations as the end-of-day owner does.
 - **A promoted follower reloads no HDB.** The HDBs register with the leader RDB; if it stays down over an
   end of day, the follower the TP promoted saves the day but reloads nothing until the leader is back.
-- **Not started by the stack:** the MCP server (not q; `mcp.sh start`) and the batch loader
+- **Not started by the stack:** the MCP server (not q; `mcp.sh start` on the bash runner, its own
+  `compose.yaml` including the rendered project on Compose, `k8s/mcp.yaml` beside the chart) and the batch loader
   (`batch-load.sh`, run on demand).

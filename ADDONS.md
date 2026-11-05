@@ -115,7 +115,7 @@ path, to every instance that refers to it, so don't list it in `mounts`. A file 
 kept elsewhere, say) needs a `mounts` entry.
 
 **Other processes.** The RA renders q processes only. An add-on that needs a proxy, an identity provider or
-anything else ships its own Compose file that `include`s the rendered project. The rendered `compose.yaml` reads `RA_REPO`
+anything else ships its own Compose file that `include`s the rendered project (`components/mcp/compose.yaml` is the in-repo example). The rendered `compose.yaml` reads `RA_REPO`
 and `KX_LICENSE_FILE` from a `.env` beside it. The same file can merge small overrides over a rendered
 service, such as `user:` when a process must run as the host's uid; the RA itself sets no uid. On Helm, an add-on's own
 files reach pods as ConfigMaps (up to about 1 MB each): every `-extra` directory an instance refers to, at its
