@@ -1,24 +1,26 @@
-// core/scripts/doclint.q — checks the qdoc of converted components' scripts against their contract.
+// core/scripts/doclint.q — checks the qdoc of the components' scripts against their contract.
 //
 //   q core/scripts/doclint.q -contract <dir>/contract [-components c,...]
 //
 // Runs at catalog time only (tests/resolver/catalog.sh), on the tables resolve.q -catalog -out <dir> saves; the
 // resolver never loads it, so only this script needs kx.ax. It reads comments with kx.ax's qdoc parser, as aimeta
 // does, with @capability registered in its tagmap. It checks structure, not prose, for the roles and extension
-// rows of the converted components (-components, default .lint.converted):
+// rows of the components named (-components; default, every component in the contract):
 //   0. each of their scripts and extension files has a header: a leading comment block with @kind script or
-//      @kind extension, and an @name that is its path in the repo;
+//      @kind extension, and an @name that is its path in the repo (an add-on's file, given by absolute path,
+//      names its path in the add-on);
 //   1. every flag their rows pass to a role, through its args, its needs (a -xPort need passes -xHost too) or an
 //      extension row, has an @param in the role's script or one of its extension files;
-//   2. every @param flag in a header is read by that file;
+//   2. every @param flag in a header is read by that file (by name, or for -<x>Port/-<x>Host by a name it
+//      builds from "Port" or "Host");
 //   3. every @see names a file in the repo or a q name some q file defines;
 //   4. every capability in their provides has an @capability in a script or extension file of a role that
-//      provides it.
+//      provides it;
+//   5. each component's README.md opens with the section ## In a stack: its first ## heading, holding the
+//      bullets - **Purpose:**, - **External capabilities:** and - **Qualities:**, in that order, each with
+//      text. A component in the repo must have a README; an add-on's is checked when it has one.
 // One-letter flags are q's own options (-p, -T, -s, -E) and -procName is the resolver's, read by core/utils/main.q,
 // so neither needs an @param. Exits 0, or 1 after printing "doclint: <file>: <problem>" for each problem.
-
-// The components whose scripts carry qdoc. Ticket 44 adds the rest.
-.lint.converted:enlist `core;
 
 qdoc:use `kx.ax.qdoc;
 QD:qdoc`qd;
@@ -49,6 +51,9 @@ QD:qdoc`qd;
   t where {not .lint.isHeader x} each t};
 .lint.code:{[L] L where not .lint.isComment each L};
 .lint.readsArgs:{[C] any {any (x ss "CLI_ARGS"),(x ss ".cli."),x ss ".Q.opt"} each C};
+// a -<x>Port or -<x>Host flag is also read by a file that builds such names, "Port" or "Host" joined to a
+// tier's name (qp.q reads a peer per catalog tier)
+.lint.derives:{[C;n] s:$[n like "*Port";"\"Port\"";n like "*Host";"\"Host\"";""]; $[count s;any 0<count each C ss\: s;0b]};
 .lint.mentions:{[C;n] s:"`",n; any {[s;l] any {[s;l;i] j:i+count s; (j>=count l)|not l[j] in .Q.an}[s;l] each l ss s}[s] each C};
 
 .lint.F:(`symbol$())!();                                                   // path -> parsed file
@@ -64,13 +69,13 @@ QD:qdoc`qd;
 .lint.params:{[h] if[()~h;:()]; n:.lint.first each .lint.vals[h;"param"]; n:n where (n like "-*")|n like "[[]-*"; {1_x except "[]"} each n};
 
 // ---- the contract ----------------------------------------------------------------------------------------------------
-.lint.flagsOf:{[a] t:raze {$[99h=type x;x`tokens;10h=type x;enlist x;()~x;();{$[10h=type x;x;string x]} each x]} each $[(type a) in 10 99h;enlist a;a];
+.lint.flagsOf:{[a] t:raze {$[99h=type x;x`tokens;(type x) in 10 -10h;enlist (),x;()~x;();{$[(type x) in 10 -10h;(),x;string x]} each x]} each $[(type a) in 10 -10 99h;enlist a;a];
   t:t where {(2<count x)&("-"=first x)&x[1] in .Q.a,.Q.A} each t; distinct (1_) each t};
 .lint.paths:{$[10h=type x;enlist x;0h=type x;x where 10h=type each x;()]};   // a load cell -> its file paths
 .lint.hits:{[cell;nm] $[10h=type cell;0b;nm in (),cell]};                    // a "$SETTING" role names no role here
 .lint.roleFiles:{[nm]                                                         // a role's scripts, then its extension files
   s:.lint.rel each exec script from .lint.R where name=nm;
-  x:.lint.rel each raze .lint.paths each exec load from .lint.X where .lint.hits[;nm] each role;
+  x:.lint.rel each raze .lint.paths each (.lint.X`load) where .lint.hits[;nm] each .lint.X`role;   // load is a q keyword: index, not exec
   distinct s,x};
 
 // the flags a row passes that need an @param: not q's one-letter options, not the resolver's -procName
@@ -86,11 +91,12 @@ QD:qdoc`qd;
   .lint.home:{(last where x="/")#x}/[3;f];
   c:get hsym `$first a`contract;
   .lint.R:c`roles; .lint.N:c`needs; .lint.X:c`extend;
-  conv:$[`components in key a;`$"," vs first a`components;.lint.converted];
+  .lint.D:$[`dirs in key c;c`dirs;(`symbol$())!()];
+  conv:$[`components in key a;`$"," vs first a`components;distinct (key .lint.D),(.lint.R`comp),(.lint.N`comp),.lint.X`comp];
   R:select from .lint.R where comp in conv; N:select from .lint.N where comp in conv; X:select from .lint.X where comp in conv;
   files:distinct (.lint.rel each R`script),.lint.rel each raze .lint.paths each X`load;
 
-  // 0. a header on each converted file
+  // 0. a header on each file
   {[f] p:.lint.parse f;
     if[not p`ok; :.lint.err[f;"file not found"]];
     h:p`header;
@@ -107,7 +113,7 @@ QD:qdoc`qd;
   // 2. every documented flag is read by its file
   {[f] p:.lint.parse f; if[not p`ok;:()];
     if[not .lint.readsArgs p`code; if[count .lint.params p`header; .lint.err[f;"documents flags but never reads its arguments (CLI_ARGS, .cli.*, .Q.opt)"]]; :()];
-    {[f;C;fl] if[not .lint.mentions[C;fl]; .lint.err[f;"@param -",fl," is documented, but the file never reads it"]]}[f;p`code] each .lint.params p`header} each files;
+    {[f;C;fl] if[not .lint.mentions[C;fl] or .lint.derives[C;fl]; .lint.err[f;"@param -",fl," is documented, but the file never reads it"]]}[f;p`code] each .lint.params p`header} each files;
 
   // 3. every @see names something that exists
   defs:.lint.defs[];
@@ -126,9 +132,30 @@ QD:qdoc`qd;
     if[not .lint.has[have;string k];
       .lint.err[first fs;"`",(string k)," is provided by ",(", " sv string provs)," but no @capability in ",(", " sv fs)," says what it means"]]} each caps;
 
+  // 5. the README's opening section
+  // with no -components, also every component directory the contract leaves out (_template, deploy)
+  rd:$[`components in key a;();{"$RA_HOME/",x} each (count .lint.home,"/")_/:-12_/:system "ls -d '",.lint.home,"'/components/*/component.q"];
+  rd:distinct (value (conv where conv in key .lint.D)#.lint.D),rd;
+  .lint.readme each rd;
+
   if[count .lint.errs; -2 each "doclint: ",/:distinct .lint.errs; exit 1];
-  -1 "PASS doclint: ",(string count files)," files of ",(", " sv string conv),", ",(string count caps)," capabilities";
+  -1 "PASS doclint: ",(string count files)," files of ",(", " sv string conv),", ",(string count caps)," capabilities, ",(string count rd)," READMEs";
   exit 0};
+
+// a component's README: its first ## heading is .lint.H, whose section holds the .lint.B bullets in order
+.lint.H:"## In a stack";
+.lint.B:("- **Purpose:**";"- **External capabilities:**";"- **Qualities:**");
+.lint.readme:{[d] inRepo:d like "$RA_HOME/*"; d:ssr[d;"$RA_HOME";.lint.home]; f:d,"/README.md";
+  r:.lint.rel f;
+  if[()~key hsym `$f; if[inRepo; .lint.err[r;"missing: every component has a README.md opening with ",.lint.H]]; :()];
+  L:read0 hsym `$f; h:where L like "## *";
+  if[not count h; :.lint.err[r;"no ## heading: the README opens with the section ",.lint.H]];
+  if[not .lint.H~L first h; :.lint.err[r;"the first ## heading is \"",(L first h),"\", not \"",.lint.H,"\""]];
+  S:(1+first h)_$[1<count h;(h 1)#L;L];
+  at:{[S;b] where {[b;s] b~(count b) sublist s}[b] each S}[S] each .lint.B;    // a prefix (like reads * as a wildcard)
+  if[not all 1=count each at; :.lint.err[r;.lint.H," needs one each of the bullets ",", " sv .lint.B]];
+  if[not (first each at)~asc first each at; :.lint.err[r;.lint.H,"'s bullets are out of order: ",", " sv .lint.B]];
+  if[any {[S;b;i] 0=count trim (count b)_S i}[S]'[.lint.B;first each at]; .lint.err[r;.lint.H," has an empty bullet"]]};
 
 // every q name a q file in the repo defines: name: at the start of a line, under its \d context
 .lint.defs:{[]

@@ -34,7 +34,8 @@
   (.cat.row ("Setting";"Default, as written";"Declared by");.cat.row 3#enlist "---"),.cat.row each rows};
 
 // the unioned tables, for core/scripts/doclint.q to check the scripts' qdoc against at catalog time
-.cat.contract:{[d] (hsym `$d,"/contract") set `home`roles`needs`extend!(.res.home;.res.R;.res.N;.res.X); -1 "contract: ",d,"/contract"};
+// (and each component's directory, for the README check)
+.cat.contract:{[d] (hsym `$d,"/contract") set `home`roles`needs`extend`dirs!(.res.home;.res.R;.res.N;.res.X;(key .res.man)!.res.man[;`dir] each key .res.man); -1 "contract: ",d,"/contract"};
 
 .cat.write:{[f]
   l:("# Catalogue";"";

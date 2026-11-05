@@ -273,19 +273,32 @@ with. The wiring stays in the contract, so a header has no usage line and doesn'
 | Tag | |
 |---|---|
 | `@kind script` | On a role's script; `@kind extension` on an extension file |
-| `@name` | The file's path in the repo: qdoc attaches a block to the next definition, so the name is explicit |
-| `@fileoverview` | What the role does, seen from outside |
+| `@name` | The file's path in the repo (an add-on outside it: its path in the add-on): qdoc attaches a block to the next definition, so the name is explicit |
+| `@fileoverview` | What the role does, seen from outside; on an extension file, what the extension adds to the role |
 | `@param -flag {type} meaning` | One per flag the file reads; `[-flag]` when it is optional, `{type[]}` for a list |
 | `@capability <name> <meaning>` | What a capability the role provides means, written once in the repo |
 | `@see` | A file in the repo, or a q name |
 
 An extension point gets standard qdoc on its definition (`@kind function` or `data`, `@name`, `@fileoverview`,
-`@param`) and `@category extension-point`. `core/scripts/doclint.q` parses the comments with `kx.ax`'s qdoc
-parser, at catalog time only, and checks the converted components (`.lint.converted`, core for now): every
-flag their rows pass to a role, through its args, needs or extension rows, has an `@param` in the role's script
-or one of its extension files; every `@param` flag is read by its file; every `@see` names something that
-exists; every capability in their `provides` has an `@capability` in a file of a role that provides it.
-q's one-letter options and `-procName` need no `@param`. `tests/resolver/doclint/` holds a case for each rule.
+`@param`, `@returns`) and `@category extension-point`. `core/scripts/doclint.q` parses the comments with `kx.ax`'s
+qdoc parser, at catalog time only, and checks every component, and every test fixture: every flag their rows pass
+to a role, through its args, needs or extension rows, has an `@param` in the role's script or one of its
+extension files; every `@param` flag is read by its file (a `-<tier>Port` or `-<tier>Host` may be read by a name
+the file builds); every `@see` names something that exists; every capability in their `provides` has an
+`@capability` in a file of a role that provides it. q's one-letter options and `-procName` need no `@param`.
+
+Each component's README opens with a fixed section, its first `##` heading, which the lint also checks and the
+component cards read:
+
+```markdown
+## In a stack
+
+- **Purpose:** the job the component does in a stack, in a line or two.
+- **External capabilities:** what a client of the stack can call that it could not before, or "none".
+- **Qualities:** the qualities it changes (memory, concurrency, durability, security, ...), and how.
+```
+
+`tests/resolver/doclint/` holds a case for each rule.
 
 ### Refusals
 
