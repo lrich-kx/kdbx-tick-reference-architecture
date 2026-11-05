@@ -181,7 +181,13 @@ MCP_TEST_URL=http://127.0.0.1:8000/mcp .venv/bin/python mcp-tests/test_client.py
 python3 components/mcp/tests/run_e2e.py                   # core + query-api + mcp: search tools absent
 python3 components/mcp/tests/run_e2e.py --with-dual-mode  # + batch-ingest + dual-mode: search tools present
 bash components/mcp/tests/compose-live.sh                 # Compose: compose.sh up, /health, tools/list, a kdbx_query call, down
+bash components/mcp/tests/compose-live.sh -c dual-mode    # + mcp-search: the DUKES corpus loaded, a kdbx_search_content call
+bash tests/resolver/helm-live.sh mcp                      # Helm on k3d: k8s/mcp.yaml beside the chart, a kdbx_query call
 ```
+
+The dual-mode Compose case needs `uv` (to chunk the PDF with pypdf on the host) and the model
+pre-staged (`prestage-models.sh`): the corpus is embedded offline in a throwaway `mcp-search`
+container, loaded from inside the HDB's container, and the HDB refreshed before the search call.
 
 The suite checks `/health` and `/ready`, the tool list seen by a real MCP client (search tools
 present exactly when the gateway has `.api.searchVec`), the canned client suite against the
