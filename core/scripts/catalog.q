@@ -19,8 +19,8 @@
   cs:cs where {[t;c] any {not (x~`)|(x~0b)|0=count x} each t c}[t] each cs;
   (.cat.row string cs;.cat.row (count cs)#enlist "---"),{[t;cs;i] .cat.row {[t;i;c] .cat.cell t[c] i}[t;i] each cs}[t;cs] each til count t};
 .cat.comps:{[] cs:key .res.man;
-  rows:{[c] m:.res.man c; (.cat.c string c;", " sv string m`requires;", " sv string m`modules;"<br>" sv .cat.c each m`catalog)} each cs;
-  (.cat.row ("Component";"Requires";"KDB-X modules";"Catalog files");.cat.row 4#enlist "---"),.cat.row each rows};
+  rows:{[c] m:.res.man c; (.cat.c string c;", " sv string m`requires;", " sv string m`modules;"<br>" sv .cat.c each m`catalog;"<br>" sv .cat.c each m`schemas)} each cs;
+  (.cat.row ("Component";"Requires";"KDB-X modules";"Catalog files";"Schemas");.cat.row 5#enlist "---"),.cat.row each rows};
 // every capability, with the roles that provide it and the roles whose needs use it
 .cat.vocab:{[]
   p:raze {[r] (r`provides),\:r`name} each .res.R; n:flip .res.N`provides`role;

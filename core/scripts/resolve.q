@@ -44,6 +44,10 @@
     .res.V[n]:@[{r:.res.s x[]; $[10h=type r;r;'"it returned no string"]};d n;
       {[c;n;e] .res.fail "component ",(string c),", .comp.defaults ",(string n),": its function failed ('",e,"); make it return a string"}[c;n]];
     .res.src[n]:c}[c;d] each key d};
+// each component's .comp.schemas join the effective SCHEMA_DIR (core's default or the environment's), in component order
+.res.schemas:{[] c:.res.comps where 0<count each .res.man[.res.comps;`schemas]; if[0=count c;:(::)];
+  .res.V[`SCHEMA_DIR]:":" sv distinct (":" vs .res.env`SCHEMA_DIR),raze .res.man[c;`schemas];
+  .res.src[`SCHEMA_DIR]:`$"+" sv string (.res.src`SCHEMA_DIR),c};
 
 // ---- components: each component.q is plain tables -------------------------------------------------------
 // The columns of each table and their defaults. An extension's mounts, ready, expose, resources and
@@ -86,7 +90,7 @@
 .res.semver:{[v] p:"." vs v; (3=count p)&all {(0<count x)&all x in .Q.n} each p};
 // load one component.q, check its core version, take its tables; returns its .comp.requires
 .res.loadc:{[c;f;dir;core]
-  .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:();
+  .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:.comp.schemas:();
   .comp.roles:.comp.needs:.comp.extend:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
   .comp.dir:dir; .res.ld f;
   if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name];
@@ -97,7 +101,10 @@
   d:.comp.defaults; if[99h=type d;d:(key[d] except `)#d]; if[not (99h=type d)&11h=type key d;.res.fail "component ",(string c),": .comp.defaults is not a dictionary; write it as `NAME`NAME!(\"value\";{[] ...})"];
   if[count b:where not ((type each value d) in -10 10h)|.res.isfn each value d;
     .res.fail "component ",(string c),", .comp.defaults ",(string first key[d] b),": a default is a string or a niladic function; write it as \"",(.res.s d first key[d] b),"\""];
-  .res.man[c]:`requires`modules`dir`defaults`catalog!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog);
+  sd:.res.strs .comp.schemas; if[count b:where not {(type key hsym `$x)~11h} each {$["/"=first x;x;.res.home,"/",x]} each sd;
+    .res.fail "component ",(string c),", .comp.schemas row ",(string first b)," (",(sd first b),"): not a directory; name one relative to the repo root, or absolute (.comp.dir,\"/schemas\")"];
+  .res.man[c]:`requires`modules`dir`defaults`catalog`schemas!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog;
+    {$["/"=first x;x;"$RA_HOME/",x]} each sd);
   // (not ,: which, on a table, insists the new rows have the old rows' column types)
   .res.TABS:.res.TABS,'.res.table[c]'[key .res.TABS;(.comp.roles;.comp.needs;.comp.extend)];
   .res.cat,:.res.strs .comp.catalog;
@@ -242,6 +249,7 @@
   if[0=count home;                                         // core/scripts/resolve.q -> the repo root
     f:string .z.f; if[not "/"=first f;f:(first system "pwd"),"/",f];
     home:{(last where x="/")#x}/[3;f]];
+  .res.home:home;
   .res.mode:$[count m:opt`hostMode;first m;"local"];
   if[not .res.mode in ("local";"service");.res.fail "-hostMode must be local or service (got ",.res.mode,")"];
   // components: core, the requires closure of -components in dependency order, then each -extra dir
@@ -260,7 +268,7 @@
   // settings: RA_HOME stays symbolic; each component's plain defaults, the scale, then the computed defaults
   if[count opt`env;.res.fail "-env is gone: source the file before calling the resolver (stack.sh -e does), so its exports override the defaults"];
   .res.V[`RA_HOME]:"$RA_HOME"; .res.src[`RA_HOME]:`core;
-  .res.plain each .res.comps;
+  .res.plain each .res.comps; .res.schemas[];
   if[count sc:opt`scale;.res.V[`RA_SCALE]:first sc; .res.src[`RA_SCALE]:`$"-scale"];
   if[0=count .res.env`RA_SCALE;.res.V[`RA_SCALE]:"1"];
   if[0=count .res.env`S_FLAG;.res.V[`S_FLAG]:"0"];

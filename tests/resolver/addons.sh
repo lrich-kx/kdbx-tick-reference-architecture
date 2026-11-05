@@ -86,7 +86,9 @@ check $? "a second extension changing RTE_GPU's resources is refused, naming bot
 echo "── settings: .comp.defaults, overridden by the environment ──"
 set_show=$(stack_env core; GW_PORT=6000 "$Q" "$RA_HOME/core/scripts/resolve.q" -show settings -components dual-mode -extra "$FIX/kx-auth-envoy" < /dev/null)
 echo "$set_show" | grep -Eq '^GW_PORT +6000 +env *$'; check $? "-show settings: the environment overrides a default, and says so"
-echo "$set_show" | grep -Eq '^SCHEMA_DIR +\$RA_HOME/samples/schemas:\$RA_HOME/components/dual-mode/schemas +dual-mode *$'; check $? "-show settings: dual-mode's computed SCHEMA_DIR follows core's"
+echo "$set_show" | grep -Eq '^SCHEMA_DIR +\$RA_HOME/samples/schemas:\$RA_HOME/components/dual-mode/schemas +core\+dual-mode *$'; check $? "-show settings: dual-mode's .comp.schemas join core's SCHEMA_DIR, each part's source shown"
+env_sd=$(stack_env core; SCHEMA_DIR=/tmp/my-schemas "$Q" "$RA_HOME/core/scripts/resolve.q" -show -components dual-mode < /dev/null)
+[ "$(echo "$env_sd" | grep -Ec -- '-schemaDir /tmp/my-schemas:\$RA_HOME/components/dual-mode/schemas ')" -ge 4 ]; check $? "SCHEMA_DIR from the environment: the processes still see dual-mode's schemas"
 echo "$set_show" | grep -Eq "^KX_AUTH_ENVOY_DIR +$FIX/kx-auth-envoy +kx-auth-envoy *\$"; check $? "-show settings: an add-on's default from .comp.dir"
 gw=$(stack_env core; GW_PORT=6000 "$Q" "$RA_HOME/core/scripts/resolve.q" -show < /dev/null | grep '^GW ')
 echo "$gw" | grep -q -- '-p 6000 '; check $? "the overridden setting reaches the GW's command line"

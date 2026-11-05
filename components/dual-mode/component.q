@@ -38,8 +38,6 @@
 .comp.defaults[`DM_PYTHON]:"";                       // the embedding scripts' Python: empty = .venv, else python3
 .comp.defaults[`HF_HUB_OFFLINE]:"1";                 // offline model loading (scripts/prestage-models.sh)
 .comp.defaults[`TRANSFORMERS_OFFLINE]:"1";
-// The text-contract schemas join the core's (core's SCHEMA_DIR, then ours), unless the environment sets it
-.comp.defaults[`SCHEMA_DIR]:{[] o:.res.env`SCHEMA_DIR; $[count o;o,":";""],"$RA_HOME/components/dual-mode/schemas"};
 // The shape, and the vector HDBs: the first VECTOR_HDB_COUNT worker HDBs (empty = all), else the core HDB.
 // The writer is the first vector HDB, or every one if INDEX_PER_HDB=1. Instance names, space-separated.
 .dm.scaled:{[] ((`$"query-scaling") in `$" " vs .res.env`RA_COMPONENTS)&0<"J"$.res.env`RA_SCALE};
@@ -52,6 +50,8 @@
 .comp.defaults[`DM_WRITER_HDBS]:{[] v:" " vs .res.env`DM_VECTOR_HDBS; " " sv $[(1#"1")~.res.env`INDEX_PER_HDB;v;1#v]};
 
 .comp.catalog:enlist "components/dual-mode/src/catalog-ext.q";
+// The text-contract schemas (content, vectors) join SCHEMA_DIR, whoever set it
+.comp.schemas:enlist "components/dual-mode/schemas";
 
 // Every HDB gets hdb-ext.q, with -buildIndex on the vector ones and -vectorWriter on the writer(s).
 // Readiness: when scaled, a worker advertising vectorCapable, asked of the router; otherwise the core HDB.

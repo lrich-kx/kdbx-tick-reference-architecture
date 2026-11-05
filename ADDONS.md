@@ -81,6 +81,7 @@ default, so an add-on can't change core's `ANALYTIC_DIR`, say, by declaring it a
 environment of whatever runs the resolver.
 
 **Catalog files.** `.comp.catalog` lists q files every q process loads (tables, tiers, validators).
+**Schemas.** `.comp.schemas` lists directories of table schemas, joined onto `SCHEMA_DIR` whoever set it.
 **Processes set themselves up**: a process creates the directories and links it needs when it starts.
 
 **Inside an extension file.** It runs in the instance's process after the role's script, so the role's
@@ -180,10 +181,14 @@ fills needs, binds extensions, validates and writes its outputs. It starts nothi
 2. Plain defaults, in component order: the first component to declare a name wins; its value is the
    environment's if non-empty, else the string with each `$VAR` expanded against the settings known so
    far (then the environment). There is no `${...}`; a component's own paths use `.comp.dir`.
-3. `RA_SCALE`, `S_FLAG` (0) and `RA_COMPONENTS` (the stack's components, core excluded).
-4. Computed defaults, in component order then key order: unless the environment set the name, the
+3. `SCHEMA_DIR` (core's default or the environment's) is joined with `:` to each component's
+   `.comp.schemas`, in component order, a directory already in it skipped; its source reads
+   `core+dual-mode` or `env+dual-mode`. A relative directory is under `$RA_HOME`; one that is not a
+   directory is refused.
+4. `RA_SCALE`, `S_FLAG` (0) and `RA_COMPONENTS` (the stack's components, core excluded).
+5. Computed defaults, in component order then key order: unless the environment set the name, the
    function's string replaces any earlier default. Examples: core's `NO_PERSIST`, dual-mode's
-   `SCHEMA_DIR` and `DM_VECTOR_HDBS`, gpu's `CUVS_LIB_DIR` and `GPU_DESIGNATED_HDBS`.
+   `DM_VECTOR_HDBS`, gpu's `CUVS_LIB_DIR` and `GPU_DESIGNATED_HDBS`.
 
 Every declared name is a runtime setting, written with its value to `stack.env` and `stack.json`'s `env`
 when non-empty. `-show settings` prints `setting value source` (`env`, a component, `-scale`, `resolver`).
@@ -234,7 +239,7 @@ The resolver stops at the first problem, printing `resolve: <message>` and exiti
 the component and row (`component <c>, .comp.<table> row <i> (<name>)`), or the instances, and says what
 to change. It refuses: an unknown column; a table that is not a table; a lambda in a table; a
 `.comp.defaults` that is not a dictionary, a default that is neither a string nor a function, or a function
-that fails or returns no string; a `.comp.core` of another major; a duplicate role without `replace`; a
+that fails or returns no string; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
 is not a number; a bad `port`; a need without `arg` or `provides`; a need nothing provides (not optional);
 several matches without `many`; two extensions setting one column on one instance; two instances on one
