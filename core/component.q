@@ -57,7 +57,7 @@
     enlist `rdb; enlist `HDB_DIR; `internal);
   (`HDB; "core/src/hdb.q"; `HDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
-    `$("hdb";"hdb-store"); `symbol$(); `internal);
+    enlist `hdb; `symbol$(); `internal);
   (`FH;  "core/src/fh.q"; `FH_PORT;
     ("-fhDir";"$FH_ANALYTIC_DIR";"-fhTimer";"$FH_TIMER");
     `symbol$(); `symbol$(); `internal);

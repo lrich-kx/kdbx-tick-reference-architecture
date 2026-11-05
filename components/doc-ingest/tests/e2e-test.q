@@ -14,6 +14,7 @@
 //              target) when a Python with pykx is available
 //   Phase 5  — lifecycle: restart.sh INGEST comes back with the persisted collection catalogue
 //   Phase 6  — (scaled runs) the refresh fanned out: a worker HDB serves today's rows
+//   Phase 7  — an HDB added to the running stack registers with the TP and is refreshed by the next insert
 //
 // Usage: q components/doc-ingest/tests/e2e-test.q -gwPort P -tpPort P -fhPort P -rtePort P -procName e2e [-envFile ...]
 // Env: INGEST_PORT, HDB_PORT, EMBED_DIMS, INGEST_PYTHON, DM_E2E_SCALED=1 for the query-scaling variant.
@@ -157,6 +158,33 @@ if[SCALED;
     .t.section "Phase 6: refresh fan-out to the worker HDBs";
     .t.check["a worker HDB (via the router) serves today's ingested vectors"; {x}; .t.waitFor[{3<=.t.vecCount[]}; 30]];
     .t.check["searches through the router find the ingested chunk"; {(1b~x`success) and (string id1) in (x`result)`vectorID}; .t.call[`.api.searchVec; `vector`n!(q1; 3)]]];
+
+// ── Phase 7: an HDB added to the running stack ───────────────────────────
+// A plain HDB (the installed HDB row, less its dual-mode extensions, on a free port) joins the running
+// stack and registers with the TP. INGEST reads the TP's list at each refresh, so the next insert reaches it.
+.t.section "Phase 7: an HDB that joins the running stack is refreshed after an ingest";
+tph:hopen `$"::",first CLI_ARGS`tpPort;
+stk:getenv[`PROCESS_LOG_DIR],"/.stack";
+US:"c"$31;
+expandHome:{ssr[x;"$RA_HOME";.ra.home]};
+row:first {x where (first each x)~\:"HDB"} "\t" vs/: read0 hsym `$stk,"/stack.tsv";
+senv:{x where x like "*=*"} read0 hsym `$stk,"/stack.env";
+renv:{x where not x like "RA_EXT_HDB=*"} US vs row 3;
+addPort:first {x where {@[{hclose hopen `$"::",string x; 0b}; x; {1b}]} each x} 33000+til 500;
+cmd:US vs row 4; cmd[1+cmd?"-p"]:string addPort; cmd[1+cmd?"-procName"]:"HDB_ADDED";
+cmd:{[c;f] $[f in c; (i#c),(2+i:c?f)_c; c]}/[cmd; ("-buildIndex";"-vectorWriter")];   // a reader, not the vector writer
+addSh:getenv[`PROCESS_LOG_DIR],"/hdb-added.sh";
+(hsym `$addSh) 0: ("cd ",.ra.home; "exec env ",(" " sv {"'",x,"'"} each expandHome each senv,renv,cmd)," < /dev/null");
+system "sh ",addSh," > ",getenv[`PROCESS_LOG_DIR],"/hdb-added.out 2>&1 &";
+.t.check["the added HDB registered with the TP"; {x}; .t.waitFor[{`HDB_ADDED in tph "exec procName from .u.hdbs"}; 30]];
+ah:hopen `$"::",string addPort;
+docs:{x "count select from content where date=.z.d, sourceType=`doc"};
+before:docs ah; refreshed0:ah ".hdb.lastRefresh";
+.t.check["INGEST's refresh targets include the added HDB"; {(string addPort) in x 1}; ih ".ingest.hdbTargets[]"];
+ih (`.rag.insert; coll; enlist base+10; enlist oneHot[dims;2]; enlist "a chunk written after an HDB joined"; enlist m1);
+.t.check["after the next insert, INGEST refreshed the added HDB (.hdb.lastRefresh moved)"; {x}; .t.waitFor[{[h;r;x] not r~h ".hdb.lastRefresh"}[ah;refreshed0]; 30]];
+.t.check["the added HDB serves the new chunk"; {x}; .t.waitFor[{[h;b;x] (b+1)=docs h}[ah;before]; 30]];
+@[{system "kill -9 ",string x ".z.i"}; ah; ::];
 
 .t.section "Summary";
 -1 "RESULT pass=",string[.t.pass]," fail=",string[.t.fail]," skip=",string .t.skip;

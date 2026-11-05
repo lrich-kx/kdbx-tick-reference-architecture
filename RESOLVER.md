@@ -59,10 +59,10 @@ could own the save (`-eodPort`, `many`) puts the scaled followers on every HDB's
 queries failed in `scale-live.sh`). The TP is fixed, it drives every end of day and it chooses the owner, so
 the owner, whichever it is, reads the one list from it.
 
-One mechanism, not two. The leader RDB used to need every `hdb-store` as well, so the HDBs present at
-start-up came from its command line and later ones from a script. Registration alone is robust where that
-mattered:
-- **Start-up.** An HDB starts after the owner (`wait`), and a q process listens only once its script has
+One mechanism, not two. The leader RDB and doc-ingest's INGEST used to need every `hdb-store` as well, so
+the HDBs present at start-up came from their command lines and later ones from a script. Now both read the
+TP's one list when they need it. Registration alone is robust where that mattered:
+- **Start-up.** An HDB starts after the TP (`wait`), and a q process listens only once its script has
   loaded, so the first registration succeeds at once; a few quick retries cover a target that orders by
   start rather than by port.
 - **The TP restarting.** A registration is keyed by the connection the HDB opened. When the TP restarts,
@@ -105,8 +105,6 @@ These are limits of the q application or of the model's scope:
 - **Scaling re-resolves the whole stack.** `stack.sh scale` and a re-render apply the difference, but a
   setting that a computed default reads changes every service's environment on Compose and Helm, so it
   recreates them all. Elastic registration with the GW is out of scope.
-- **doc-ingest's INGEST still needs every `hdb-store`**, so it refreshes only the HDBs present when the stack
-  resolved; it should take registrations as the end-of-day owner does.
 - **Not started by the stack:** the MCP server (not q; `mcp.sh start` on the bash runner, its own
   `compose.yaml` including the rendered project on Compose, `k8s/mcp.yaml` beside the chart) and the batch loader
   (`batch-load.sh`, run on demand).

@@ -7,6 +7,9 @@ the incremental index refresh on the HDB, dense (and, tokenizer permitting, BM25
 the ingested chunks through the gateway API, the PyKX wire-parity client, a restart, and with
 --scaled the writer-first fan-out to query-scaling worker HDBs (two workers, VECTOR_HDB_COUNT=2).
 
+INGEST and the RDB both write HDB_DIR, which the resolver refuses (RESOLVER.md, Known gaps), so the run
+adds tests/resolver/fixtures/ingest-owns-hdb, which steps around that refusal; it is not a deployment.
+
 Tokenize-on-write needs a Python with pykx + transformers (INGEST_PYTHON, default the dual-mode
 venv); without one the listener runs dense-only and the BM25 checks are skipped.
 
@@ -29,6 +32,7 @@ env['DM_E2E_SCALED'] = '1' if scaled else '0'
 env['DM_E2E_WORKERS'] = '2' if scaled else '0'
 comps = 'doc-ingest' + (',query-scaling' if scaled else '')
 cmd = [sys.executable, str(ROOT / 'core/tests/run_e2e.py'), '-c', comps, '--suite', str(HERE / 'e2e-test.q'),
+       '-x', str(ROOT / 'tests/resolver/fixtures/ingest-owns-hdb'),
        '--port', 'INGEST_PORT',
        '--env', 'FH_TIMER=1000', '--env', 'HF_HUB_OFFLINE=1', '--env', 'TRANSFORMERS_OFFLINE=1',
        '--env', 'EMBED_MODEL=sentence-transformers/all-MiniLM-L6-v2', '--env', 'EMBED_DIMS=384', '--env', 'EMBED_METRIC=CS',

@@ -37,7 +37,7 @@
   // Maps the shared HDB root (registering with the TP, so the EOD owner reloads it) and serves its own QP.
   (`HDB_N; "core/src/hdb.q"; (`PARALLEL_PORT_RANGE_START;3;1);
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
-    `$("hdb-store";"hdb-replica"); `internal; `RA_SCALE; ());
+    enlist `$"hdb-replica"; `internal; `RA_SCALE; ());
   // qp.q derives one peer per -<tier>Port in .catalog.tiers.
   (`QP_N; "components/query-scaling/src/qp.q"; (`PARALLEL_PORT_RANGE_START;3;2); ("-T";"$QUERY_TIMEOUT");
     `symbol$(); `internal; `RA_SCALE; (`q;".qp.registered"));

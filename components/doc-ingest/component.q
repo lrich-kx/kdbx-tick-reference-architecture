@@ -23,11 +23,12 @@
 .comp.defaults[`PYKX_IMAGE]:"kdbx-ra:app-pykx";
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
-// The listener refreshes every hdb-store (core HDB plus any worker HDBs) and searches through the gateway.
+// The listener refreshes every HDB registered with the TP (core HDB plus any worker HDBs, including one added
+// later), reading the TP's list when it refreshes, and searches through the gateway.
 // It splays content and vectors into HDB_DIR itself (.hdbw.savePart), so it declares that write: the
 // single-writer check flags it against the RDB.
 .comp.roles:flip `name`script`port`args`writes`image!flip enlist
   (`INGEST; "components/doc-ingest/src/ingest.q"; `INGEST_PORT; ("-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR"); enlist `HDB_DIR; "$PYKX_IMAGE");
 .comp.needs:flip `role`arg`provides`many!flip (
-  (`INGEST; "-hdbPort"; `$"hdb-store"; 1b);
+  (`INGEST; "-tpPort";  `tickerplant;  0b);
   (`INGEST; "-gwPort";  `gateway;      0b));

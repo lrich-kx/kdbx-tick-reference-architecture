@@ -302,13 +302,17 @@ if[not all (.ingest.content;.ingest.vectors) in tables`.; .ra.fatal["doc-ingest:
 
 // ── HDB fan-out ──────────────────────────────────────────────────────────
 // After a partition write, tell every HDB to remap and append the new rows to its indexes
-// (.hdb.refresh = `incr). Targets are the -hdbPort/-hdbHost lists its needs fill (core HDB
-// plus every query-scaling worker HDB); HDB_PORT is the fallback. The writer is refreshed first
+// (.hdb.refresh = `incr). The targets are every HDB registered with the TP (.u.hdbList, the
+// list the end-of-day owner reloads), read when a refresh starts, so an HDB that joined the
+// running stack is included; without -tpPort (a hand run), HDB_PORT. The writer is refreshed first
 // and synchronously; readers only after it succeeded, so a reader never loads a half-written
 // shared index. The HDB's per-query timeout (-T) is disarmed around the refresh through its
 // own .hdb.tmo API, which restores it if this process disappears.
 .ingest.hdbTargets:{[]
-    if[`hdbPort in key CLI_ARGS; :(.cli.hostList[`hdbHost; count CLI_ARGS`hdbPort]; CLI_ARGS`hdbPort)];
+    if[`tpPort in key CLI_ARGS;
+        l:@[{h:hopen (.tls.dial[.cli.host`tpHost; first CLI_ARGS`tpPort]; 2000); r:h (`.u.hdbList;::); hclose h; r}; ::;
+            {[e] .log.warn["ingest: could not read the registered HDBs from the TP: ",e]; ([] host:(); port:`long$())}];
+        :(l`host; string l`port)];
     p:getenv`HDB_PORT;
     $[count p; (enlist "localhost"; enlist p); (();())]
  };

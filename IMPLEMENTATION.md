@@ -335,7 +335,7 @@ writer/reader behaviour including the D5 reader catch-up.
 ## Phase 8: components `doc-ingest`, `gpu`, `mcp`
 
 doc-ingest: `DM/dual-mode/src/ingest.q` (fix the `count ids` error text minor), `tests/ingest-test.q`,
-`ingest-parity.py`, an INGEST role in `component.q` with `-hdbPort` every `hdb-store`;
+`ingest-parity.py`, an INGEST role in `component.q` with `-hdbPort` every `hdb-store` (since replaced: it reads the HDBs registered with the TP);
 README from `DM/docs/ingestion.md` "Document compatibility adapter" plus the `pykx.q`
 prerequisite. Requires dual-mode.
 

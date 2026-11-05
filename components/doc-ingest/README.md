@@ -45,7 +45,7 @@ Do not attach it when documents arrive as files on a schedule: `enrich.sh` is th
 
 | Hook | File | Effect |
 |---|---|---|
-| the `INGEST` role | `component.q` (`.comp.roles`, `.comp.needs`) | starts `INGEST` after the core with `-gwPort` (the gateway) and `-hdbPort` (every hdb-store: the core HDB and any worker HDBs) |
+| the `INGEST` role | `component.q` (`.comp.roles`, `.comp.needs`) | starts `INGEST` after the core with `-gwPort` (the gateway) and `-tpPort` (the tickerplant, which holds the registered HDBs: the core HDB and any worker HDBs) |
 | catalog roles | `.catalog.roles` (set by dual-mode's catalog file, which every process loads through `RA_EXT_ALL`) | the listener never names tables: it writes `.catalog.roles`content` and `.catalog.roles`vectors` |
 | HDB | `.hdb.refresh`, `.hdb.tmo.disarm/restore`, `.hdb.capability`vectorWriter` | incremental refresh with the query timeout disarmed; writer detected by capability |
 | GW | `.api.searchVec`, `.kxgw.query[`hdb; …]` | `.rag.search` and the document listings |
@@ -91,7 +91,9 @@ partitions through `.hdbw.savePart`: content first, then vectors. The two writes
 atomic; a vectors-side failure leaves text that is unsearchable (and a log line naming the id
 range to re-ingest), never a wrong answer. Repeated insertion appends; it does not replace.
 
-**Refresh.** The listener dials every `-hdbPort`, asks each `.hdb.capability`vectorWriter`,
+**Refresh.** The listener reads the HDBs registered with the TP (`.u.hdbList[]`, the list the
+end-of-day owner reloads), so an HDB added to the running stack is refreshed too. It dials each,
+asks it `.hdb.capability`vectorWriter`,
 disarms the HDB's `-T` through `.hdb.tmo.disarm`, calls `.hdb.refresh` (the dual-mode
 `afterLoad` hook appends the new vectorIDs to hnsw0 and BM25 and persists them), restores the
 timeout, then repeats for the readers. If no writer is reachable or its refresh fails, readers

@@ -27,7 +27,7 @@ A role named `X_N` with a `scale` setting runs `X_0`, `X_1`, …
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core` | `TP` | `core/src/tick.q` | `TICK_PORT` | `-schemaDir $SCHEMA_DIR -tplogDir $TPLOG_DIR [-noPersist 1 if NO_PERSIST]` | `tickerplant` | `internal` |  | `TPLOG_DIR` |  |  | `0` |
 | `core` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role leader [-noPersist 1 if NO_PERSIST]` | `rdb` | `internal` |  | `HDB_DIR` |  |  | `0` |
-| `core` | `HDB` | `core/src/hdb.q` | `HDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb, hdb-store` | `internal` |  |  |  |  | `0` |
+| `core` | `HDB` | `core/src/hdb.q` | `HDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb` | `internal` |  |  |  |  | `0` |
 | `core` | `FH` | `core/src/fh.q` | `FH_PORT` | `-fhDir $FH_ANALYTIC_DIR -fhTimer $FH_TIMER` |  | `internal` |  |  |  |  | `0` |
 | `core` | `RTE` | `core/src/rte.q` | `RTE_PORT` | `-schemaDir $SCHEMA_DIR [-enrichFile $RTE_ENRICH_FILE if RTE_ENRICH_FILE]` |  | `internal` |  |  |  |  | `0` |
 | `core` | `GW` | `core/src/gw.q` | `GW_PORT` | `-analyticsDir $ANALYTIC_DIR` | `gateway` | `public` |  |  |  |  | `0` |
@@ -37,35 +37,35 @@ A role named `X_N` with a `scale` setting runs `X_0`, `X_1`, …
 | `intraday-writedown` | `CHAINED_RDB` | `core/src/rdb.q` | `CHAINED_RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -idbDir $IDB_DIR -role chained [-noPersist 1 if NO_PERSIST]` | `rdb` | `internal` |  |  |  |  | `0` |
 | `query-scaling` | `QR` | `components/query-scaling/src/qr.q` | `QR_PORT` |  | `router` | `internal` |  |  |  |  | `0` |
 | `query-scaling` | `RDB_N` | `core/src/rdb.q` | `` (`PARALLEL_PORT_RANGE_START;3;0) `` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role follower [-noPersist 1 if NO_PERSIST]` | `rdb-replica` | `internal` | `RA_SCALE` |  |  |  | `0` |
-| `query-scaling` | `HDB_N` | `core/src/hdb.q` | `` (`PARALLEL_PORT_RANGE_START;3;1) `` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb-store, hdb-replica` | `internal` | `RA_SCALE` |  |  |  | `0` |
+| `query-scaling` | `HDB_N` | `core/src/hdb.q` | `` (`PARALLEL_PORT_RANGE_START;3;1) `` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb-replica` | `internal` | `RA_SCALE` |  |  |  | `0` |
 | `query-scaling` | `QP_N` | `components/query-scaling/src/qp.q` | `` (`PARALLEL_PORT_RANGE_START;3;2) `` | `-T $QUERY_TIMEOUT` |  | `internal` | `RA_SCALE` |  | `q .qp.registered` |  | `0` |
 | `query-scaling` | `REST_GW_N` | `components/query-scaling/src/rest-gw.q` | `rp,$REST_PORT` | `-analyticsDir $ANALYTIC_DIR` | `rest-adapter` | `public` | `REST_GW_COUNT` |  |  |  | `0` |
 
 ## Needs (`.comp.needs`)
 
-| comp | role | arg | provides | many | optional | pair | wait |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `core` | `RDB` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `core` | `HDB` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `core` | `FH` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `core` | `RTE` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `core` | `GW` | `-rdbPort` | `rdb` | `0` | `0` | `0` | `1` |
-| `core` | `GW` | `-hdbPort` | `hdb` | `0` | `0` | `0` | `1` |
-| `doc-ingest` | `INGEST` | `-hdbPort` | `hdb-store` | `1` | `0` | `0` | `1` |
-| `doc-ingest` | `INGEST` | `-gwPort` | `gateway` | `0` | `0` | `0` | `1` |
-| `intraday-writedown` | `RDB` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `intraday-writedown` | `RDB` | `-idbPort` | `idb` | `0` | `0` | `0` | `1` |
-| `intraday-writedown` | `CHAINED_RDB` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `intraday-writedown` | `GW` | `-idbPort` | `idb` | `0` | `0` | `0` | `1` |
-| `query-scaling` | `RDB_N` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `query-scaling` | `HDB_N` | `-tpPort` | `tickerplant` | `0` | `0` | `0` | `1` |
-| `query-scaling` | `QP_N` | `-qrPort` | `router` | `0` | `0` | `0` | `1` |
-| `query-scaling` | `QP_N` | `-gwPort` | `gateway` | `0` | `0` | `0` | `1` |
-| `query-scaling` | `QP_N` | `-rdbPort` | `rdb-replica` | `0` | `0` | `1` | `1` |
-| `query-scaling` | `QP_N` | `-hdbPort` | `hdb-replica` | `0` | `0` | `1` | `1` |
-| `query-scaling` | `QP_N` | `-idbPort` | `idb` | `0` | `1` | `0` | `1` |
-| `query-scaling` | `REST_GW_N` | `-gwPort` | `gateway` | `0` | `0` | `0` | `1` |
-| `query-scaling` | `GW` | `-qrPort` | `router` | `0` | `0` | `0` | `1` |
+| comp | role | arg | provides | optional | pair | wait |
+| --- | --- | --- | --- | --- | --- | --- |
+| `core` | `RDB` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `core` | `HDB` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `core` | `FH` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `core` | `RTE` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `core` | `GW` | `-rdbPort` | `rdb` | `0` | `0` | `1` |
+| `core` | `GW` | `-hdbPort` | `hdb` | `0` | `0` | `1` |
+| `doc-ingest` | `INGEST` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `doc-ingest` | `INGEST` | `-gwPort` | `gateway` | `0` | `0` | `1` |
+| `intraday-writedown` | `RDB` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `intraday-writedown` | `RDB` | `-idbPort` | `idb` | `0` | `0` | `1` |
+| `intraday-writedown` | `CHAINED_RDB` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `intraday-writedown` | `GW` | `-idbPort` | `idb` | `0` | `0` | `1` |
+| `query-scaling` | `RDB_N` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `query-scaling` | `HDB_N` | `-tpPort` | `tickerplant` | `0` | `0` | `1` |
+| `query-scaling` | `QP_N` | `-qrPort` | `router` | `0` | `0` | `1` |
+| `query-scaling` | `QP_N` | `-gwPort` | `gateway` | `0` | `0` | `1` |
+| `query-scaling` | `QP_N` | `-rdbPort` | `rdb-replica` | `0` | `1` | `1` |
+| `query-scaling` | `QP_N` | `-hdbPort` | `hdb-replica` | `0` | `1` | `1` |
+| `query-scaling` | `QP_N` | `-idbPort` | `idb` | `1` | `0` | `1` |
+| `query-scaling` | `REST_GW_N` | `-gwPort` | `gateway` | `0` | `0` | `1` |
+| `query-scaling` | `GW` | `-qrPort` | `router` | `0` | `0` | `1` |
 
 ## Capabilities
 
@@ -76,13 +76,12 @@ Every name a role provides or a need asks for. Reuse one before inventing anothe
 | `gateway` | GW | INGEST, QP_N, REST_GW_N |
 | `hdb` | HDB | GW |
 | `hdb-replica` | HDB_N | QP_N |
-| `hdb-store` | HDB, HDB_N | INGEST |
 | `idb` | IDB | RDB, GW, QP_N |
 | `rdb` | RDB, CHAINED_RDB | GW |
 | `rdb-replica` | RDB_N | QP_N |
 | `rest-adapter` | REST_GW_N |  |
 | `router` | QR | QP_N, GW |
-| `tickerplant` | TP | RDB, HDB, FH, RTE, CHAINED_RDB, RDB_N, HDB_N |
+| `tickerplant` | TP | RDB, HDB, FH, RTE, INGEST, CHAINED_RDB, RDB_N, HDB_N |
 
 ## Extensions (`.comp.extend`)
 

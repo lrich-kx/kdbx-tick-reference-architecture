@@ -6,9 +6,10 @@ stack with core/scripts/startup.sh, runs the q suites (core/tests/e2e-test.q, wh
 runs api-test.q and rest-test.q) plus script- and configuration-level checks (fail-loud
 catalog and schema errors, scoped shutdown), and shuts the stack down.
 
-Usage: python3 core/tests/run_e2e.py [--keep] [-c components] [-m scale] [--suite path/e2e-test.q]
+Usage: python3 core/tests/run_e2e.py [--keep] [-c components] [-m scale] [-x dirs] [--suite path/e2e-test.q]
                                      [--env KEY=VAL ...] [--port VAR ...] [--port-range N]
-       -c       attach components (comma list); --suite runs that q suite instead of the core one;
+       -c       attach components (comma list); -x add-on directories (comma list, as stack.sh -x);
+                --suite runs that q suite instead of the core one;
        --env    extra lines for the generated env file (FLUSH_INTV_MIN=1 ...)
        --port   allocate a free port for VAR (component ports); --port-range N allocates N
                 contiguous free ports and exports PARALLEL_PORT_RANGE_START
@@ -36,6 +37,7 @@ if '-c' in sys.argv:
     COMPONENTS = sys.argv[sys.argv.index('-c') + 1]
 SUITE = Path(sys.argv[sys.argv.index('--suite') + 1]).resolve() if '--suite' in sys.argv else CORE / 'tests/e2e-test.q'
 SCALE = sys.argv[sys.argv.index('-m') + 1] if '-m' in sys.argv else ''
+EXTRA_DIRS = sys.argv[sys.argv.index('-x') + 1] if '-x' in sys.argv else ''
 # Extra port variables a component needs (--port VAR) and a contiguous range (--port-range N ->
 # PARALLEL_PORT_RANGE_START); all ports come from one pool so they never collide with each other.
 EXTRA_PORTS = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == '--port']
@@ -129,7 +131,7 @@ def main():
     env = dict(os.environ)
     for k in ('RA_HOME', 'RA_CORE', 'SCHEMA_DIR', 'CATALOG_FILE', 'PROCESS_LOG_DIR', 'HDB_DIR', 'TPLOG_DIR', 'RTE_ENRICH_FILE'):
         env.pop(k, None)
-    cargs = (['-c', COMPONENTS] if COMPONENTS else []) + (['-m', SCALE] if SCALE else [])
+    cargs = (['-c', COMPONENTS] if COMPONENTS else []) + (['-m', SCALE] if SCALE else []) + (['-x', EXTRA_DIRS] if EXTRA_DIRS else [])
     started = False
     try:
         # ── Configuration-level negative checks (no stack needed) ──────────────
