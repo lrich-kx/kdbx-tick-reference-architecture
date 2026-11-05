@@ -15,6 +15,8 @@
 // extension file reassigns .rdb.eod
 // @param [-noPersist] {long} 1: no end-of-day save
 // @capability rdb serves queries on today's data, held in memory, for every streaming table
+// @capability rdb-replica serves queries on today's data as rdb does, a copy for one query worker; as a
+// follower it saves nothing at end of day unless the tickerplant promotes it
 // @see .rdb.eod
 // @see core/README.md
 

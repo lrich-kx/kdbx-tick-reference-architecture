@@ -1,13 +1,12 @@
-// components/intraday-writedown/src/rdb-chained.q — RDB extension for -role chained (query role)
-//
-// Loaded by the core RDB at its extension point. The chained RDB subscribes to the TP in
-// parallel with the writedown RDB and serves every `rdb-tier query. It holds only the
-// UN-FLUSHED tail: when the writedown RDB flushes it relays the watermark W through the TP
-// (.rdb.shedTo), and this process drops rows where time < W, keeping the `rdb and `idb tiers
-// disjoint. A periodic backstop re-reads the watermark file in case a push was missed. It owns
-// no disk I/O: end of day simply clears memory (the writedown RDB is responsible for durability).
-//
-// Extra CLI args: -idbDir <dir>   (for the watermark file)
+// @kind extension
+// @name components/intraday-writedown/src/rdb-chained.q
+// @fileoverview Adds the chained role (-role chained) to the RDB: it holds only the rows the writedown
+// RDB has not flushed yet, so the rdb and idb tiers never overlap. When the tickerplant relays a flush
+// watermark (.rdb.shedTo), it drops the rows older than it; on its timer and after each replay it
+// rereads the watermark file, in case a relay was missed. It writes nothing to disk: end of day
+// clears memory.
+// @param -idbDir {string} the staging directory, which holds the watermark file
+// @see .rdb.shedTo
 
 if[not .rdb.role=`chained; .ra.fatal["rdb-chained.q requires -role chained (got ",string[.rdb.role],")"]];
 if[not `idbDir in key CLI_ARGS; .ra.fatal["rdb-chained.q requires -idbDir"]];

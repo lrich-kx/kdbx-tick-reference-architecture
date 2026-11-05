@@ -1,17 +1,16 @@
-// components/query-scaling/src/qr.q - Query Router
-//
-// Manages worker (QP) registration, FIFO queuing and load-balanced dispatch. The gateway sends
-// every request here asynchronously; the router picks an idle eligible worker (round-robin),
-// or queues the request (bounded by MAX_QUEUE_DEPTH), or rejects it when no worker can serve
-// the target at all. Workers report completion so the next queued request can go out.
-//
-// Capabilities are generic: a worker registers the list of capability names its paired HDB
-// reports true (.hdb.capabilityFlags[]), and components declare which targets need which
-// capabilities in .qr.targetRequires (e.g. `searchVec -> `vectorCapable). Targets with no
-// requirement go to any worker.
-//
-// q components/query-scaling/src/qr.q -p $QR_PORT -procName QR
-// Env: MAX_QUEUE_DEPTH (default 100)
+// @kind script
+// @name components/query-scaling/src/qr.q
+// @fileoverview The query router. Workers (QPs) register with it (.qr.register), each with the
+// capabilities its HDB reports; the gateway sends it every request asynchronously (.qr.dispatch). It
+// hands each request to an idle worker that can serve the target, round-robin, queues it when every
+// such worker is busy, up to MAX_QUEUE_DEPTH, and rejects it when none can serve it. A worker reports
+// completion (.qr.complete), which hands it the next queued request; a request whose worker goes away
+// is queued again. A component says which capabilities a target needs in .qr.targetRequires. Extension
+// files load after the definitions and before the timer starts.
+// @capability router accepts requests from the gateway and dispatches each to one registered worker
+// that can serve its target, queueing or rejecting it when none is free
+// @see .qr.dispatch
+// @see components/query-scaling/README.md
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";
@@ -38,7 +37,12 @@ MAX_QUEUE_DEPTH:100^"J"$getenv`MAX_QUEUE_DEPTH;
 
 .qr.rrIdx:0;
 
-// @desc target -> capability names a worker must have to serve it (components append)
+// @kind data
+// @name .qr.targetRequires
+// @category extension-point
+// @fileoverview The capabilities a worker must have to serve a target, target -> capability names
+// (`searchVec -> `vectorCapable, say). A component adds its targets; a target with no entry goes to
+// any worker.
 .qr.targetRequires:(`symbol$())!();
 
 // @desc May a worker with capabilities `caps` serve `target`?

@@ -1,15 +1,11 @@
-// components/query-scaling/src/tp-ext.q — tickerplant extension: RDB leader failover
-//
-// The core TP already keeps .u.RDB_CONNECTIONS (every RDB with its declared leader flag) and
-// marks a closing RDB dead. With read replicas attached there is always another RDB holding
-// today's data, so when the leader's connection closes the TP promotes the first alive
-// follower by flipping its MAIN_FLAG over IPC: it will own the end-of-day save. Only a follower
-// (-role follower) is a candidate: every HDB registers with the followers too (they provide
-// eod-owner), and another RDB on the TP, such as intraday-writedown's CHAINED_RDB, holds none.
-//
-// Runs after the core's own close hook (which clears `alive`), so the dead leader is never a
-// candidate. A later restart of the original leader registers it as a leader again; two
-// leaders write the same partition at EOD (last write wins) — see the component README.
+// @kind extension
+// @name components/query-scaling/src/tp-ext.q
+// @fileoverview Adds RDB leader failover to the tickerplant: when the leader RDB's connection closes,
+// it promotes the first live follower (-role follower) by setting its MAIN_FLAG, so that follower owns
+// the end-of-day save. A restarted leader registers as a leader again, so two RDBs then save the same
+// partition (the last write wins).
+// @see .u.failoverRDB
+// @see components/query-scaling/README.md
 
 .u.failoverRDB:{[h]
     if[not h in key .u.RDB_CONNECTIONS; :()];

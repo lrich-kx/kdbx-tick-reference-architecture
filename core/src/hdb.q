@@ -12,6 +12,8 @@
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @capability hdb serves queries on the partitioned history, and reloads it on .hdb.reload or
 // .hdb.refresh
+// @capability hdb-replica serves queries on the partitioned history as hdb does, a copy of the same
+// root for one query worker
 // @see .hdb.reload
 // @see core/README.md
 

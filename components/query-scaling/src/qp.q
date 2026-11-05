@@ -1,18 +1,24 @@
-// components/query-scaling/src/qp.q - Query Processor (worker)
-//
-// Self-registers with the QR, holds one connection to each paired database peer (its own
-// RDB_i and HDB_i, plus any other tier it is given a port for), executes the requests the QR
-// hands it, and sends results back to the GW's .kxgw.callback. Fan-out (`all) runs
-// asynchronously on every peer through .db.execAsync and is collected here.
-//
-// q components/query-scaling/src/qp.q -p $QP_PORT -qrPort $QR_PORT -gwPort $GW_PORT \
-//     -rdbPort $RDB_i -hdbPort $HDB_i [-idbPort ...] [-<tier>Host ...] [-T $QUERY_TIMEOUT] -procName QP_i
-//
-// Extension points for components:
-//   .qp.handlers[target]:{[reqID;query] ...}   executor for a non-tier target (e.g. search);
-//                                              must end by calling .qp.sendResult
-//   .qp.peerTiers                              the tiers this worker has peers for
-//   .ra.extend[]                               after the definitions, before QR registration
+// @kind script
+// @name components/query-scaling/src/qp.q
+// @fileoverview The query worker. It holds one connection to a peer of each tier it is given a
+// -<tier>Port for (its own RDB and HDB at least), registers with the router along with the
+// capabilities its HDB reports, runs each request the router hands it (.qp.execute) and sends the
+// result to the gateway's .kxgw.callback. A request to `all, or a tier!query dictionary, runs on the
+// peers in parallel and is collected here. Extension files load after the definitions and before it
+// registers with the router.
+// @param -qrPort {long} the router's port
+// @param [-qrHost] {string} the router's host; localhost when absent
+// @param -gwPort {long} the gateway's port, for results
+// @param [-gwHost] {string} the gateway's host; localhost when absent
+// @param -rdbPort {long} the port of this worker's RDB
+// @param [-rdbHost] {string} its host; localhost when absent
+// @param -hdbPort {long} the port of this worker's HDB
+// @param [-hdbHost] {string} its host; localhost when absent
+// @param [-idbPort] {long} the IDB's port, when the stack has one; any other catalog tier's
+// -<tier>Port is read the same way
+// @param [-idbHost] {string} the IDB's host; localhost when absent
+// @see .qp.execute
+// @see components/query-scaling/README.md
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";
@@ -37,7 +43,11 @@ system"l ",.ra.i.core,"/utils/main.q";
  };
 
 // ── Database peers ──────────────────────────────────────────────────────
-// One peer per catalog tier this worker was given a -<tier>Port for (rdb and hdb at minimum).
+// @kind data
+// @name .qp.peerTiers
+// @category extension-point
+// @fileoverview The tiers this worker has a peer for: each catalog tier it was given a -<tier>Port
+// for, rdb and hdb at least. An extension reads it to know which tiers a request can reach.
 .qp.peerTiers:.catalog.tiers where (`$string[.catalog.tiers],\:"Port") in key CLI_ARGS;
 if[not all `rdb`hdb in .qp.peerTiers; .ra.fatal["QP needs -rdbPort and -hdbPort"]];
 
@@ -68,7 +78,11 @@ DB_CONNECTIONS:([handle:`int$()] tier:`$(); host:(); port:(); alive:`boolean$())
  };
 
 // ── Execution ───────────────────────────────────────────────────────────
-// @desc Component-registered executors for non-tier targets
+// @kind data
+// @name .qp.handlers
+// @category extension-point
+// @fileoverview Executors for targets that are not tiers (search, say), target -> {[reqID;query] ...}.
+// .qp.execute calls the target's executor, which must end by calling .qp.sendResult.
 .qp.handlers:(`symbol$())!();
 
 // @desc Entry point called async by the QR. Always answers, even on an internal failure.

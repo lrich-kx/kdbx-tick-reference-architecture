@@ -1,12 +1,15 @@
-// components/query-scaling/src/gw-ext.q — gateway extension: deferred-sync dispatch through the QR
-//
-// Replaces the core GW's synchronous .kxgw.dispatch. A request gets an id, is sent to the
-// router asynchronously and the client's sync response is SUSPENDED with -30! so the GW
-// never blocks; the worker's .kxgw.callback resumes it. q-IPC clients and the REST adapters
-// (which call .kxgw.query over q-IPC) share one code path and one set of timeout,
-// cancellation and backpressure semantics.
-//
-// Extra CLI args: -qrPort <port> [-qrHost <host>] -reqTimeout <seconds|timespan>
+// @kind extension
+// @name components/query-scaling/src/gw-ext.q
+// @fileoverview Replaces the gateway's synchronous dispatch (.kxgw.dispatch) with a deferred one
+// through the router: each request gets an id and goes to the router asynchronously, and the client's
+// response is suspended (-30!) until a worker's .kxgw.callback resumes it, so the gateway never
+// blocks. Requests not answered within -reqTimeout fail with a timeout, and losing the router fails
+// every request in flight. q-IPC clients and the REST adapters share this path.
+// @param -qrPort {long} the router's port
+// @param [-qrHost] {string} the router's host; localhost when absent
+// @param [-reqTimeout] {string} the request timeout, in seconds ("45") or as a timespan
+// ("0D00:00:45"); 60 seconds when absent
+// @see .kxgw.callback
 
 if[not `qrPort in key CLI_ARGS; .ra.fatal["gw-ext.q (query-scaling) requires -qrPort"]];
 

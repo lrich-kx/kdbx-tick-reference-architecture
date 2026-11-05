@@ -1,22 +1,18 @@
-// components/intraday-writedown/src/rdb-writedown.q — RDB extension for -role writedown
-//
-// Loaded by the core RDB at its extension point (before the first TP connect). Turns the RDB
-// into the writedown role: it subscribes and replays like the core RDB, but holds rows only
-// until the next flush and never serves queries (the chained RDB does).
-//
-// Flush flow (every -flushIntvMin minutes):
-//   1. cutoff := now - flushIntvMin minutes (UTC time-of-day, same clock as the feed's `time`)
-//   2. shed anything already persisted (time < watermark) so re-delivered rows never re-flush
-//   3. for each persisted table, write rows where time<cutoff to <IDB_DIR>/today/<i>/<table>/
-//   4. drop those rows from memory, persist the watermark atomically, signal the IDB to reload,
-//      relay the watermark to the chained RDBs through the TP (.u.broadcastWatermark)
-//
-// EOD flow (.rdb.eod, called by the core's .u.end):
-//   1. flush the remaining in-memory rows as the final int-partition
-//   2. merge every int-partition under <IDB_DIR>/today/ into a sorted `p#sym date partition
-//   3. clear the staging dir and the watermark, signal every HDB peer and the IDB to reload
-//
-// Extra CLI args: -idbDir <dir> -idbPort <port> [-idbHost <host>] -flushIntvMin <minutes>
+// @kind extension
+// @name components/intraday-writedown/src/rdb-writedown.q
+// @fileoverview Adds the writedown role (-role writedown) to the RDB: it subscribes and replays as the
+// core RDB does, but holds rows only until the next flush. Every -flushIntvMin minutes it writes the
+// rows older than the cutoff to a new int-partition, <idbDir>/today/<i>/<table>/, drops them from
+// memory, saves the watermark, tells the IDB to reload and relays the watermark through the
+// tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into
+// the day's HDB partition (sorted, p#sym), clears the staging directory and reloads the HDBs and the
+// IDB.
+// @param -idbDir {string} the staging directory for the int-partitions and the watermark file
+// @param -idbPort {long} the IDB's port, signalled after each flush
+// @param [-idbHost] {string} the IDB's host; localhost when absent
+// @param -flushIntvMin {long} the flush interval in minutes, at least 1: the most data a crash can lose
+// @see .rdb.flush
+// @see components/intraday-writedown/README.md
 
 if[not .rdb.role=`writedown; .ra.fatal["rdb-writedown.q requires -role writedown (got ",string[.rdb.role],")"]];
 {if[not x in key CLI_ARGS; .ra.fatal["rdb-writedown.q requires -",string x]]} each `idbDir`idbPort`flushIntvMin;

@@ -1,8 +1,10 @@
-// components/intraday-writedown/src/tp-ext.q — tickerplant extension
-//
-// The writedown RDB relays its post-flush watermark to the chained (query-role) RDBs THROUGH
-// the TP, so the shed signal rides the same ordered connection as `upd`: a query RDB has
-// provably received every to-be-shed row before it is told to shed. Structurally mirrors .u.end.
+// @kind extension
+// @name components/intraday-writedown/src/tp-ext.q
+// @fileoverview Adds a watermark relay to the tickerplant. A subscriber registers for it with
+// .u.regShed; .u.broadcastWatermark sends a flush watermark to every registered subscriber on the same
+// ordered connection as upd, so a subscriber has every row below the watermark before it is told to
+// drop them.
+// @see .u.broadcastWatermark
 
 // @desc Handles of subscribers that want shed signals (the chained RDBs); cleaned on disconnect
 .u.shedSubs:`int$();

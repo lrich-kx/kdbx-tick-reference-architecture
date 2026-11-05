@@ -1,17 +1,17 @@
-// components/query-scaling/src/rest-gw.q - REST adapter
-//
-// Thin HTTP -> q-IPC adapter. N instances share one HTTP port through SO_REUSEPORT (q `-p rp,PORT`;
-// the Linux kernel distributes connections across them). Each endpoint handler calls
-// .restgw.query, which makes a synchronous q-IPC call to the GW; the GW's deferred-sync
-// dispatch blocks this call until the worker answers, so queuing, backpressure, timeout and
-// cancellation semantics are inherited from the GW with no duplication here.
-//
-// Errors come back tagged so HTTP clients can tell BUSY (retry) from TIMEOUT / UNAVAIL
-// (transient) from QUERY (your query); a malformed required date is BAD_REQUEST (HTTP 400,
-// core/utils/rest.q).
-//
-// q components/query-scaling/src/rest-gw.q -p rp,$REST_PORT -gwPort $GW_PORT [-gwHost h] \
-//     -analyticsDir $ANALYTIC_DIR -procName REST_GW_i
+// @kind script
+// @name components/query-scaling/src/rest-gw.q
+// @fileoverview The REST adapter. It serves the REST endpoints the files in -analyticsDir define
+// (.endpoints); each handler calls .restgw.query, a synchronous q-IPC call to the gateway, so the
+// gateway's queueing, backpressure, timeout and cancellation apply unchanged. Errors come back tagged,
+// so a client can tell BUSY (retry) from TIMEOUT and UNAVAIL (transient) from QUERY (the query's own);
+// a malformed required date is BAD_REQUEST (HTTP 400). Several adapters can share one HTTP port
+// (-p rp,PORT). Extension files load after the endpoints are registered and before the timer starts.
+// @param -gwPort {long} the gateway's port
+// @param [-gwHost] {string} the gateway's host; localhost when absent
+// @param -analyticsDir {string} the directory of REST analytics files (.q)
+// @capability rest-adapter serves the REST endpoints over HTTP, answering each through the gateway
+// @see .restgw.query
+// @see components/query-scaling/README.md
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";

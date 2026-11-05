@@ -1,13 +1,17 @@
-// components/intraday-writedown/src/idb.q - Intraday Database
-//
-// Loads flushed int-partitions from <IDB_DIR>/today/<i>/<table>/ into memory and serves the
-// `idb query tier. The writedown RDB owns the staging dir: it writes int-partitions there on
-// every periodic flush and calls `.idb.reload[]` over IPC after each flush. At end of day the
-// staging dir is cleared by the writedown RDB and the next reload yields an empty view (the
-// data is now in the HDB date partition).
-//
-// q components/intraday-writedown/src/idb.q -p $IDB_PORT -hdbDir $HDB_DIR -idbDir $IDB_DIR \
-//     -schemaDir $SCHEMA_DIR [-T $QUERY_TIMEOUT] -procName IDB
+// @kind script
+// @name components/intraday-writedown/src/idb.q
+// @fileoverview The intraday database. It loads the int-partitions the writedown RDB has flushed under
+// <idbDir>/today/<i>/<table>/ into memory and serves queries on them, for every persisted table, with
+// the HDB's sym file as the enumeration domain. .idb.reload rereads the staging directory; after end of
+// day it is empty, so the IDB serves empty tables until the next flush. Extension files load after the
+// first reload and before the timer starts.
+// @param -idbDir {string} the staging directory the writedown RDB flushes to
+// @param -hdbDir {string} the HDB root, whose sym file enumerates the int-partitions
+// @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
+// @capability idb serves queries on today's flushed rows, the int-partitions not yet merged into the
+// HDB, and reloads them on .idb.reload
+// @see .idb.reload
+// @see components/intraday-writedown/README.md
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";
