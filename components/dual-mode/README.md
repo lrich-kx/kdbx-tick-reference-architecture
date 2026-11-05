@@ -65,7 +65,7 @@ Requires `query-api` and `batch-ingest` (resolved automatically).
 **Startup.** The HDB mounts the database, then `hdb-ext.q` loads `AIU_LIB`, sets `AIUROOT`
 to `<parent of HDB_DIR>/aiu/<procName>`, and builds or loads: the writer tries to load a
 persisted index whose vector count matches the partitions, otherwise rebuilds and persists;
-a reader loads the writer's copy (its `default/` directory is a symlink the launcher creates)
+a reader loads the writer's copy (its `default/` directory is a symlink the reader creates at start-up)
 and retries from the housekeeping timer until it appears. `EMBED_DIMS` and `EMBED_METRIC`
 must be set; rows whose vector length does not match are excluded with a warning.
 

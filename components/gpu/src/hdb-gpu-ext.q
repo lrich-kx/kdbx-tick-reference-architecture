@@ -4,7 +4,7 @@
 // Activates only behind three gates, so ONLY a designated GPU-server HDB ever touches the
 // device:
 //   -buildIndex 1      (dual-mode) this HDB holds indexes at all
-//   -cuvsServe 1       the launcher's GPU-server designation (comp_gpu_core_args: the core HDB,
+//   -cuvsServe 1       the GPU-server designation (the gpu component's GPU_DESIGNATED_HDBS: the core HDB,
 //                      or the first CUVS_HDB_COUNT vector worker HDBs with query-scaling)
 //   CUVS_ENABLE=1      env, exactly "1"
 // Provides a SECOND selectable dense index (default name `cagra0) beside hnsw0; callers pick the
@@ -103,8 +103,8 @@ CUVS_ENABLED:BUILD_INDEX and CUVS_SERVE and $[0<count getenv`CUVS_ENABLE; 1=firs
 
 if[CUVS_ENABLED;
     if[0=count .hdb.cuvs.home; .ra.fatal["CUVS_ENABLED but CAGRA_INDEX_HOME unset (the gpu component.q derives it from HDB_DIR)"]];
-    // Module load, trapped: libcuvs must be on this process's LD_LIBRARY_PATH (scripts/cuvs-env.sh via
-    // the launcher's core_env hook) and the kx.cuvs module under $QHOME/mod/kx
+    // Module load, trapped: libcuvs must be on this process's LD_LIBRARY_PATH (the gpu component's
+    // env row, GPU_LD_LIBRARY_PATH) and the kx.cuvs module under $QHOME/mod/kx
     .hdb.cuvs.available:@[{.cuvs:use`kx.cuvs; 1b}; ::;
         {[e] .log.error["gpu: kx.cuvs module unavailable (",e,") — ",string[.hdb.cuvs.name]," unavailable on this HDB; hnsw0/bm25 unaffected. Needs the kx.cuvs module under $QHOME/mod/kx and libcuvs.so on this process's LD_LIBRARY_PATH (CUVS_LIB_PATH; see components/gpu/README.md)"]; 0b}];
  ];

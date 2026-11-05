@@ -28,7 +28,7 @@
 .comp.roles:flip `name`script`port`args`provides`expose`scale!flip (
   (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `);
   (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);
-    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";"$PERSIST_FLAG");
+    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `$"rdb-replica"; `internal; `RA_SCALE);
   // Maps the shared HDB root (so the leader RDB reloads it at EOD) and serves its own QP.
   (`HDB_N; "core/src/hdb.q"; (`PARALLEL_PORT_RANGE_START;3;1);
@@ -40,7 +40,7 @@
   (`REST_GW_N; "components/query-scaling/src/rest-gw.q"; "rp,$REST_PORT"; ("-analyticsDir";"$ANALYTIC_DIR");
     enlist `$"rest-adapter"; `public; `REST_GW_COUNT));
 
-// Nick starts RDB_i before HDB_i, so a follower does not wait for its EOD-reload partner. The GW dials the
+// RDB_i starts before HDB_i: a follower does not wait for its EOD-reload partner. The GW dials the
 // QR at load, so it waits for it.
 .comp.needs:flip `role`arg`provides`optional`pair`wait!flip (
   (`RDB_N;     "-tpPort";  `tickerplant;    0b; 0b; 1b);

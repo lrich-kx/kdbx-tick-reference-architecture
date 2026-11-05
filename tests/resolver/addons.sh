@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/resolver/addons.sh — stacks 7 and 9: out-of-repo add-ons resolved on top of parity stacks.
+# tests/resolver/addons.sh — stacks 7 and 9: out-of-repo add-ons resolved on top of the reference stacks.
 #
 #   7  iw-qs2 + kx-auth-envoy      the auth add-on's q side: one extension of the GW (a file, an arg, env,
 #                                   mounts, a healthcheck and loopback exposure), and nothing else
@@ -97,6 +97,13 @@ show qs2 REST_GW_COUNT=1 | grep '^GW ' | grep -q -- '-noRest 1'; check $? "REST_
 ! show qs2 REST_GW_COUNT=0 | grep '^GW ' | grep -q -- '-noRest'; check $? "REST_GW_COUNT=0: the GW keeps it"
 w=$(show iw-qs3-dm INDEX_PER_HDB=1 | grep -c -- '-vectorWriter 1'); [ "$w" = 2 ]; check $? "INDEX_PER_HDB=1: both vector HDBs write their index ($w)"
 w=$(show iw-qs3-dm RA_SCALE=0 | grep '^HDB ' | grep -c -- '-buildIndex 1 -vectorWriter 1'); [ "$w" = 1 ]; check $? "RA_SCALE=0: the core HDB holds the index"
+w=$(show iw-qs3-dm REALTIME_PERSIST=0 | grep -c -- '-noPersist 1 '); [ "$w" = 6 ]; check $? "REALTIME_PERSIST=0: the TP and the five RDBs take -noPersist 1 ($w)"
+! show iw-qs3-dm | grep -q -- '-noPersist'; check $? "REALTIME_PERSIST=1 (the default): no -noPersist"
+w=$(show iw-qs3-dm TLS_MODE=2 | grep -c -- ' -E 2 -procName '); [ "$w" = 19 ]; check $? "TLS_MODE=2: every instance takes -E 2 ($w)"
+! show iw-qs3-dm | grep -q -- ' -E '; check $? "TLS_MODE=0 (the default): no -E"
+( stack_env core; SCHEMA_DIR="/tmp/a b" "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$HERE/out/nosplit" < /dev/null ) &&
+  grep '^TP' "$HERE/out/nosplit/stack.tsv" | tr '\037' '\n' | grep -qx '/tmp/a b'
+check $? "a setting with a space stays one argument (no word-splitting)"
 
 echo "── the sample add-on: ADDONS.md's worked example is fixtures/probe, file for file ──"
 python3 - "$RA_HOME/ADDONS.md" "$FIX/probe" <<'EOF'

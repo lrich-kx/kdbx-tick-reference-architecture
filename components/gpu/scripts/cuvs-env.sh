@@ -16,8 +16,8 @@
 # THE RULE
 #   The env sets CUVS_LIB_PATH — a plain DIRECTORY. It never sets LD_LIBRARY_PATH.
 #   LD_LIBRARY_PATH is then injected into the environment of a SINGLE child process: by
-#   cuvs_run for a one-off command, or by the launcher's per-process hook (comp_gpu_core_env,
-#   via cuvs_ld_assign) for the designated HDB(s) only.
+#   cuvs_run for a one-off command; the designated HDB(s) get it from the gpu component's env row
+#   (GPU_LD_LIBRARY_PATH in component.q).
 #
 # USE
 #   source components/gpu/scripts/cuvs-env.sh
@@ -71,8 +71,8 @@ EOF
   env LD_LIBRARY_PATH="$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$@"
 }
 
-# Print a `LD_LIBRARY_PATH=...` assignment for embedding in an `env` prefix (what the launcher's
-# comp_gpu_core_env hook returns). Prints nothing and still returns 0 when no libcuvs.so is
+# Print a `LD_LIBRARY_PATH=...` assignment for embedding in an `env` prefix (for a hand-built
+# `env` prefix). Prints nothing and still returns 0 when no libcuvs.so is
 # found, so it can never abort a launch; the HDB then logs a clear q-side error and keeps
 # serving hnsw0/bm25.
 cuvs_ld_assign() {

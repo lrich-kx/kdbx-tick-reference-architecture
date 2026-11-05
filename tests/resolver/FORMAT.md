@@ -49,7 +49,7 @@ function. Anything else is refused, naming the component and setting. The resolv
    components, space-separated, core excluded).
 4. **Computed defaults**, in component order, then key order: unless the environment set the name, the
    function's result (a string) is its value, replacing any earlier default. Functions read settings with
-   `.res.env`. Core's `TLS_FLAG` and `PERSIST_FLAG`, dual-mode's `SCHEMA_DIR` (core's value, `:`, its own
+   `.res.env`. Core's `NO_PERSIST` (`1` when `REALTIME_PERSIST` is `0`, the TP's and RDBs' `.res.when` for `-noPersist 1`), dual-mode's `SCHEMA_DIR` (core's value, `:`, its own
    schemas), gpu's `CAGRA_INDEX_HOME` and `CUVS_LIB_DIR`. A function that fails, or returns no string, is
    refused, naming the component and setting.
 
@@ -114,9 +114,8 @@ names (`-hdbPort 5012 -hdbHost hdb`).
 ### 2.4 Arg items
 
 An arg item is either:
-- a **string token**: `"$VAR"` expands from the composed settings. If the whole token is a
-  single `$VAR`, its value is **word-split on spaces** (bash-unquoted semantics: `$PERSIST_FLAG` =
-  `"-noPersist 1"` becomes two tokens, and empty becomes no token);
+- a **string token**: one argument, each `$VAR` in it expanded from the composed settings (a value with
+  spaces stays one argument);
 - `.res.when[SETTING; tokens]`: `tokens` (a list of string tokens) when the setting is non-empty and not `0`.
 
 ### 2.5 Contracts are data
@@ -143,7 +142,8 @@ stack, that every `writes` directory exists and that each reader's link is in pl
 
 ## 3. Universal suffix
 
-`q $RA_HOME/<script> -p <token> <args…> <needs…> <extension args…> -s $S_FLAG $TLS_FLAG -procName <name>`
+`q $RA_HOME/<script> -p <token> <args…> <needs…> <extension args…> -s $S_FLAG [-E $TLS_MODE] -procName <name>`
+(`-E` when `TLS_MODE` is set and not `0`).
 
 ## 3a. Host mode (`-hostMode`)
 

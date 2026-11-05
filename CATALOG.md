@@ -23,18 +23,18 @@ A role named `X_N` with a `scale` setting runs `X_0`, `X_1`, …
 
 | comp | name | script | port | args | provides | expose | scale | writes | replace |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `core` | `TP` | `core/src/tick.q` | `TICK_PORT` | `-schemaDir $SCHEMA_DIR -tplogDir $TPLOG_DIR $PERSIST_FLAG` | `tickerplant` | `internal` |  | `TPLOG_DIR` | `0` |
-| `core` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role leader $PERSIST_FLAG` | `rdb` | `internal` |  | `HDB_DIR` | `0` |
+| `core` | `TP` | `core/src/tick.q` | `TICK_PORT` | `-schemaDir $SCHEMA_DIR -tplogDir $TPLOG_DIR [-noPersist 1 if NO_PERSIST]` | `tickerplant` | `internal` |  | `TPLOG_DIR` | `0` |
+| `core` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role leader [-noPersist 1 if NO_PERSIST]` | `rdb` | `internal` |  | `HDB_DIR` | `0` |
 | `core` | `HDB` | `core/src/hdb.q` | `HDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb, hdb-store` | `internal` |  |  | `0` |
 | `core` | `FH` | `core/src/fh.q` | `FH_PORT` | `-fhDir $FH_ANALYTIC_DIR -fhTimer $FH_TIMER` |  | `internal` |  |  | `0` |
 | `core` | `RTE` | `core/src/rte.q` | `RTE_PORT` | `-schemaDir $SCHEMA_DIR [-enrichFile $RTE_ENRICH_FILE if RTE_ENRICH_FILE]` |  | `internal` |  |  | `0` |
 | `core` | `GW` | `core/src/gw.q` | `GW_PORT` | `-analyticsDir $ANALYTIC_DIR` | `gateway` | `public` |  |  | `0` |
 | `doc-ingest` | `INGEST` | `components/doc-ingest/src/ingest.q` | `INGEST_PORT` | `-hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` |  | `internal` |  | `HDB_DIR` | `0` |
 | `intraday-writedown` | `IDB` | `components/intraday-writedown/src/idb.q` | `IDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -idbDir $IDB_DIR -schemaDir $SCHEMA_DIR` | `idb` | `internal` |  |  | `0` |
-| `intraday-writedown` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role writedown $PERSIST_FLAG -idbDir $IDB_DIR -flushIntvMin $FLUSH_INTV_MIN` |  | `internal` |  | `HDB_DIR, IDB_DIR` | `1` |
-| `intraday-writedown` | `CHAINED_RDB` | `core/src/rdb.q` | `CHAINED_RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -idbDir $IDB_DIR -role chained $PERSIST_FLAG` | `rdb` | `internal` |  |  | `0` |
+| `intraday-writedown` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role writedown [-noPersist 1 if NO_PERSIST] -idbDir $IDB_DIR -flushIntvMin $FLUSH_INTV_MIN` |  | `internal` |  | `HDB_DIR, IDB_DIR` | `1` |
+| `intraday-writedown` | `CHAINED_RDB` | `core/src/rdb.q` | `CHAINED_RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -idbDir $IDB_DIR -role chained [-noPersist 1 if NO_PERSIST]` | `rdb` | `internal` |  |  | `0` |
 | `query-scaling` | `QR` | `components/query-scaling/src/qr.q` | `QR_PORT` |  | `router` | `internal` |  |  | `0` |
-| `query-scaling` | `RDB_N` | `core/src/rdb.q` | `` (`PARALLEL_PORT_RANGE_START;3;0) `` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role follower $PERSIST_FLAG` | `rdb-replica` | `internal` | `RA_SCALE` |  | `0` |
+| `query-scaling` | `RDB_N` | `core/src/rdb.q` | `` (`PARALLEL_PORT_RANGE_START;3;0) `` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role follower [-noPersist 1 if NO_PERSIST]` | `rdb-replica` | `internal` | `RA_SCALE` |  | `0` |
 | `query-scaling` | `HDB_N` | `core/src/hdb.q` | `` (`PARALLEL_PORT_RANGE_START;3;1) `` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb-store, hdb-replica` | `internal` | `RA_SCALE` |  | `0` |
 | `query-scaling` | `QP_N` | `components/query-scaling/src/qp.q` | `` (`PARALLEL_PORT_RANGE_START;3;2) `` | `-T $QUERY_TIMEOUT` |  | `internal` | `RA_SCALE` |  | `0` |
 | `query-scaling` | `REST_GW_N` | `components/query-scaling/src/rest-gw.q` | `rp,$REST_PORT` | `-analyticsDir $ANALYTIC_DIR` | `rest-adapter` | `public` | `REST_GW_COUNT` |  | `0` |
@@ -147,8 +147,7 @@ Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` 
 | `REALTIME_PERSIST` | `1` | core |
 | `TLS_MODE` | `0` | core |
 | `METRICS_ENABLED` | `0` | core |
-| `TLS_FLAG` | `` {[] m:.res.env`TLS_MODE; $[(0<count m)&not m~enlist "0";"... `` | core |
-| `PERSIST_FLAG` | `` {[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"-noPersist ... `` | core |
+| `NO_PERSIST` | `` {[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"1";""]} `` | core |
 | `RELOAD_CONCURRENCY` | `2` | batch-ingest |
 | `RELOAD_STAGGER_SECS` | `0` | batch-ingest |
 | `INGEST_PORT` | `5020` | doc-ingest |

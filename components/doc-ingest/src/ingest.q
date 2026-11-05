@@ -302,7 +302,7 @@ if[not all (.ingest.content;.ingest.vectors) in tables`.; .ra.fatal["doc-ingest:
 
 // ── HDB fan-out ──────────────────────────────────────────────────────────
 // After a partition write, tell every HDB to remap and append the new rows to its indexes
-// (.hdb.refresh = `incr). Targets are the -hdbPort/-hdbHost lists the launcher passes (core HDB
+// (.hdb.refresh = `incr). Targets are the -hdbPort/-hdbHost lists its needs fill (core HDB
 // plus every query-scaling worker HDB); HDB_PORT is the fallback. The writer is refreshed first
 // and synchronously; readers only after it succeeded, so a reader never loads a half-written
 // shared index. The HDB's per-query timeout (-T) is disarmed around the refresh through its

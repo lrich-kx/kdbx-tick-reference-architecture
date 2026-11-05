@@ -41,17 +41,17 @@
 // Transport and observability (opt-in). TLS_HOST and SSL_*_FILE are read from the environment when set.
 .comp.defaults[`TLS_MODE]:"0";                                              // 0 plaintext, 1 mixed, 2 TLS-only (-E); core/utils/tls.q
 .comp.defaults[`METRICS_ENABLED]:"0";                                       // 1 serves /metrics /health /ready on every port
-// The core flags every role passes, computed from the settings above
-.comp.defaults[`TLS_FLAG]:{[] m:.res.env`TLS_MODE; $[(0<count m)&not m~enlist "0";"-E ",m;""]};
-.comp.defaults[`PERSIST_FLAG]:{[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"-noPersist 1";""]};
+// On (1) when REALTIME_PERSIST is 0: the TP and RDBs then take -noPersist 1. (TLS_MODE, when not 0, is -E on
+// every process; the resolver adds it.)
+.comp.defaults[`NO_PERSIST]:{[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"1";""]};
 
 // The GW serves REST itself; query-scaling, which brings REST adapters, extends it with -noRest 1.
 .comp.roles:flip `name`script`port`args`provides`writes`expose!flip (
   (`TP;  "core/src/tick.q"; `TICK_PORT;
-    ("-schemaDir";"$SCHEMA_DIR";"-tplogDir";"$TPLOG_DIR";"$PERSIST_FLAG");
+    ("-schemaDir";"$SCHEMA_DIR";"-tplogDir";"$TPLOG_DIR";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `tickerplant; enlist `TPLOG_DIR; `internal);
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
-    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"leader";"$PERSIST_FLAG");
+    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"leader";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `rdb; enlist `HDB_DIR; `internal);
   (`HDB; "core/src/hdb.q"; `HDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");

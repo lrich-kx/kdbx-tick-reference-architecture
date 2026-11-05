@@ -31,12 +31,12 @@
   // one writer of both the HDB (EOD save) and the IDB staging directory.
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
-     "-role";"writedown";"$PERSIST_FLAG";"-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");
+     "-role";"writedown";.res.when[`NO_PERSIST;("-noPersist";"1")];"-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");
     `symbol$(); `HDB_DIR`IDB_DIR; 1b);
   // Serves `rdb from the TP stream and the IDB watermark. It reloads only the core HDB (`hdb).
   (`CHAINED_RDB; "core/src/rdb.q"; `CHAINED_RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
-     "-idbDir";"$IDB_DIR";"-role";"chained";"$PERSIST_FLAG");
+     "-idbDir";"$IDB_DIR";"-role";"chained";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `rdb; `symbol$(); 0b));
 
 // The IDB must be live before the first flush signal, so the writedown RDB waits for it. gw-ext.q reads

@@ -59,7 +59,7 @@ need, never *which instance*:
 .res.role `name`script`port`args`needs`tiers`writes!(
   `RDB; "core/src/rdb.q"; `RDB_PORT;
   ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
-   "-role";"leader";"$PERSIST_FLAG");
+   "-role";"leader";.res.when[`NO_PERSIST;("-noPersist";"1")]);
   (`arg`provides!("-tpPort";`tickerplant);
    `arg`provides`many`wait!("-hdbPort";`$"hdb-store";1b;0b));   // every HDB on the shared root
   enlist `rdb; enlist `HDB_DIR);

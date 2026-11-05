@@ -46,7 +46,7 @@ CLI_ARGS:.Q.opt .z.x;
 .ra.fatal:{[m] .log.fatal m; exit 1};
 
 // Core contract version (core/VERSION, semver). Components pin the minimum core they need in
-// .comp.core; the launcher refuses a component whose major differs (see ARCHITECTURE.md §5.1).
+// .comp.core; the resolver refuses a component whose major differs (see ARCHITECTURE.md §5.1).
 .ra.coreVersion:{[f] if[()~key hsym `$f; .ra.fatal["core/VERSION not found: ",f]]; trim first read0 hsym `$f}[.ra.corePath"VERSION"];
 
 // Log level - default is info. Override via:

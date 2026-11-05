@@ -29,9 +29,6 @@
 
 // $VAR expansion from the composed settings; a $ not followed by a name stays as it is
 .res.xp:{[s] p:"$" vs (),s; (first p),raze {n:sum mins x in .res.nc; $[(0=n)|(first x) in .Q.n;"$",x;(.res.env `$n#x),n _x]} each 1_p};
-// a token that is a single $VAR is word-split, as bash does unquoted; any other token is expanded whole
-.res.tokvar:{[t] v:1_t; $[("$"=first t)&(0<count v)&(all v in .res.nc)&not (first v) in .Q.n;`$v;`]};
-.res.tok:{[t] v:.res.tokvar t; $[null v;enlist .res.xp t;.res.split .res.env v]};
 
 // ---- settings: each component's .comp.defaults, overridden by the environment (ADDONS.md, Settings) -------
 .res.decl:`symbol$();                                                   // declared names, in order: stack.env
@@ -190,7 +187,7 @@
       if[(.res.mode~"service")&0<count ha;tk,:(enlist ha),.res.svc each .res.I[`name] m];
       if[n`wait;wt,:m]]];
   (tk;wt;distinct N`comp)};
-.res.items:{[l] raze {$[99h=type x;$[.res.on x`cond;raze .res.tok each x`tokens;()];()~x;();.res.tok .res.s x]} each l};
+.res.items:{[l] raze {$[99h=type x;$[.res.on x`cond;.res.xp each x`tokens;()];()~x;();enlist .res.xp .res.s x]} each l};   // a token is one argument
 .res.envs:{[ev;e] $[99h=type e;ev,(key e)!.res.xp each .res.s each value e;ev]};
 .res.build:{[i]
   me:.res.I i; r:.res.R me`r; nm:string me`name; nf:.res.fill i;
@@ -201,7 +198,7 @@
   scr:r`script; if[not (first scr) in "$/";scr:"$RA_HOME/",scr];
   sf:.res.env`S_FLAG;
   cmd:("q";scr),$[count me`token;("-p";me`token);()],.res.items[r`args],(nf 0),(raze .res.items each .res.X[`args] xk),
-    ("-s";sf),(.res.tok "$TLS_FLAG"),("-procName";nm);
+    ("-s";sf),$[.res.on`TLS_MODE;("-E";.res.env`TLS_MODE);()],("-procName";nm);
   wt:.res.I[`name] asc distinct (nf 1) except i;
   `cmd`wait`env`from`load!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld)};
 
