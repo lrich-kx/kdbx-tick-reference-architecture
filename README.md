@@ -1,111 +1,75 @@
 # Tick-X Reference Architecture
 
-## Introduction
+Reference tick systems for KDB-X: a tickerplant, realtime and historical databases, an enrichment engine and a
+gateway that queries both, with components you can add for intraday writedown, query scaling, a structured
+query API, document and vector search, GPU search and an MCP server. One description of the stack runs on a
+single host, on Docker Compose or on Kubernetes through Helm.
 
-The Tick-X Reference Architecture contains basic and scalable reference architectures and deployment instructions using KDB-X. The aim is to allow users to quickly deploy a full tickerplant system configuration to ingest & persist data into the database processes with the ability to query from both simultaneously. We also leverage the use of KDB-X modules where relevant for a slightly enhanced experience of typical Tick architecture.
+For KDB-X itself, its modules and tutorials, register at the [KX Developer Center](https://developer.kx.com).
 
-Each reference architecture contains a detailed README on how to deploy the architecture and basic usage instructions. Please visit and register to the [KX Developer Center](https://developer.kx.com) for further information on KDB-X with documentation on usage, modules, walk through examples, and tutorials.
+## Run a stack
 
-## Repository
+You need a licensed KDB-X with `q` on `PATH` and the `kx.log`, `kx.printf` and `kx.rest` modules installed.
+[OPERATIONS.md](./OPERATIONS.md#prerequisites) has the checks.
 
-### [core](./core/README.md) + [components](./components/README.md)
-
-- the hardened core tick stack (TP / FH / RDB / HDB / RTE / GW) plus self-contained pluggable
-  components attached with `./core/scripts/stack.sh up -c <name>[,<name>]` (or `startup.sh`, its
-  older name): intraday writedown, query scaling, the structured query API, batch ingest, dual mode
-  (text + vectors), document ingest, GPU search and the MCP server. Every stack is resolved from the
-  components' `component.q` contracts ([ADDONS.md](./ADDONS.md), the manual for writing a component or an add-on) and runs on one host, on Docker
-  Compose or on Kubernetes through Helm. [OPERATIONS.md](./OPERATIONS.md)
-  is the operator's guide (prerequisites, attach recipe, ports, verified compositions);
-  [ARCHITECTURE.md](./ARCHITECTURE.md) the design
-
-The two original stacked variants remain runnable until the component set replaces them:
-
-### [tick](./tick/README.md)
-
-- basic Tick architecture with some additional customization beyond the barebones [KDB-X System Architecure](https://code.kx.com/kdb-x/how_to/manage_streaming_data/architecture.html) outlined in the KDB-X documentation
-
-### [tick-x](./tick-x/README.md)
-
-- An extension of base Tick that introduces an intraday database and writedown only RDB process. The main RDB is dedicated to receiving TP data and periodically flushing int-partitions to disk; a chained RDB subscribes to the TP in parallel and serves all `rdb` queries (so the writedown RDB never blocks); an IDB process loads the flushed int-partitions and serves them as the `idb` tier through the gateway
-
-## Repository Structure
-
-<details>
-<summary>Initial Directory Tree</summary>
-
-```
-kdbx-tick-reference-architecture/
-├── app/
-│   ├── hdb/
-│   ├── idb/
-│   ├── proclogs/
-│   └── tplogs/
-├── arch/
-│   ├── tick-x.drawio.png
-│   └── tick.drawio.png
-├── samples/
-│   ├── analytics/
-│   ├── data/
-│   ├── enrichments/
-│   ├── schemas/
-│   └── sample_env
-├── tests/                 cross-level disposable runner (run-e2e.sh) + integration checks
-├── tick/
-│   ├── README.md
-│   ├── scripts/
-│   │   ├── fh-timer.sh
-│   │   ├── processes.sh
-│   │   ├── restart.sh
-│   │   ├── shutdown.sh
-│   │   └── startup.sh
-│   ├── src/
-│   │   ├── client.q
-│   │   ├── fh.q
-│   │   ├── gw.q
-│   │   ├── hdb.q
-│   │   ├── rdb.q
-│   │   ├── rte.q
-│   │   ├── tick.q
-│   │   └── u.q
-│   ├── tests/
-│   │   ├── api-test.q
-│   │   ├── e2e-test.q
-│   │   └── rest-test.q
-│   └── utils/
-│       ├── logging.q
-│       ├── main.q
-│       └── timer.q
-└── tick-x/
-    ├── README.md
-    ├── scripts/
-    │   ├── fh-timer.sh
-    │   ├── processes.sh
-    │   ├── restart.sh
-    │   ├── shutdown.sh
-    │   └── startup.sh
-    ├── src/
-    │   ├── client.q
-    │   ├── fh.q
-    │   ├── gw.q
-    │   ├── hdb.q
-    │   ├── idb.q
-    │   ├── rdb.q
-    │   ├── chainedrdb.q
-    │   ├── rte.q
-    │   ├── tick.q
-    │   └── u.q
-    ├── tests/
-    │   ├── api-test.q
-    │   ├── e2e-test.q
-    │   └── rest-test.q
-    └── utils/
-        ├── logging.q
-        ├── main.q
-        └── timer.q
+```bash
+./core/scripts/stack.sh up                          # core: TP, RDB, HDB, FH, RTE and GW
+./core/scripts/stack.sh up -c intraday-writedown    # core plus a component; -c takes a comma-separated list
+./core/scripts/stack.sh status
+./core/scripts/stack.sh down
 ```
 
-</details>
+The gateway listens on 5013. `stack.sh print` shows every process and its command line without starting
+anything, and `q core/scripts/resolve.q -show -components intraday-writedown` prints the same as a table.
+`stack.sh scale RA_SCALE=3` resizes a running stack that has query scaling.
 
+For Docker Compose or Helm, resolve the same stack in service mode and render it:
+
+```bash
+q core/scripts/resolve.q -components intraday-writedown -hostMode service -out out/iw < /dev/null
+q core/scripts/render.q -in out/iw -target compose -out out/iw < /dev/null    # or -target helm
+```
+
+[ADDONS.md](./ADDONS.md#renderers-and-runners) covers the images and the Helm chart.
+
+## Find your way around
+
+- [CATALOG.md](./CATALOG.md) lists every component and every root stack, each with a generated card: what it is
+  for, its roles and their flags, the capabilities it provides and needs, and the command lines it resolves to.
+  A stack's card has its capability map, which shows how the pieces connect. Start here.
+- [ADDONS.md](./ADDONS.md) is the manual for writing a component or an add-on outside this repo. Its first page
+  is enough to write one; the rest is reference, including the glossary.
+- [OPERATIONS.md](./OPERATIONS.md) is the operator's guide: prerequisites, ports, settings and the
+  compositions that have been run.
+- [ARCHITECTURE.md](./ARCHITECTURE.md) describes the design of the core and its components, and
+  [RESOLVER.md](./RESOLVER.md) explains how stacks are composed and why.
+
+Each role's script documents itself in qdoc: what the role does, each flag it reads and each capability it
+provides. The cards are generated from those headers and the components' `component.q` files.
+`core/scripts/catalog.sh` regenerates them, and the tests fail when one is stale.
+
+## Layout
+
+```
+core/                 the core stack: role scripts (src/), the resolver, renderers and runners (scripts/),
+                      shared q utilities (utils/), and its component.q and card
+components/<name>/    one directory per component: component.q, CARD.md, README, scripts and tests
+stacks/               a generated card per root stack, with its capability map
+samples/              schemas, sample data, feed handlers, analytics and enrichments
+config/               the deployment catalog (catalog.q)
+tests/                cross-component tests; tests/resolver/ holds the resolver, render and live suites
+arch/                 architecture diagrams
+tick/, tick-x/        the two original stacks, kept runnable until the components replace them
+app/                  run-time data: TP logs, HDB and IDB directories, process logs
+```
+
+## The original stacks
+
+[tick](./tick/README.md) is the basic tick architecture, with some customisation beyond the
+[KDB-X system architecture](https://code.kx.com/kdb-x/how_to/manage_streaming_data/architecture.html) in the
+KDB-X documentation. [tick-x](./tick-x/README.md) adds an intraday database: the main RDB receives the TP's data
+and flushes int-partitions to disk on a timer, a chained RDB serves `rdb` queries so the writedown never blocks
+them, and an IDB serves the flushed partitions. The `intraday-writedown` component is the same design on the
+core.
 
 Copyright 2026 KX Systems, Inc

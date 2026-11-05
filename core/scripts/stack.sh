@@ -13,7 +13,7 @@
 #   restart  stop and start one installed instance
 #   scale    re-resolve the installed stack with SETTING=n (RA_SCALE, REST_GW_COUNT, ...), then stop the instances it
 #            no longer has, restart those whose row changed, and start the new ones; --dry-run prints that and stops.
-#            Running processes learn of new peers by registration (an HDB with the leader RDB, a QP with the QR)
+#            Running processes learn of new peers by registration (an HDB with the TP, a QP with the QR)
 #   print    what these options resolve to: NAME PORT AFTER, then env and cmd
 #   env      `export K=V` lines for the installed stack's settings (or, with -c/-m/-x or none installed, for
 #            what these options resolve to), for the scripts that run beside a stack: eval "$(stack.sh env)"
