@@ -76,7 +76,9 @@ take their defaults.
 already known). A default may be a niladic function that reads settings with `.res.env`, computed once all
 plain defaults are known. That is the only place for logic: a lambda in a table is refused, so a row names
 a computed setting instead (in `when`, or a `role` of `"$SETTING"`). The environment overrides any default,
-and `-show settings` prints each value and where it came from.
+and `-show settings` prints each value and where it came from. The first component to declare a setting owns its
+default, so an add-on can't change core's `ANALYTIC_DIR`, say, by declaring it again: set it in the
+environment of whatever runs the resolver.
 
 **Catalog files.** `.comp.catalog` lists q files every q process loads (tables, tiers, validators).
 **Processes set themselves up**: a process creates the directories and links it needs when it starts.
@@ -105,7 +107,9 @@ path, to every instance that refers to it, so don't list it in `mounts`. A file 
 kept elsewhere, say) needs a `mounts` entry.
 
 **Other processes.** The RA renders q processes only. An add-on that needs a proxy, an identity provider or
-anything else ships its own Compose file that `include`s the rendered project. On Helm, an add-on's own
+anything else ships its own Compose file that `include`s the rendered project. The rendered `compose.yaml` reads `RA_REPO`
+and `KX_LICENSE_FILE` from a `.env` beside it. The same file can merge small overrides over a rendered
+service, such as `user:` when a process must run as the host's uid; the RA itself sets no uid. On Helm, an add-on's own
 files reach pods as ConfigMaps (up to about 1 MB each): every `-extra` directory an instance refers to, at its
 own path, and every `mounts` source, at its destination, read-only. Files whose names start with `.` stay
 behind. A larger add-on builds an image `FROM` the RA app image (`core/scripts/render/docker`, target `app`),
