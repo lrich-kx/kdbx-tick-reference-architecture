@@ -19,6 +19,7 @@ kx.rest, plus curl.
 """
 import os
 import re
+import random
 import shutil
 import socket
 import subprocess
@@ -57,9 +58,13 @@ def check(name, ok, detail=''):
 
 
 def free_port():
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
+    """A free port below the ephemeral range (49152 up on macOS, 32768 up on Linux). A port the kernel hands
+    out (bind to 0) is ephemeral, so the stack's own outgoing connections can take it, or its neighbours in a
+    contiguous range, before the process meant to listen there starts."""
+    while True:
+        p = random.randint(20000, 32000)
+        if can_bind(p):
+            return p
 
 
 def can_bind(port):

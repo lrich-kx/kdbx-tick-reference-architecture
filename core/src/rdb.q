@@ -6,19 +6,24 @@
 // from -schemaDir so the process stays alive (empty tables) and reconnects on a 60s timer.
 //
 // Roles (-role, default leader):
-//   leader    owns the end-of-day save and tells every -hdbPort peer to reload (MAIN_FLAG=1b)
+//   leader    owns the end-of-day save and tells every registered HDB to reload (MAIN_FLAG=1b)
 //   follower  registers as non-leader; clears memory at EOD; a component's TP hook may
 //             promote it by setting MAIN_FLAG
 //   <other>   component-defined (e.g. writedown, chained) — the component's -ext file
 //             reassigns .rdb.eod and registers its hooks
 //
-// q core/src/rdb.q -p $RDB_PORT -tpPort $TICK_PORT -hdbPort $HDB_PORT [$HDB_N_PORT ...] \
-//                  -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR [-role leader] [-noPersist 1] -procName RDB
+// q core/src/rdb.q -p $RDB_PORT -tpPort $TICK_PORT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR \
+//                  [-role leader] [-noPersist 1] -procName RDB
+//
+// The HDBs to reload at end of day are not on the command line: each HDB registers itself
+// (.rdb.registerHdb) when it starts, and again after this RDB restarts, so an HDB that joins a
+// running stack is reloaded too. A closed connection leaves the list.
 //
 // Extension points for components:
 //   .rdb.eod                 the end-of-day action; reassign to replace the default save
 //   .rdb.hooks.eod           name -> {[date] ...} run after .rdb.eod
 //   .rdb.hooks.afterReplay   name -> {[] ...} run after every successful TP connect + replay
+//   .rdb.reloadHdbs[]        reload every registered HDB (a replacement .rdb.eod calls it)
 //   .ra.extend[]             called after the definitions below, before the first TP connect
 
 if[not "w"=first string .z.o;system "sleep 1"];
@@ -37,10 +42,9 @@ MAIN_FLAG:.rdb.role=`leader;
 NO_PERSIST:(`noPersist in key CLI_ARGS) and 1=first "J"$CLI_ARGS[`noPersist];
 if[NO_PERSIST; .log.warn["-noPersist set: RDB will NOT write down at EOD (ephemeral realtime)"]];
 
-// @desc Peer addressing — bare ports from the CLI; hosts default to localhost
+// @desc Peer addressing — a bare port from the CLI; the host defaults to localhost
 .rdb.tpHost:.cli.host`tpHost;
-.rdb.hdbHosts:.cli.hostList[`hdbHost; count CLI_ARGS`hdbPort];
-.u.x:(first CLI_ARGS[`tpPort]; first CLI_ARGS[`hdbPort]);
+.u.x:enlist first CLI_ARGS[`tpPort];
 .rdb.hdbDir:first CLI_ARGS[`hdbDir];
 
 // @desc Standard kdb-tick subscriber upd hook — append rows into the matching root table.
@@ -76,31 +80,40 @@ upd:{[t;x]
     keep
  };
 
-// @desc .Q.hdpf restricted to an explicit table list (largest first, dpft then clear, then
-// tell the paired HDB to reload).
-.rdb.i.hdpf:{[h;dir;pt;fld;tabs]
+// @desc .Q.hdpf restricted to an explicit table list (largest first, dpft then clear). The
+// HDBs reload afterwards, through .rdb.reloadHdbs.
+.rdb.i.hdpf:{[dir;pt;fld;tabs]
     tabs:tabs idesc count each value each tabs;
     {[dir;pt;fld;t] .Q.dpft[dir;pt;fld;t]; @[`.;t;0#]}[dir;pt;fld] each tabs;
-    if[h:@[hopen;h;0]; h"\\l ."; hclose h];
  };
 
-// @desc Additional HDB peers (every -hdbPort after the first) to reload after the EOD save.
-// Read live so .rdb.addHdb can widen the list at runtime.
-.rdb.hdbPeers:{[] .tls.dial'[1_.rdb.hdbHosts; 1_CLI_ARGS[`hdbPort]]};
+// ── HDB registration ─────────────────────────────────────────────────────
+// @desc The HDBs to reload after the end-of-day save, keyed by the connection each opened to
+// register. An HDB registers when it starts and re-registers when it loses this connection.
+.rdb.hdbs:([handle:`int$()] procName:`$(); port:`long$());
 
-// @desc Add an HDB peer to the EOD reload list without a restart (leader only)
-.rdb.addHdb:{[host;port]
-    if[not MAIN_FLAG; '"addHdb: not the leader RDB"];
-    host:$[10h=abs type host; host; string host]; port:$[10h=abs type port; port; string port];
-    if[(host;port) in flip (.rdb.hdbHosts; CLI_ARGS[`hdbPort]); :`exists];
-    .rdb.hdbHosts,:enlist host;
-    CLI_ARGS[`hdbPort]:CLI_ARGS[`hdbPort],enlist port;
-    .log.info[("Added HDB peer %s:%s to the EOD reload list"; host; port)];
-    `ok
+// @desc Called async by an HDB (hdb.q, -eodPort): add it to the reload list. Idempotent.
+.rdb.registerHdb:{[cfg]
+    pn:cfg`procName; pn:$[-11h=type pn; pn; `$pn];
+    `.rdb.hdbs upsert (.z.w; pn; `long$cfg`port);
+    .log.info[("HDB registered for end-of-day reloads: %s on port %d (%d registered)"; string pn; `long$cfg`port; count .rdb.hdbs)];
+ };
+
+// @desc A closed connection takes its HDB off the list (it stopped, or will re-register)
+.hooks.pc[`rdbHdbs]:{[h]
+    if[h in exec handle from .rdb.hdbs;
+        .log.warn[("HDB %s left the end-of-day reload list"; string .rdb.hdbs[h;`procName])];
+        delete from `.rdb.hdbs where handle=h];
+ };
+
+// @desc Reload every registered HDB over its own connection; a failure is logged, not raised
+.rdb.reloadHdbs:{[]
+    {[h;n] @[h; "system \"l .\""; {[n;e] .log.warn[("HDB %s reload failed: %s"; string n; e)]}[n]]}'[exec handle from .rdb.hdbs; exec procName from .rdb.hdbs];
+    .log.info[("Reloaded %d registered HDB(s): %s"; count .rdb.hdbs; " " sv string exec procName from .rdb.hdbs)];
  };
 
 // @desc The end-of-day action. Default: the leader saves `.rdb.i.eodTables` under the date
-// partition, re-applies `g#sym`, and reloads every HDB peer; followers and ephemeral RDBs
+// partition, re-applies `g#sym`, and reloads every registered HDB; followers and ephemeral RDBs
 // clear memory only. Components reassign this (intraday writedown flushes and merges).
 //
 // @param x       {date}      Partition date to write under
@@ -108,9 +121,9 @@ upd:{[t;x]
     t:tables`.; t@:where `g=attr each t@\:`sym;
     $[MAIN_FLAG and not NO_PERSIST;
         [.log.info["Running EOD save"];
-         .rdb.i.hdpf[.tls.dial[first .rdb.hdbHosts; .u.x 1]; `:.; x; `sym; .rdb.i.eodTables x];
+         .rdb.i.hdpf[`:.; x; `sym; .rdb.i.eodTables x];
          @[;`sym;`g#] each t;
-         @[;"system \"l .\"";{[e] .log.warn["HDB peer reload failed: ",e]}] each .rdb.hdbPeers[]];
+         .rdb.reloadHdbs[]];
         @[`.;t;@[;`sym;`g#]0#]];
  };
 .rdb.hooks.eod:()!();
@@ -209,6 +222,7 @@ if[not system"t"; system"t 60000"];
         .metrics.g[`rdb_tp_connected; "1 if TP_H is a live handle.";not null TP_H];
         .metrics.g[`rdb_leader;       "1 if this RDB owns the end-of-day save (MAIN_FLAG).";MAIN_FLAG];
         .metrics.g[`rdb_persist_enabled; "1 unless launched with -noPersist 1.";not NO_PERSIST];
+        .metrics.g[`rdb_hdbs_registered; "HDBs registered for the end-of-day reload.";count .rdb.hdbs];
         $[0=count ts; 0#.metrics.i.schema;
             raze .metrics.gl[`rdb_rows;"Row count of each in-memory table."]'[
                 {enlist[`table]!enlist string x} each ts; count each value each ts]]

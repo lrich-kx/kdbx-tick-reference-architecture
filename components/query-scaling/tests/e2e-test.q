@@ -84,7 +84,7 @@ r0:hopen `$"::",string rdbPort 0; r1:hopen `$"::",string rdbPort 1;
 .t.check["RDB_0 (follower) holds today's rows"; {0<x}; r0 "count energy"];
 .t.check["RDB_1 (follower) holds today's rows"; {0<x}; r1 "count energy"];
 .t.check["followers are not leaders"; {not any x}; (r0 "MAIN_FLAG"; r1 "MAIN_FLAG")];
-.t.check["leader RDB knows every worker HDB for EOD reloads"; {2=count x}; (hopen `$"::",string LEADER_PORT) ".rdb.hdbPeers[]"];
+.t.check["every HDB registered itself with the leader RDB for EOD reloads"; {(asc x)~`HDB`HDB_0`HDB_1}; (hopen `$"::",string LEADER_PORT) "exec procName from .rdb.hdbs"];
 hclose each (r0;r1);
 .t.check["REST adapter answers /energy/rdb with 200"; {x~"200"}; .t.http"/energy/rdb"];
 .t.check["REST adapter answers /energy/meta with 200"; {x~"200"}; .t.http"/energy/meta"];

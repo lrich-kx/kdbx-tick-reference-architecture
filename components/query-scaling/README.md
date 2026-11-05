@@ -56,8 +56,8 @@ Nothing in `core/` is edited. `component.q` declares:
   `REQUESTS`, `.kxgw.callback`, `.kxgw.cancel`, the timeout sweep and QR reconnection; gives
   the GW `-qrPort -reqTimeout` and, with REST adapters, `-noRest 1`;
 - attaches `src/tp-ext.q` to the TP: `.u.failoverRDB` on the close hook chain;
-- worker HDBs that provide `hdb-store`, so the leader RDB's `-hdbPort` need (every hdb-store)
-  widens by itself and the core's end-of-day reload reaches them;
+- worker HDBs that register themselves with the leader RDB (`-eodPort`, as each QP registers
+  with the QR), so the core's end-of-day reload reaches every worker, however many are running;
 - `RA_SCALE` triplets (core `rdb.q` with `-role follower`, core `hdb.q`,
   `src/qp.q`) and `REST_GW_COUNT` adapters (`src/rest-gw.q` on `-p rp,$REST_PORT`);
 

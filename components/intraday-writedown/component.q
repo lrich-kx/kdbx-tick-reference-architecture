@@ -13,7 +13,8 @@
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
 // The core RDB becomes the writedown RDB (a replacement); an IDB serves the flushed int-partitions; a
 // CHAINED_RDB takes over providing `rdb, so the GW's -rdbPort finds it with no rewiring. Nothing here names
-// another component's instance: the IDB, the TP and the HDBs are found by what they provide.
+// another component's instance: the IDB and the TP are found by what they provide, and the HDBs register with
+// whatever provides eod-owner.
 
 // Settings. IDB_DIR holds the int-partitions
 // (<IDB_DIR>/today/<i>/<table>/) and the flush watermark; FLUSH_INTV_MIN is the flush cadence in minutes, and
@@ -27,13 +28,13 @@
   (`IDB; "components/intraday-writedown/src/idb.q"; `IDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-idbDir";"$IDB_DIR";"-schemaDir";"$SCHEMA_DIR");
     enlist `idb; `symbol$(); 0b);
-  // The same contract plus the flush arguments. It no longer serves queries (provides nothing) and is the
-  // one writer of both the HDB (EOD save) and the IDB staging directory.
+  // The same contract plus the flush arguments. It no longer serves queries (provides only eod-owner, so the
+  // HDBs register with it) and is the one writer of both the HDB (EOD save) and the IDB staging directory.
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
      "-role";"writedown";.res.when[`NO_PERSIST;("-noPersist";"1")];"-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");
-    `symbol$(); `HDB_DIR`IDB_DIR; 1b);
-  // Serves `rdb from the TP stream and the IDB watermark. It reloads only the core HDB (`hdb).
+    enlist `$"eod-owner"; `HDB_DIR`IDB_DIR; 1b);
+  // Serves `rdb from the TP stream and the IDB watermark. It reloads nothing: the writedown RDB owns EOD.
   (`CHAINED_RDB; "core/src/rdb.q"; `CHAINED_RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
      "-idbDir";"$IDB_DIR";"-role";"chained";.res.when[`NO_PERSIST;("-noPersist";"1")]);
@@ -43,10 +44,8 @@
 // -idbPort, so the GW needs the IDB too.
 .comp.needs:flip `role`arg`provides`many`wait!flip (
   (`RDB;         "-tpPort";  `tickerplant;  0b; 1b);
-  (`RDB;         "-hdbPort"; `$"hdb-store"; 1b; 0b);
   (`RDB;         "-idbPort"; `idb;          0b; 1b);
   (`CHAINED_RDB; "-tpPort";  `tickerplant;  0b; 1b);
-  (`CHAINED_RDB; "-hdbPort"; `hdb;          0b; 1b);
   (`GW;          "-idbPort"; `idb;          0b; 1b));
 
 .comp.extend:flip `role`load!flip (

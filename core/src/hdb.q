@@ -5,7 +5,11 @@
 // RDB after EOD, a batch loader, an index-building component) can refresh the view of disk
 // without restarting the process.
 //
-// q core/src/hdb.q -p $HDB_PORT -hdbDir $HDB_DIR [-T $QUERY_TIMEOUT] -procName HDB
+// q core/src/hdb.q -p $HDB_PORT -hdbDir $HDB_DIR [-eodPort $RDB_PORT] [-T $QUERY_TIMEOUT] -procName HDB
+//
+// -eodPort (and -eodHost) names the instance that owns the end-of-day save, the leader RDB. The
+// HDB registers itself there (.rdb.registerHdb) so it is reloaded after each day's save, whether
+// it started with the stack or joined it later, and re-registers if that connection drops.
 //
 // Extension points for components:
 //   .hdb.hooks.afterLoad   name -> {[mode] ...} run after every reload/refresh (`full | `incr)
@@ -118,8 +122,31 @@ system"l ",first CLI_ARGS[`hdbDir];
 // ── Extension point ──────────────────────────────────────────────────────
 .ra.extend[];
 
-// One-minute housekeeping timer unless an extension set its own
-if[not system"t"; system"t 60000"];
+// 5-second housekeeping timer unless an extension set its own: short enough that the HDB is
+// registered again within seconds of the end-of-day owner restarting (below)
+if[not system"t"; system"t 5000"];
+
+// ── End-of-day registration (-eodPort) ───────────────────────────────────
+// An elastic peer registers itself: the EOD owner keeps no list of HDBs on its command line.
+// At start-up the owner is usually listening already (the HDB waits for it); a few quick
+// retries cover a target that only orders by start, and after that the housekeeping timer
+// retries, which is also how the HDB re-registers after the owner restarts. The dial times out
+// in 500 ms, so an unreachable owner never holds up queries for long.
+.hdb.eod.h:0Ni;
+.hdb.eod.register:{[]
+    if[not null .hdb.eod.h; :1b];
+    h:@[hopen; (.tls.dial[.cli.host`eodHost; first CLI_ARGS`eodPort]; 500); {0Ni}];
+    if[null h; :0b];
+    neg[h] (`.rdb.registerHdb; `procName`port!(`$.ra.procName; `long$system"p")); neg[h][];
+    .hdb.eod.h:h;
+    .log.info[("Registered with the end-of-day owner on port [%s] for reloads"; first CLI_ARGS`eodPort)];
+    1b
+ };
+if[`eodPort in key CLI_ARGS;
+    .hooks.pc[`hdbEod]:{[h] if[h=.hdb.eod.h; .log.warn["Lost the end-of-day owner; re-registering on the timer"]; .hdb.eod.h:0Ni]};
+    .timer.funcs[`hdbEod]:{[] .hdb.eod.register[]};
+    {[] i:0; while[(i<6) and not .hdb.eod.register[]; system"sleep ",string 0.1*2 xexp i; i+:1]}[];
+    if[null .hdb.eod.h; .log.warn["End-of-day owner not reachable yet; retrying on the housekeeping timer"]]];
 
 .log.info[("HDB successfully initialized. Loaded tables [%s] from [%s]";`#tables[];first system"pwd")];
 
@@ -132,6 +159,7 @@ if[not system"t"; system"t 60000"];
         .metrics.g[`hdb_last_refresh_time_seconds;
             "Unix epoch seconds of the last successful .hdb.reload/.hdb.refresh; null until one completes.";
             $[null .hdb.lastRefresh; 0Nf; `float$(.hdb.lastRefresh - 1970.01.01D00:00:00.000000000) % 1000000000]];
+        .metrics.g[`hdb_eod_registered; "1 while registered with the end-of-day owner (-eodPort).";not null .hdb.eod.h];
         .metrics.g[`hdb_refresh_seconds; "Wall-clock duration of the last reload/refresh; null until one completes.";.hdb.lastRefreshSecs];
         $[0=count caps; 0#.metrics.i.schema;
             raze .metrics.gl[`hdb_capability;"Dynamic capability flags registered by components."]'[

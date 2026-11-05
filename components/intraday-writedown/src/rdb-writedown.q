@@ -101,7 +101,7 @@ system "mkdir -p '",(first CLI_ARGS`idbDir),"'";
     };
 
 // @desc End of day: final flush, merge int-partitions into the HDB date partition, clean up,
-// signal the HDB peers and the IDB to reload.
+// signal the registered HDBs and the IDB to reload.
 //
 // @param x       {date}      Partition date to write under
 .rdb.eod:{[x]
@@ -122,8 +122,8 @@ system "mkdir -p '",(first CLI_ARGS`idbDir),"'";
         system"rm -rf ",1_string .rdb.tmp;
         ];
     @[{system "rm -f ",1_string .rdb.watermarkFile};(::);{[e]}];
-    // Reload the HDB and every peer, then the IDB (staging is gone, so it loads empty)
-    @[;"system \"l .\"";{[e] .log.warn["HDB reload after EOD failed: ",e]}] each .tls.dial'[.rdb.hdbHosts; CLI_ARGS[`hdbPort]];
+    // Reload every registered HDB, then the IDB (staging is gone, so it loads empty)
+    .rdb.reloadHdbs[];
     .rdb.sigIDB[];
     @[;`sym;`g#] each t;
     .log.info["EOD complete — int-partitions merged into the HDB date partition"];
