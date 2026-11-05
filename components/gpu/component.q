@@ -49,7 +49,7 @@
 .comp.defaults[`GPU_DESIGNATED_HDBS]:{[]
   if[not (1#"1")~.res.env`DM_SCALED; :"HDB"];
   c:.res.env`CUVS_HDB_COUNT; n:$[count c;0^"J"$c;1];
-  " " sv n sublist .res.split .res.env`DM_VECTOR_HDBS};
+  " " sv n sublist {x where 0<count each x} " " vs .res.env`DM_VECTOR_HDBS};
 // The designated HDBs' LD_LIBRARY_PATH: libcuvs first, then the caller's (bash: $d${LD_LIBRARY_PATH:+:...})
 .comp.defaults[`GPU_LD_LIBRARY_PATH]:{[] d:.res.env`CUVS_LIB_DIR; e:.res.env`LD_LIBRARY_PATH; $[count d;d,$[count e;":",e;""];""]};
 
