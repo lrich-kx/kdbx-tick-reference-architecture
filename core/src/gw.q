@@ -132,7 +132,7 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 //
 // @param target  {symbol}    A registered tier, `all, or a component target
 // @param query   {*}         String / parse-tree, or (for `all) a tier!query dictionary
-// @return        {*}         Query result, or `error`msg dictionary on failure
+// @returns        {*}         Query result, or `error`msg dictionary on failure
 .kxgw.query:{[target;query]
     if[not target in .kxgw.targets;
         :`error`msg!("Unknown target: ",string[target],"; expected one of ",", " sv string .kxgw.targets;"")];

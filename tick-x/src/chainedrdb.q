@@ -38,7 +38,7 @@ upd:{[t;x]
 
 // @desc Read the persisted flush watermark, or null timespan when nothing has been flushed today
 //
-// @return        {timespan}  Watermark W (rows with time < W are on disk), or 0Nn
+// @returns        {timespan}  Watermark W (rows with time < W are on disk), or 0Nn
 .rdb.readWatermark:{[] @[get; .rdb.watermarkFile; 0Nn]};
 
 // @desc Drop rows older than `w` from every `g#sym` root table (in-memory shed, no disk I/O)
@@ -89,7 +89,7 @@ TP_H:0N;
 
 // @desc Connect to TP, subscribe to every table, replay the TP log
 //
-// @return        {boolean}   1b on success, 0b if the TP was unreachable
+// @returns        {boolean}   1b on success, 0b if the TP was unreachable
 .rdb.connectTP:{[]
     h:@[hopen; `$.u.x 0; {.log.warn["Failed to connect to TP: ",x]; 0N}];
     if[null h; :0b];
@@ -107,7 +107,7 @@ TP_H:0N;
 //
 // @param maxRetries  {long}      Maximum number of connection attempts
 //
-// @return            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
+// @returns            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
 .rdb.connectTPWithRetry:{[maxRetries]
     i:0;
     connected:0b;

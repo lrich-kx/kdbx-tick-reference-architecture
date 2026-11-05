@@ -54,7 +54,7 @@ TP_H:0N;
 // @desc Connect to TP, subscribe to every table, and replay the TP log
 // Returns 1b on success, 0b on failure (handle could not be opened).
 //
-// @return        {boolean}   1b on success, 0b if the TP was unreachable
+// @returns        {boolean}   1b on success, 0b if the TP was unreachable
 .rdb.connectTP:{[]
     h:@[hopen; `$.u.x 0; {.log.warn["Failed to connect to TP: ",x]; 0N}];
     if[null h; :0b];
@@ -69,7 +69,7 @@ TP_H:0N;
 //
 // @param maxRetries  {long}      Maximum number of connection attempts
 //
-// @return            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
+// @returns            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
 .rdb.connectTPWithRetry:{[maxRetries]
     i:0;
     connected:0b;

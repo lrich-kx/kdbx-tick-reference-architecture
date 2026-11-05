@@ -27,7 +27,7 @@ del:{w[x]_:w[x;;0]?y};.z.pc:{del[;x]each t;shedSubs::shedSubs except x};
 // @param x       {table}     Rows to filter
 // @param y       {symbol[]}  Symbols to include, or `` for all
 //
-// @return        {table}     Filtered rows
+// @returns        {table}     Filtered rows
 sel:{$[`~y;x;select from x where sym in y]};
 
 // @desc Publish a batch from table `t` to every interested subscriber
@@ -47,7 +47,7 @@ pub:{[t;x]
 // @param x       {symbol}    Table name to subscribe to
 // @param y       {symbol[]}  Sym filter (`` for all)
 //
-// @return        {list}      (table-name; current sym-filtered snapshot)
+// @returns        {list}      (table-name; current sym-filtered snapshot)
 add:{$[(count w x)>i:w[x;;0]?.z.w;.[`.u.w;(x;i;1);union;y];w[x],:enlist(.z.w;y)];(x;$[99=type v:value x;sel[v]y;@[0#v;`sym;`g#]])};
 
 // @desc Subscribe entry point — called remotely by RDB / RTE / other downstream clients
@@ -57,7 +57,7 @@ add:{$[(count w x)>i:w[x;;0]?.z.w;.[`.u.w;(x;i;1);union;y];w[x],:enlist(.z.w;y)]
 // @param x       {symbol}    Table name to subscribe to (`` = all)
 // @param y       {symbol[]}  Sym filter (`` for all)
 //
-// @return        {list}      Per-table (name; snapshot) tuples
+// @returns        {list}      Per-table (name; snapshot) tuples
 sub:{if[x~`;:sub[;y]each t];if[not x in t;'x];del[x].z.w;add[x;y]};
 
 // @desc Broadcast `(.u.end; x)` to every distinct subscriber across all tables

@@ -32,7 +32,7 @@ system"l ",first CLI_ARGS[`hdbDir];
 // Called via IPC by reload-hdb.sh after a batch load, or directly during ad-hoc maintenance.
 // Returns `` `ok`` so callers can verify success.
 //
-// @return        {symbol}    `` `ok`` once `system "l ."` completes
+// @returns        {symbol}    `` `ok`` once `system "l ."` completes
 .hdb.reload:{[]
     .log.info["Reloading HDB from disk"];
     system "l .";

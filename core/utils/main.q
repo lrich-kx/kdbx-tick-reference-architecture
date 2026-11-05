@@ -83,7 +83,7 @@ CLI_ARGS:.Q.opt .z.x;
 //
 // @param what    {string}    Name of the thing being loaded, for the error message
 // @param dir     {string}    Directory path
-// @return        {symbol[]}  Files loaded
+// @returns        {symbol[]}  Files loaded
 // `dir` may be a colon-separated list of directories (a component appends its own schema
 // directory to SCHEMA_DIR that way); every directory must exist and contain .q files.
 .main.loadDir:{[what;dir]

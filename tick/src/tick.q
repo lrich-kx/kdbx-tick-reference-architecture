@@ -36,7 +36,7 @@ if[not system"p";system"p 5010"];
 //
 // @param x       {date}      Date used to derive the log filename suffix
 //
-// @return        {int}       Open log handle
+// @returns        {int}       Open log handle
 ld:{if[not type key L::`$(-10_string L),string x;.[L;();:;()]];
     i::j::-11!(-2;L);
     if[0<=type i;-2 (string L)," is a corrupt log. Truncate to length ",(string last i)," and restart";exit 1];

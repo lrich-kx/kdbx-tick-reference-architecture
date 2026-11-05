@@ -51,7 +51,7 @@ registerHdb:{[cfg]
 
 // @desc The registered HDBs, for whatever must reach them all (the end-of-day owner, doc-ingest)
 //
-// @return        {table}     procName, host (string), port
+// @returns        {table}     procName, host (string), port
 hdbList:{[] select procName, host, port from 0!hdbs};
 
 // @desc Send `(fn; args...)` asynchronously to every handle in `hs` (no-op when empty)
@@ -83,7 +83,7 @@ add:{$[(count w x)>i:w[x;;0]?.z.w;.[`.u.w;(x;i;1);union;y];w[x],:enlist(.z.w;y)]
 //
 // @param x       {symbol}    Table name to subscribe to (`` = all)
 // @param y       {symbol[]}  Sym filter (`` for all)
-// @return        {list}      Per-table (name; snapshot) tuples
+// @returns        {list}      Per-table (name; snapshot) tuples
 sub:{if[x~`;:sub[;y]each t];if[not x in t;'x];del[x].z.w;r:add[x;y];.hooks.run[`u.sub;hooks.sub;(x;y;.z.w)];r};
 
 // @desc Broadcast `(.u.end; x)` to every distinct subscriber across all tables

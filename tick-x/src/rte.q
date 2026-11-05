@@ -66,7 +66,7 @@ TP_H:0N;
 // No `.u.rep` wrapper — enrichment is stateless so the initial snapshot is discarded;
 // we only want live updates.
 //
-// @return        {boolean}   1b on success, 0b if the TP was unreachable
+// @returns        {boolean}   1b on success, 0b if the TP was unreachable
 .rte.connectTP:{[]
     h:@[hopen; `$"::",first CLI_ARGS[`tpPort]; {.log.warn["Failed to connect to TP: ",x]; 0N}];
     if[null h; :0b];
@@ -82,7 +82,7 @@ TP_H:0N;
 //
 // @param maxRetries  {long}      Maximum number of connection attempts
 //
-// @return            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
+// @returns            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
 .rte.connectTPWithRetry:{[maxRetries]
     i:0;
     connected:0b;

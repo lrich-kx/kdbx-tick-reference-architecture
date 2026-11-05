@@ -16,7 +16,7 @@ system"l tick-x/utils/main.q";
 //
 // @param maxRetries  {long}    Maximum number of connection attempts
 //
-// @return            {int}     Open TP handle
+// @returns            {int}     Open TP handle
 .fh.connectTPWithRetry:{[maxRetries]
     i:0;
     h:0N;

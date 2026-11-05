@@ -17,7 +17,7 @@
 //
 // @param host    {string|symbol}  Peer host ("" / "localhost" for loopback)
 // @param port    {string}         Port
-// @return        {symbol}         hopen target
+// @returns        {symbol}         hopen target
 .tls.dial:{[host;port]
     h:$[10h=abs type host; host; string host];
     if[0=count h; h:"localhost"];

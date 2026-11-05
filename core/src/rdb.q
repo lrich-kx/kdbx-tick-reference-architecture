@@ -153,7 +153,7 @@ TP_H:0N;
 // @desc Connect to TP, register as leader/follower, subscribe to the streaming tables, replay
 // the log, then run .rdb.hooks.afterReplay.
 //
-// @return        {boolean}   1b on success, 0b if the TP was unreachable
+// @returns        {boolean}   1b on success, 0b if the TP was unreachable
 .rdb.connectTP:{[]
     h:@[hopen; .tls.dial[.rdb.tpHost; .u.x 0]; {.log.warn["Failed to connect to TP: ",x]; 0N}];
     if[null h; :0b];
