@@ -1,23 +1,19 @@
-// components/gpu/src/hdb-gpu-ext.q — HDB extension: GPU CAGRA index (kx.cuvs) over the vectors role
-//
-// Loaded after dual-mode's hdb-ext.q (RA_EXT_HDB order follows component dependency order).
-// Activates only behind three gates, so ONLY a designated GPU-server HDB ever touches the
-// device:
-//   -buildIndex 1      (dual-mode) this HDB holds indexes at all
-//   -cuvsServe 1       the GPU-server designation (the gpu component's GPU_DESIGNATED_HDBS: the core HDB,
-//                      or the first CUVS_HDB_COUNT vector worker HDBs with query-scaling)
-//   CUVS_ENABLE=1      env, exactly "1"
-// Provides a SECOND selectable dense index (default name `cagra0) beside hnsw0; callers pick the
-// backend purely by index name through the same .api.searchVec. Registered through dual-mode's
-// extension points — .hdb.searchBackends (dispatch by index name), .hdb.indexSources
-// (.hdb.indexList rows) — and the core's .hdb.capabilities (`cuvsCapable) and .hdb.hooks.afterLoad.
-//
-// Lifecycle: at startup the WRITER builds the graph if no artifact exists at CAGRA_INDEX_HOME
-// and persists it (<name>.cagra + .kdb + a .maps sidecar); every designated HDB then loads the
-// artifact into VRAM on CUVS_GPU_ID and reads the row -> vectorID/date map before it advertises
-// `cuvsCapable. CAGRA has no incremental append: the index serves the snapshot it was built
-// from until the artifact is deleted and the writer rebuilds (a full .hdb.reload with the
-// artifact absent, or reload-hdb.sh --rebuild after `rm CAGRA_INDEX_HOME/<name>.*`).
+// @kind extension
+// @name components/gpu/src/hdb-gpu-ext.q
+// @fileoverview Adds a GPU CAGRA index (kx.cuvs) over the vectors table to the HDB, a second dense
+// index (cagra0 by default, CUVS_INDEX_NAME) beside hnsw0, chosen by index name through the same
+// .api.searchVec. It touches the GPU only on a designated GPU server: -buildIndex 1 (dual-mode),
+// -cuvsServe 1 and CUVS_ENABLE=1. The vector writer builds the graph when no artifact exists at
+// CAGRA_INDEX_HOME and persists it; each designated HDB loads it into VRAM on CUVS_GPU_ID and then
+// reports cuvsCapable. Every HDB lists the index once the shared artifact exists, so .api.listIndexes
+// answers the same on any worker.
+// @param [-cuvsServe] {long} 1: this HDB is a GPU server, which loads the graph and serves searches on it
+// @see .hdb.searchBackends
+// @see components/gpu/README.md
+
+// CAGRA has no incremental append: the index serves the snapshot it was built from until the
+// artifact is deleted and the writer rebuilds (a full .hdb.reload with the artifact absent, or
+// reload-hdb.sh --rebuild after `rm CAGRA_INDEX_HOME/<name>.*`).
 //
 // KEY CONSTRAINT: CAGRA neighbours are ROW INDICES into build/insert order, not vectorIDs. The
 // row -> vectorID/date map is therefore PERSISTED by the build (.maps) and read back on load so
@@ -37,10 +33,10 @@
 //
 // Carried from the dual-mode reference hdb-cuvs.q with these changes: the vector table is the
 // catalog role (.dm.vectors), the module load is trapped (a host without kx.cuvs keeps serving
-// hnsw0/bm25 and reports why), registration goes through the extension points above instead
-// of edits to hdb.q/qp.q, and a reload hook rebuilds/loads when the artifact changes. Every HDB
-// (designated or not) lists the index once the shared artifact exists, so .api.listIndexes is the
-// same whichever query-scaling worker answers it.
+// hnsw0/bm25 and reports why), registration goes through dual-mode's extension points
+// (.hdb.searchBackends, .hdb.indexSources) and the core's (.hdb.capabilities,
+// .hdb.hooks.afterLoad) instead of edits to hdb.q/qp.q, and a reload hook rebuilds/loads when the
+// artifact changes.
 
 if[not `BUILD_INDEX in key `.; .ra.fatal["gpu hdb-gpu-ext.q needs the dual-mode component's hdb-ext.q loaded first"]];
 

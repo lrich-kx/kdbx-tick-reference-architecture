@@ -1,13 +1,15 @@
-// components/gpu/src/api-ext.q — gateway extension: route the GPU index name to the GPU servers
-//
-// Loaded after dual-mode's gw-ext.q. A .api.searchVec request naming the CAGRA index (default
-// `cagra0, CUVS_INDEX_NAME) goes out as the `searchVecGpu target: with the core's synchronous
-// dispatch that is the hdb tier (whose HDB is the designated GPU server); with query-scaling the
-// router restricts it to workers advertising `cuvsCapable (qr-ext.q). Every vector HDB can serve
-// hnsw0, but only a -cuvsServe HDB holds the graph in VRAM, so an ungated fan-out would put one
-// copy per HDB on the same CUVS_GPU_ID. The optional `searchParams dict is validated here against
-// the CAGRA search-parameter keys and enums (a deliberate duplicate of hdb-gpu-ext.q's
-// .hdb.cuvs.i.SEARCHSPEC; keep the two in sync).
+// @kind extension
+// @name components/gpu/src/api-ext.q
+// @fileoverview Adds GPU routing to dual-mode's search API: a .api.searchVec request that names the
+// CAGRA index (CUVS_INDEX_NAME, cagra0 by default) goes out as the searchVecGpu target, which reaches
+// only the GPU servers, since only a -cuvsServe HDB holds the graph in VRAM. It also checks the optional
+// `searchParams dictionary against CAGRA's search-parameter keys and enums.
+// @see .api.searchTargetFor
+// @see components/gpu/README.md
+
+// The searchParams keys and enums are a deliberate duplicate of hdb-gpu-ext.q's
+// .hdb.cuvs.i.SEARCHSPEC; keep the two in sync.
+
 if[not `searchVec in key `.api; .ra.fatal["gpu api-ext.q needs the dual-mode component's gw-ext.q loaded first"]];
 
 .api.cuvsIndexName:{$[0=count v:getenv x; `cagra0; `$v]}`CUVS_INDEX_NAME;

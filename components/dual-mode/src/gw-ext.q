@@ -1,10 +1,14 @@
-// components/dual-mode/src/gw-ext.q — gateway extension: the search API
-//
-// Requires the query-api component (loaded first: dual-mode depends on it). Adds the search
-// entry points on top of .api, registers the search targets, and tells the API which columns
-// are heavy. With the core's synchronous dispatch a search target is handled here and sent to
-// the hdb tier as (`.hdb.search; params); with query-scaling attached its dispatch routes the
-// same target to a vector-capable worker (qp-ext.q / qr-ext.q).
+// @kind extension
+// @name components/dual-mode/src/gw-ext.q
+// @fileoverview Adds the search API to the gateway, on top of query-api's .api: .api.searchVec (dense),
+// .api.searchTokens (sparse, BM25), .api.listIndexes and .api.searchConfig. It registers the search
+// targets and marks the vectors table's heavy columns (.api.heavyCols). With the core's synchronous
+// dispatch a search target goes to the hdb tier as (`.hdb.search;params); with query-scaling attached
+// it goes to a vector-capable worker. SEARCH_PARAM_MODE decides whether a missing table or index is
+// filled in (permissive) or rejected (strict).
+// @see .api.searchVec
+// @see components/dual-mode/README.md
+
 if[not `api in key `; .ra.fatal["dual-mode gw-ext.q needs the query-api component loaded first"]];
 
 .dm.vectors:.catalog.roles`vectors;
@@ -30,11 +34,21 @@ if[not .api.searchParamMode in `permissive`strict;
 .api.searchVecResultSchema  :`vectorID`date`distance!" df";
 .api.searchTokensResultSchema:`vectorID`date`score!" df";
 
-// Which target a dense search goes out as; the gpu component overrides this to route a GPU
-// index name to its designated workers
+// @kind function
+// @name .api.searchTargetFor
+// @category extension-point
+// @fileoverview The target a dense search goes out as. Default: searchVec. The gpu component
+// reassigns it to route its index name to the GPU servers.
+// @param params {dict} the search parameters
+// @returns {symbol} the target
 .api.searchTargetFor:{[params] `searchVec};
-// Backend-specific search parameters (`searchParams): the default accepts any dict; a backend
-// component (gpu) replaces this with its key/enum checks. Must return the params or signal.
+// @kind function
+// @name .api.validateSearchParams
+// @category extension-point
+// @fileoverview Checks a search's backend-specific parameters (`searchParams). Default: accepts any
+// dictionary. A backend component (gpu) reassigns it with its own key and enum checks.
+// @param params {dict} the search parameters
+// @returns {dict} the parameters, possibly normalised; signals when they are invalid
 .api.validateSearchParams:{[params] params};
 
 // Shared validation of the optional post-search where filter against a result schema

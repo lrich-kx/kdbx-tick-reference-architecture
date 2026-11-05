@@ -1,15 +1,21 @@
-// components/dual-mode/src/hdb-ext.q — HDB extension: dense (HNSW) and lexical (BM25) indexes
-// over the vectors role table, capability flags for routing, index discovery and the search
-// entry points the gateway (or a query worker) calls.
-//
-// Loaded at the HDB's extension point (the database is already mounted). Active only when the
-// HDB was launched with -buildIndex 1; a data-only HDB loads this file and advertises nothing.
-//   -buildIndex 1     hold the indexes in RAM
-//   -vectorWriter 1   this HDB builds and persists the shared on-disk index (AIUROOT); other
-//                     vector HDBs are READERS that load the writer's copy (their AIUROOT
-//                     default/ is a symlink each reader creates at start-up, .hdb.aiu.links)
+// @kind extension
+// @name components/dual-mode/src/hdb-ext.q
+// @fileoverview Adds the vector indexes to the HDB: a dense (HNSW) and a lexical (BM25) index over the
+// vectors table, held in memory when -buildIndex 1, with the capability flags vectorCapable and
+// vectorWriter for routing, index discovery (.hdb.indexList) and the search entry points .hdb.search
+// and .hdb.searchTokens. The vector writer (-vectorWriter 1) builds, appends to and persists the shared
+// index after each reload or refresh; the other vector HDBs load its copy. An HDB without -buildIndex
+// serves data only and reports neither flag. Another backend adds an index through
+// .hdb.searchBackends and .hdb.indexSources.
+// @param [-buildIndex] {long} 1: build or load the indexes and serve searches
+// @param [-vectorWriter] {long} 1: this HDB builds and persists the shared index (with -buildIndex 1)
+// @param -hdbDir {string} the HDB root; the index directory is <dirname hdbDir>/aiu/<procName>
+// @see .hdb.search
+// @see components/dual-mode/README.md
+
 // Env: AIU_LIB (ai_utilities.q path), EMBED_DIMS, EMBED_METRIC (CS|L2|IP), EMBED_HNSW_M,
-//      EMBED_HNSW_EFC, EMBED_HNSW_EFSEARCH (optional).
+//      EMBED_HNSW_EFC, EMBED_HNSW_EFSEARCH (optional). A reader's AIUROOT default/ is a symlink
+//      to the writer's, made at start-up (.hdb.aiu.links).
 //
 // Carried from the dual-mode reference (hdb.q index block) with these changes: the vector table
 // is the catalog role `vectors (.catalog.roles), the GPU/cuVS gates moved to the gpu component,
@@ -433,13 +439,19 @@ if[BUILD_INDEX;
 .hdb.capabilities[`vectorCapable]:{[] BUILD_INDEX and $[`ready in key `.hdb.aiu; .hdb.aiu.ready; 0b]};
 .hdb.capabilities[`vectorWriter]:{[] VECTOR_WRITER};
 
-// @desc Extension points for another index backend on this HDB (the gpu component's CAGRA):
-//   .hdb.searchBackends[indexName]:{[ps] ...}  called by .hdb.search instead of .aiu.search when
-//                                              the request names that index; same `ps` dict in,
-//                                              same `success`result`error envelope out
-//   .hdb.indexSources[name]:{[] rows}          rows of (table; index; kind; column; dims; metric)
-//                                              appended to .hdb.indexList
+// @kind data
+// @name .hdb.searchBackends
+// @category extension-point
+// @fileoverview Search backends by index name, index -> {[ps] ...}, for another index backend on this
+// HDB (the gpu component's CAGRA). .hdb.search calls the backend instead of .aiu.search when a request
+// names its index: the same ps dictionary in, the same `success`result`error envelope out.
 .hdb.searchBackends:(`symbol$())!();
+
+// @kind data
+// @name .hdb.indexSources
+// @category extension-point
+// @fileoverview More resident indexes, name -> {[] rows}, each row (table; index; kind; column; dims;
+// metric), appended to .hdb.indexList.
 .hdb.indexSources:(`symbol$())!();
 
 // @desc Indexes resident on this HDB

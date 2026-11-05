@@ -1,23 +1,22 @@
-// components/doc-ingest/src/ingest.q — INGEST: document ingest listener (NVIDIA .rag.* q-IPC protocol)
-//
-// Accepts documents from an external RAG pipeline (createCollection, insert, search,
-// listCollections, getDocuments*, explicit errors for the unsupported operations), tokenizes
-// each chunk on write with the embedding model's own tokenizer (pykx + transformers, best
-// effort), writes content THEN vectors into today's partitions through the batch-ingest splay
-// primitives, and tells every HDB to refresh incrementally — the vector writer first, readers
-// only after the writer succeeded. Searches are forwarded to the gateway's .api.searchVec and
-// joined back to content for text and provenance.
-//
-// q components/doc-ingest/src/ingest.q -p $INGEST_PORT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR
-//     -gwPort $GW_PORT [-gwHost h] -hdbPort p [p ...] [-hdbHost h [h ...]] -procName INGEST
-// Env: EMBED_MODEL EMBED_DIMS EMBED_METRIC (dual-mode), INGEST_TOKENIZE, INGEST_PYTHON, PYKX_Q.
-//
-// Carried from the dual-mode reference ingest.q with these changes: paths resolve from RA_HOME /
-// RA_CORE, the role tables come from .catalog.roles (`content / `vectors), the splay primitives
-// come from components/batch-ingest/utils/hdbwrite.q, HDBs are refreshed through the core's
-// .hdb.refresh with the -T disarm protocol and probed through .hdb.capability`vectorWriter, the
-// GW handle is released through the .hooks.pc chain, pykx.q is located from INGEST_PYTHON /
-// PYKX_Q, and the vectors-write error text reports the id range once (minor fix M1).
+// @kind script
+// @name components/doc-ingest/src/ingest.q
+// @fileoverview The document ingest listener. It answers NVIDIA's .rag.* q-IPC protocol for an external
+// RAG pipeline: createCollection, insert, search, listCollections and getDocuments, with an explicit
+// error for each operation it does not support. An insert tokenizes each chunk with the embedding
+// model's tokenizer (pykx and transformers, when available; INGEST_TOKENIZE), writes the content and
+// then the vectors into today's partitions, and refreshes every HDB registered with the tickerplant:
+// the vector writer first, the readers only once the writer has succeeded. A search goes to the
+// gateway's .api.searchVec and is joined back to the content for its text and provenance. Extension
+// files load after the collections are loaded and before the timer starts.
+// @param -hdbDir {string} the HDB root the partitions are written to; HDB_DIR when absent
+// @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
+// @param -gwPort {long} the gateway's port, for searches; GW_PORT when absent
+// @param [-gwHost] {string} the gateway's host; localhost when absent
+// @param [-tpPort] {long} the tickerplant whose registered HDBs (.u.hdbList) are refreshed after a
+// write; without it, the HDB on HDB_PORT
+// @param [-tpHost] {string} the tickerplant's host; localhost when absent
+// @see .rag.insert
+// @see components/doc-ingest/README.md
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";

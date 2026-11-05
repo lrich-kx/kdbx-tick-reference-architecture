@@ -36,11 +36,13 @@
 // accept a `date` predicate.
 .api.partitionedTables:.catalog.partitioned;
 
-// Heavy columns: large per-row payloads (dense embedding vectors, sparse token
-// dicts) that bloat the wire and are useless to most callers (especially LLMs).
-// When a query projects ALL columns (empty `cols`) and hasn't opted in via
-// `includeHeavy`, .api.query drops these so the DB never ships them. Explicit
-// `cols` always win — list a heavy column there to get it regardless.
+// @kind data
+// @name .api.heavyCols
+// @category extension-point
+// @fileoverview Heavy columns, table -> columns: large per-row payloads (dense embedding vectors,
+// sparse token dicts) that bloat the wire and are useless to most callers (especially LLMs). When a
+// query projects all columns (empty `cols`) and has not opted in with `includeHeavy`, .api.query drops
+// them. Explicit `cols` always win. Empty here; a component (dual-mode) adds its columns.
 .api.heavyCols:(`symbol$())!();
 
 // Initialise from loaded schema files
