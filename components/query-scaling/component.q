@@ -26,20 +26,22 @@
 .comp.defaults[`REQ_TIMEOUT]:"90";                   // gateway request timeout, seconds (keep above QUERY_TIMEOUT)
 .comp.defaults[`MAX_QUEUE_DEPTH]:"100";              // requests the router queues when every worker is busy
 
-.comp.roles:flip `name`script`port`args`provides`expose`scale!flip (
-  (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `);
+.comp.roles:flip `name`script`port`args`provides`expose`scale`ready!flip (
+  // The QR is ready once it listens: gating it on its workers would deadlock on Kubernetes, where the QPs reach
+  // it through its Service (core/utils/metrics.q). Each QP reports its own readiness instead: registered.
+  (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `; ());
   (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";.res.when[`NO_PERSIST;("-noPersist";"1")]);
-    enlist `$"rdb-replica"; `internal; `RA_SCALE);
+    enlist `$"rdb-replica"; `internal; `RA_SCALE; ());
   // Maps the shared HDB root (registering with the leader RDB, which reloads it at EOD) and serves its own QP.
   (`HDB_N; "core/src/hdb.q"; (`PARALLEL_PORT_RANGE_START;3;1);
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
-    `$("hdb-store";"hdb-replica"); `internal; `RA_SCALE);
+    `$("hdb-store";"hdb-replica"); `internal; `RA_SCALE; ());
   // qp.q derives one peer per -<tier>Port in .catalog.tiers.
   (`QP_N; "components/query-scaling/src/qp.q"; (`PARALLEL_PORT_RANGE_START;3;2); ("-T";"$QUERY_TIMEOUT");
-    `symbol$(); `internal; `RA_SCALE);
+    `symbol$(); `internal; `RA_SCALE; (`q;".qp.registered"));
   (`REST_GW_N; "components/query-scaling/src/rest-gw.q"; "rp,$REST_PORT"; ("-analyticsDir";"$ANALYTIC_DIR");
-    enlist `$"rest-adapter"; `public; `REST_GW_COUNT));
+    enlist `$"rest-adapter"; `public; `REST_GW_COUNT; ()));
 
 // HDB_i starts after the end-of-day owner it registers with. The GW dials the QR at load, so it waits for it.
 .comp.needs:flip `role`arg`provides`optional`pair`wait!flip (

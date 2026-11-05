@@ -6,9 +6,10 @@
 #   stack.sh scale <SETTING>=<n> [--dry-run] [-e envfile]
 #
 #   up       resolve, install the stack in $PROCESS_LOG_DIR/.stack, start every instance not already running
-#            (after the ports it waits for), wait for every port, then report as status does
+#            (after the ports it waits for), then wait until every instance passes its ready check (or listens, when
+#            it has none), up to RA_READY_TIMEOUT seconds (120), and report [OK], [NOT READY] or [DEAD] for each
 #   down     stop the installed stack's instances, last first, and leave the watchdog pause flag (monitor.sh)
-#   status   [OK]/[DEAD] per installed instance; exits with the number dead
+#   status   [OK]/[DEAD] per installed instance (alive or not, as monitor.sh restarts it); exits with the number dead
 #   restart  stop and start one installed instance
 #   scale    re-resolve the installed stack with SETTING=n (RA_SCALE, REST_GW_COUNT, ...), then stop the instances it
 #            no longer has, restart those whose row changed, and start the new ones; --dry-run prints that and stops.
@@ -88,7 +89,7 @@ fi
 # Row fields -> F_* globals (TAB split without read, which would collapse empty columns).
 read_row() {
   local rest=$1 n
-  for n in NAME PORT AFTER ENV CMD; do
+  for n in NAME PORT AFTER ENV CMD READY; do
     printf -v "F_$n" %s "${rest%%"$TAB"*}"
     case $rest in *"$TAB"*) rest=${rest#*"$TAB"} ;; *) rest="" ;; esac
   done
@@ -159,6 +160,37 @@ start_row() {   # the row in F_*: wait for its AFTER ports, then start it unless
   echo $! > "$PID_DIR/$F_NAME"
   printf '  Started %-12s [%s]\n' "$F_NAME" "$F_PORT"
 }
+# The row in F_*: does it pass its ready check? (`q expr` asks the instance, `cmd line` runs with its environment,
+# `http path` GETs its port; with no check, it is ready once it listens.)
+ready_one() {
+  local p e envs kind val
+  p=$(port_digits "$F_PORT") || p=""
+  split_list "$F_READY"; kind=${LIST[0]:-}; val=$(expand_home "${LIST[1]:-}")
+  case $kind in
+    q)    [ -n "$p" ] && q "$RA_CORE/scripts/ready.q" -port "$p" -expr "$val" -q < /dev/null > /dev/null 2>&1 ;;
+    cmd)  split_list "$F_ENV"; envs=(); for e in ${LIST[@]+"${LIST[@]}"}; do envs+=("$(expand_home "$e")"); done
+          env ${envs[@]+"${envs[@]}"} sh -c "$val" < /dev/null > /dev/null 2>&1 ;;
+    http) [ -n "$p" ] && curl -sf -o /dev/null --max-time 5 "http://127.0.0.1:$p$val" ;;
+    *)    [ -z "$p" ] || (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null ;;
+  esac
+}
+# NAME...: wait until each passes its ready check or dies, RA_READY_TIMEOUT seconds in all, then report each as
+# [OK], [NOT READY] or [DEAD]; returns the number not OK
+wait_ready() {
+  local n p bad=0 deadline=$(( $(date +%s) + ${RA_READY_TIMEOUT:-120} ))
+  for n in "$@"; do
+    row_of "$n" || continue; p=$(port_digits "$F_PORT") || p=""
+    until ready_one; do alive_one "$F_NAME" "$p" && [ "$(date +%s)" -lt "$deadline" ] || break; sleep 1; done
+  done
+  sleep 1   # a process that dies right after it is ready shows as dead
+  for n in "$@"; do
+    row_of "$n" || continue; p=$(port_digits "$F_PORT") || p=""
+    if ! alive_one "$F_NAME" "$p"; then printf '  [DEAD]      %s\n' "$F_NAME"; bad=$((bad+1))
+    elif ready_one; then printf '  [OK]        %s\n' "$F_NAME"
+    else printf '  [NOT READY] %s\n' "$F_NAME"; bad=$((bad+1)); fi
+  done
+  return "$bad"
+}
 status() {
   local bad=0 line
   for line in "${ROWS[@]}"; do
@@ -205,13 +237,8 @@ case $action in
     if [ "${RA_SKIP_MODULE_CHECK:-0}" != 1 ]; then modules_present || exit 1; fi
     [ -f "$PAUSE" ] && rm -f "$PAUSE" && echo "  Cleared watchdog pause flag: $PAUSE"
     for line in "${ROWS[@]}"; do read_row "$line"; start_row || exit 1; done
-    # every instance listening (or dead), then the same report as status
-    for line in "${ROWS[@]}"; do
-      read_row "$line"; p=$(port_digits "$F_PORT") || continue
-      i=0; while [ "$i" -lt 60 ] && alive_one "$F_NAME" "$p" && ! wait_port "$p" 1; do i=$((i+1)); done
-    done
-    sleep 1
-    status || { echo "Some processes failed to start. See $PROCESS_LOG_DIR/startup.log" >&2; exit 1; } ;;
+    wait_ready $(for l in "${ROWS[@]}"; do printf '%s\n' "${l%%"$TAB"*}"; done) ||
+      { echo "Some instances are not ready. See $PROCESS_LOG_DIR/startup.log and their logs" >&2; exit 1; } ;;
 
   down)
     mkdir -p "$(dirname "$PAUSE")" 2>/dev/null && touch "$PAUSE" 2>/dev/null && echo "  Watchdog paused ($PAUSE); up clears it"
@@ -271,12 +298,10 @@ case $action in
       n=${l%%"$TAB"*}
       case " ${chg_n[*]} ${start_n[*]} " in *" $n "*) read_row "$l"; start_row || exit 1 ;; esac
     done
-    for n in ${chg_n[@]+"${chg_n[@]}"} ${start_n[@]+"${start_n[@]}"}; do
-      row_of "$n"; p=$(port_digits "$F_PORT") || continue
-      i=0; while [ "$i" -lt 60 ] && alive_one "$F_NAME" "$p" && ! wait_port "$p" 1; do i=$((i+1)); done
-    done
-    sleep 1
-    status || { echo "Some processes failed to start. See $PROCESS_LOG_DIR/startup.log" >&2; exit 1; } ;;
+    { [ ${#chg_n[@]} -eq 0 ] && [ ${#start_n[@]} -eq 0 ]; } ||
+      wait_ready ${chg_n[@]+"${chg_n[@]}"} ${start_n[@]+"${start_n[@]}"} ||
+      { echo "Some instances are not ready. See $PROCESS_LOG_DIR/startup.log and their logs" >&2; exit 1; }
+    status > /dev/null || { status; echo "Some processes are not running. See $PROCESS_LOG_DIR/startup.log" >&2; exit 1; } ;;
 
   restart)
     row_of "$target" || { echo "Unknown instance: $target (this stack has: $(for l in "${ROWS[@]}"; do printf '%s ' "${l%%"$TAB"*}"; done))" >&2; exit 1; }

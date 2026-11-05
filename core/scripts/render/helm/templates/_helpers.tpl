@@ -58,6 +58,13 @@ containers:
       httpGet:
         path: {{ index $i.ready 1 | quote }}
         port: q
+{{- else if and $i.ready (eq (index $i.ready 0) "q") }}
+    readinessProbe:
+      exec:
+        command: ["q", {{ printf "%s/core/scripts/ready.q" $root.Values.raHome | quote }}, "-port", {{ int $i.port | toString | quote }}, "-expr", {{ index $i.ready 1 | quote }}, "-q"]
+      periodSeconds: 2
+      timeoutSeconds: 5
+      failureThreshold: 60
 {{- else if and $i.ready (eq (index $i.ready 0) "cmd") }}
     readinessProbe:
       exec:

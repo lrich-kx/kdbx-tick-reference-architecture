@@ -43,9 +43,11 @@ extrasOf:{[r] t:" " sv (r`cmd),(value r`env),(r`mounts),r`ready; extras where {[
 
 // ---- compose -------------------------------------------------------------------------------------------
 dollar:{ssr[x;"$";"$$"]};                             // compose interpolates $; keep literal
-// `ready (`cmd;"...") is a command run in the container; the q and http forms are not rendered here.
-healthOf:{[r] rd:r`ready; $[(2=count rd)&"cmd"~first rd;
-  ("    healthcheck:";"      test: [\"CMD-SHELL\", ",(jq dollar last rd),"]";
+// `ready (`cmd;"...") is a command run in the container; (`q;expr) runs core/scripts/ready.q against the instance's
+// own port, as the bash runner and Helm do. The http form is not rendered here.
+healthOf:{[r] rd:r`ready; t:$[2<>count rd;();"cmd"~first rd;("CMD-SHELL";last rd);
+    ((1#"q")~first rd)&not null r`port;("CMD";(),"q";raHome,"/core/scripts/ready.q";"-port";string r`port;"-expr";last rd;"-q");()];
+  $[count t;("    healthcheck:";"      test: [",(", " sv jq each dollar each t),"]";
    "      interval: 2s";"      timeout: 5s";"      retries: 60");()]};
 healthy:{[n] 0<count healthOf svcs (svcs`name)?n};
 // public: on every interface; loopback: on 127.0.0.1 only, reachable from the host but not the network

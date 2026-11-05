@@ -105,6 +105,8 @@ the component and row at fault and what to change. Core is always included; `-ex
 after every `-components` entry. Run `-show` without your add-on first: it lists the role names, flags and
 exposures you can extend.
 
+**Readiness.** An instance reports its own readiness in `ready`; `stack.sh up` waits for every check, and Compose and Helm run it as a healthcheck and a readiness probe (see [Readiness](#readiness)).
+
 **Scaling a running stack.** `stack.sh scale RA_SCALE=4` re-resolves and applies; on Compose and Helm, re-render and apply (see [Scaling](#scaling-a-running-stack)).
 
 **Where things run. `loopback` means 127.0.0.1 on Compose, and cluster-internal on Helm; on the bash
@@ -246,8 +248,8 @@ stack registers itself with the process that must know about it, over a connecti
 the declaring component, then every component whose needs or extensions changed the instance. `-out <dir>`
 writes the same rows, TAB-separated, with lists separated by `\x1f`:
 
-- `stack.tsv`: `NAME PORT AFTER ENV CMD` in start order, `ENV` holding `RA_EXT_<NAME>`, `RA_EXT_ALL` and the
-  instance's env. The bash runner reads it.
+- `stack.tsv`: `NAME PORT AFTER ENV CMD READY` in start order, `ENV` holding `RA_EXT_<NAME>`, `RA_EXT_ALL` and
+  the instance's env, `READY` the `ready` check's kind and value. The bash runner reads it.
 - `stack.env`: `K=V` for every runtime setting. `stack.modules`: the declared KDB-X modules.
 - `stack.json`: `instances`, `env`, `hostMode`, `components`, `modules`, `extras`. Each instance has
   `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
@@ -276,7 +278,7 @@ for each.
 | Target | Output |
 |---|---|
 | Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`) |
-| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from `stack.env` and ENV; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) ``; `image` from the instance's, else `-image`; the repo, licence and data volume |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from `stack.env` and ENV; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, licence and data volume |
 | `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; readiness from `ready`; each Deployment's image from the instance's, else `-image`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
 
 Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
@@ -297,6 +299,27 @@ kdbx-docker's README documents no `kdbx-q-cuvs` tag: that one follows its build 
 either: an add-on that runs Dashboards builds one `FROM` it with the same layout and sets `image` to it.
 With `-filesInImage 1`, an instance on its own image gets no ConfigMaps either, so that image must hold the
 add-on's files too.
+
+### Readiness
+
+An instance is ready when its own `ready` check passes; one with no check is ready once it listens. Each process
+reports about itself, and never on a peer reaching it: the QR's readiness is that it listens, because the QPs
+reach it through its Service, and gating it on its workers would deadlock on Kubernetes (`core/utils/metrics.q`).
+A QP is ready once the QR has acknowledged its registration (`.qr.register` replies `.qp.ack`, which sets
+`.qp.registered`), so query-scaling's `QP_N` row has `` (`q;".qp.registered") ``; when dual-mode is scaled, its
+vector workers' QPs (`DM_VECTOR_QPS`) also need `vectorCapable` in the capabilities the QR acknowledged.
+
+| Form | Bash runner | Compose | Helm |
+|---|---|---|---|
+| `` (`q;expr) `` | `q core/scripts/ready.q -port P -expr expr` | that command, as a `healthcheck` | that command, as an `exec` readiness probe |
+| `` (`cmd;line) `` | `sh -c line`, with the instance's environment | `CMD-SHELL line` | `sh -c line` |
+| `` (`http;path) `` | `curl` on the instance's port | not rendered | an `httpGet` probe |
+
+`core/scripts/ready.q` asks the instance on its own port for `expr` and exits 0 only on `1b`. `stack.sh up`
+starts every instance, then waits until each passes its check or dies, `RA_READY_TIMEOUT` seconds (120) in all,
+and prints `[OK]`, `[NOT READY]` or `[DEAD]` for each; it exits 1 unless all are OK. `scale` waits the same way for
+what it started. `status` reports only whether each process is alive, as `monitor.sh` restarts it. On Compose a
+dependant of an instance with a check waits for it to be healthy (`service_healthy`).
 
 ### Scaling a running stack
 

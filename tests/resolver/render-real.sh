@@ -69,3 +69,29 @@ EOF
   [ $? -eq 0 ] || fails=$((fails+1))
 done
 [ $fails -eq 0 ] && echo "PASS  image per instance" || { echo "FAIL  image per instance"; exit 1; }
+
+# readiness: each QP's `ready (`q; ".qp.registered") is its Compose healthcheck and its Helm readiness probe, both
+# running core/scripts/ready.q on its own port; the QR has none (it stays shallow: core/utils/metrics.q)
+d="$HERE/out/render/iw-qs2-service"; o="$d/ready"; rm -rf "$o"; mkdir -p "$o/helm"
+"$Q" "$RA_HOME/core/scripts/render.q" -in "$d" -target compose -out "$o" -image kdbx-ra:dev < /dev/null >/dev/null &&
+"$Q" "$RA_HOME/core/scripts/render.q" -in "$d" -target helm -out "$o/helm" -image kdbx-ra:app < /dev/null >/dev/null &&
+helm template x "$RA_HOME/core/scripts/render/helm" -f "$o/helm/values.json" > "$o/helm/manifests.yaml" &&
+python3 - "$o" <<'EOF'
+import sys, yaml
+o = sys.argv[1]
+comp = yaml.safe_load(open(o + "/compose.yaml"))["services"]
+helm = {m["metadata"]["name"]: m["spec"]["template"]["spec"]["containers"][0].get("readinessProbe", {})
+        for m in yaml.safe_load_all(open(o + "/helm/manifests.yaml")) if m and m["kind"] == "Deployment"}
+want = lambda port: ["q", "/opt/ra/core/scripts/ready.q", "-port", str(port), "-expr", ".qp.registered", "-q"]
+ok = True
+for svc, port in (("qp-0", 5042), ("qp-1", 5045)):
+    c = comp[svc].get("healthcheck", {}).get("test") == ["CMD"] + want(port)
+    h = helm[svc].get("exec", {}).get("command") == want(port)
+    ok &= c and h
+    print(("  ok    " if c and h else "  FAIL  ") + f"{svc}: compose healthcheck {c}, helm readiness probe {h}")
+q = "healthcheck" not in comp["qr"] and "tcpSocket" in helm["qr"]
+ok &= q
+print(("  ok    " if q else "  FAIL  ") + "qr: no healthcheck on compose, a tcpSocket probe on helm")
+sys.exit(0 if ok else 1)
+EOF
+[ $? -eq 0 ] && echo "PASS  readiness rendered" || { echo "FAIL  readiness rendered"; exit 1; }

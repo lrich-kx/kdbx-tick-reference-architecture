@@ -148,6 +148,14 @@ DB_CONNECTIONS:([handle:`int$()] tier:`$(); host:(); port:(); alive:`boolean$())
 // ── Connections to QR and GW ────────────────────────────────────────────
 QR_H:0N; GW_H:0N;
 
+// @desc Registered with the QR: set by the QR's reply to .qr.register (with the capabilities it
+// recorded), cleared when the QR connection drops. The QP's `ready check reads it.
+.qp.registered:0b; .qp.ackCaps:`symbol$();
+.qp.ack:{[caps]
+    .qp.registered:1b; .qp.ackCaps:(),caps;
+    .log.info[("The QR routes to this worker (caps: %s)"; $[count .qp.ackCaps; " " sv string .qp.ackCaps; "none"])];
+ };
+
 // ── Extension point ──────────────────────────────────────────────────────
 .ra.extend[];
 
@@ -158,16 +166,38 @@ GW_H:.qp.connectWithRetry["GW"; .cli.host`gwHost; first CLI_ARGS[`gwPort]; 10];
 .log.info[("Connected to GW on port [%s]";first CLI_ARGS[`gwPort])];
 
 .hooks.pc[`qpPeers]:{[h]
-    if[h~QR_H; .log.warn["Lost connection to QR"]; QR_H::0N];
+    if[h~QR_H; .log.warn["Lost connection to QR"]; QR_H::0N; .qp.registered:0b];
     if[h~GW_H; .log.warn["Lost connection to GW"]; GW_H::0N];
     if[h in exec handle from DB_CONNECTIONS;
         .log.warn[("Lost connection to DB peer: %s";string DB_CONNECTIONS[h;`tier])];
-        DB_CONNECTIONS[h;`alive]:0b];
+        DB_CONNECTIONS[h;`alive]:0b;
+        // Redial at once: a query timeout (-T) closes a handle to a peer that is still there. If the peer
+        // is gone (a scale-down can remove HDB_i before QP_i), this worker can't serve: it leaves the QR,
+        // which re-queues what it sent here, and registers again once every peer is back (timer, below).
+        row:DB_CONNECTIONS h;
+        newH:@[hopen; (.tls.dial[row`host; row`port]; 500); {0N}];
+        $[not null newH;
+            [delete from `DB_CONNECTIONS where handle=h;
+             `DB_CONNECTIONS upsert (newH; row`tier; row`host; row`port; 1b);
+             .log.info[("Reconnected to DB peer %s:%s"; string row`tier; row`port)]];
+          not null QR_H;
+            [.log.warn["DB peer gone: leaving the QR until every DB peer is back"];
+             @[hclose; QR_H; ::]; QR_H::0N; .qp.registered:0b];
+          ::]];
  };
 
-// @desc Reconnect lost handles, re-probe capabilities every tick and re-register on change
+// @desc Reconnect lost handles (DB peers first: the QP registers only with all of them), re-probe
+// capabilities every tick and re-register on change
 .timer.funcs[`qpReconnect]:{[]
-    if[null QR_H;
+    dead:select from DB_CONNECTIONS where not alive;
+    {[row]
+        newH:@[hopen; .tls.dial[row`host; row`port]; {0N}];
+        if[not null newH;
+            delete from `DB_CONNECTIONS where handle=row`handle;
+            `DB_CONNECTIONS upsert (newH; row`tier; row`host; row`port; 1b);
+            .log.info[("Reconnected to DB peer %s:%s"; string row`tier; row`port)]];
+     } each 0!dead;
+    if[(null QR_H) and all exec alive from DB_CONNECTIONS;
         QR_H::@[hopen; .tls.dial[.cli.host`qrHost; first CLI_ARGS[`qrPort]]; {.log.warn["QR reconnect failed: ",x]; 0N}];
         if[not null QR_H;
             .qp.caps:.qp.probeCaps[];
@@ -178,14 +208,6 @@ GW_H:.qp.connectWithRetry["GW"; .cli.host`gwHost; first CLI_ARGS[`gwPort]; 10];
         GW_H::@[hopen; .tls.dial[.cli.host`gwHost; first CLI_ARGS[`gwPort]]; {.log.warn["GW reconnect failed: ",x]; 0N}];
         if[not null GW_H; .log.info["Reconnected to GW"]];
     ];
-    dead:select from DB_CONNECTIONS where not alive;
-    {[row]
-        newH:@[hopen; .tls.dial[row`host; row`port]; {0N}];
-        if[not null newH;
-            delete from `DB_CONNECTIONS where handle=row`handle;
-            `DB_CONNECTIONS upsert (newH; row`tier; row`host; row`port; 1b);
-            .log.info[("Reconnected to DB peer %s:%s"; string row`tier; row`port)]];
-     } each 0!dead;
     caps:.qp.probeCaps[];
     if[(not (asc caps)~asc .qp.caps) and not null QR_H;
         .qp.caps:caps;
@@ -216,4 +238,4 @@ system"t 5000";
             raze .metrics.gl[`qp_db_connection_alive;"Per-peer DB connection alive flag."]'[peerLbl; exec alive from DB_CONNECTIONS]]
     )
  };
-.metrics.ready:{[] (not null QR_H) and (0<count DB_CONNECTIONS) and all exec alive from DB_CONNECTIONS};
+.metrics.ready:{[] .qp.registered and (0<count DB_CONNECTIONS) and all exec alive from DB_CONNECTIONS};

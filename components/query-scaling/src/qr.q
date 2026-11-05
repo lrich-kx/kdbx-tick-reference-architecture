@@ -57,6 +57,7 @@ MAX_QUEUE_DEPTH:100^"J"$getenv`MAX_QUEUE_DEPTH;
     if[.z.w in exec handle from WORKERS; if[WORKERS[.z.w;`alive]; inf:WORKERS[.z.w;`inflight]]];
     `WORKERS upsert (.z.w; `int$cfg`port; cfg`procName; `int$cfg`rdbPort; `int$cfg`hdbPort; caps; 1b; inf);
     .log.info[("QP registered: %s on port %d (caps: %s)"; string cfg`procName; `long$cfg`port; $[count caps; " " sv string caps; "none"])];
+    neg[.z.w] (`.qp.ack; caps); neg[.z.w][];          / the QP's readiness: it is routable
     .qr.i.drain[];
  };
 

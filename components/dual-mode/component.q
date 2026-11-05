@@ -48,13 +48,16 @@
   c:.res.env`VECTOR_HDB_COUNT; n:("J"$.res.env`RA_SCALE)&$[count c;0^"J"$c;0W];
   " " sv {"HDB_",string x} each til n};
 .comp.defaults[`DM_WRITER_HDBS]:{[] v:" " vs .res.env`DM_VECTOR_HDBS; " " sv $[(1#"1")~.res.env`INDEX_PER_HDB;v;1#v]};
+// The vector workers' QPs, which report their readiness when scaled: QP_i for each vector HDB_i.
+.comp.defaults[`DM_VECTOR_QPS]:{[] $[.dm.scaled[];ssr[.res.env`DM_VECTOR_HDBS;"HDB_";"QP_"];""]};
 
 .comp.catalog:enlist "components/dual-mode/src/catalog-ext.q";
 // The text-contract schemas (content, vectors) join SCHEMA_DIR, whoever set it
 .comp.schemas:enlist "components/dual-mode/schemas";
 
 // Every HDB gets hdb-ext.q, with -buildIndex on the vector ones and -vectorWriter on the writer(s).
-// Readiness: when scaled, a worker advertising vectorCapable, asked of the router; otherwise the core HDB.
+// Readiness: when scaled, each vector worker's QP once the QR has it as vectorCapable (each process reports its
+// own readiness; the QR stays shallow); otherwise the core HDB once its index is loaded.
 .comp.extend:flip `role`load`args`when`ready!flip (
   (`GW;               enlist "components/dual-mode/src/gw-ext.q";    ();                     `;           ());
   (`BATCH;            enlist "components/dual-mode/src/batch-ext.q"; ();                     `;           ());
@@ -63,7 +66,7 @@
   (`HDB`HDB_N;        enlist "components/dual-mode/src/hdb-ext.q";   ();                     `;           ());
   ("$DM_VECTOR_HDBS"; ();                                            ("-buildIndex";"1");    `;           ());
   ("$DM_WRITER_HDBS"; ();                                            ("-vectorWriter";"1");  `;           ());
-  (`QR;               (); (); `DM_SCALED;   (`q;"0<count select from WORKERS where alive, {`vectorCapable in x} each caps"));
+  ("$DM_VECTOR_QPS";  (); (); `DM_SCALED;   (`q;".qp.registered and `vectorCapable in .qp.ackCaps"));
   (`HDB;              (); (); `DM_UNSCALED; (`q;"1b~.hdb.capability[`vectorCapable]")));
 
 // Reader index links: a vector worker HDB that is not the writer links its index to HDB_0's at start-up

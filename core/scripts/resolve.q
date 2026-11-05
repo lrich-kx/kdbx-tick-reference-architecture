@@ -318,7 +318,8 @@
   if[not `out in key a;:(::)];
   od:first a`out; US:.res.US;
   system "mkdir -p \"",od,"\"";
-  .res.wr[od,"/stack.tsv";"\t" sv' flip (string T`name;T`port;US sv' string T`wait;{.res.US sv {(string x),"=",y}'[key x;value x]} each T`env;US sv' T`cmd)];
+  .res.wr[od,"/stack.tsv";"\t" sv' flip (string T`name;T`port;US sv' string T`wait;{.res.US sv {(string x),"=",y}'[key x;value x]} each T`env;US sv' T`cmd;
+    {.res.US sv .res.s each .res.xpv x} each T`ready)];                 // READY: kind and value, $VAR expanded
   // The stack's runtime settings: every name a .comp.defaults declares. q processes read
   // several with getenv (PROCESS_LOG_DIR, LOG_LEVEL, CATALOG_FILE, ...), so a target that does not inherit a
   // shell, such as a container, gets them from here. $RA_HOME in a value is still symbolic.
