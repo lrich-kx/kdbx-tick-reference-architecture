@@ -104,6 +104,8 @@ Its ports are the component's defaults (`GW_PORT` 5013, `MCP_PORT` 8000); edit t
 stack's differ, and set `image` to where you pushed `mcp.Dockerfile`'s image. A static
 manifest rather than a second chart: it is one Deployment whose only inputs are those two
 names and two ports, and a chart would add a release to manage for no extra choice.
+`tests/resolver/helm-live.sh mcp` applies it on a k3d cluster beside the rendered chart and makes a
+`kdbx_query` tool call through it against the GW.
 
 **Image.** `mcp.Dockerfile` builds on kdbx-docker's `kdbx-pykx` (the same pinned tag as the
 core Dockerfile's `app-pykx`): its Python 3.12 and PyKX match the KDB-X version, and it reads

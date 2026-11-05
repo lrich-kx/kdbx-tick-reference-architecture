@@ -7,6 +7,8 @@
 #
 # Usage: bash tests/resolver/helm-live.sh [stack] [extra-component-dir...]
 #   e.g. the sample add-on, whose files reach the pods as ConfigMaps: helm-live.sh iw tests/resolver/fixtures/probe
+#   A stack with the mcp component (helm-live.sh mcp) also applies components/mcp/k8s/mcp.yaml beside the chart
+#   and makes a kdbx_query tool call through it, against the GW.
 #   KEEP=1 leaves the cluster and release running. The cluster's kubeconfig is written under out/, so
 #   ~/.kube/config and its current context are never touched.
 
@@ -73,6 +75,21 @@ live_probe "$OUT" "$GWP" "$RESTP"
 for d in $want; do k logs "deploy/$d" --all-containers --prefix 2>/dev/null; done > "$OUT/logs.txt"
 live_no_errors "$OUT/logs.txt"
 live_addon "$OUT" "$GWP" "$OUT/logs.txt"
+
+# The MCP server is not q, so the chart has no row for it: its own manifest goes beside the release
+if python3 -c "import json,sys;sys.exit('mcp' not in json.load(open('$OUT/stack.json'))['components'])"; then
+  echo "── MCP: components/mcp/k8s/mcp.yaml ──"
+  MCP_IMAGE=kdbx-ra:mcp; MCP_LOCAL=${MCP_LOCAL_PORT:-18000}
+  docker build -q --target mcp -t "$MCP_IMAGE" -f "$RA_HOME/components/mcp/mcp.Dockerfile" "$RA_HOME/components/mcp/kdb-x-mcp-server" >/dev/null \
+    && k3d image import "$MCP_IMAGE" -c "$CLUSTER" >/dev/null 2>&1; check $? "built $MCP_IMAGE and imported it"
+  k apply -f "$RA_HOME/components/mcp/k8s/mcp.yaml" >/dev/null && k rollout status deploy/mcp --timeout 180s >/dev/null 2>&1
+  check $? "the MCP Deployment is ready (its /ready probe: the GW round-trip works)"
+  k port-forward svc/mcp "$MCP_LOCAL:8000" >/dev/null 2>&1 & pf="$pf $!"
+  i=0; until nc -z localhost "$MCP_LOCAL" 2>/dev/null || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
+  MCP_URL="http://127.0.0.1:$MCP_LOCAL/mcp"; . "$RA_HOME/components/mcp/tests/mcp-lib.sh"
+  mcp_probe
+  k logs deploy/mcp > "$OUT/mcp.log" 2>&1
+fi
 kill $pf 2>/dev/null
 
 if [ "${KEEP:-0}" = 1 ]; then echo "kept: KUBECONFIG=$KUBECONFIG; k3d cluster delete $CLUSTER"

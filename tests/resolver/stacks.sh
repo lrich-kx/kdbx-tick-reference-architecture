@@ -19,6 +19,7 @@ stack_components() {
     iw-qs3-dm-gpu) echo "intraday-writedown,query-scaling,dual-mode,gpu" ;; # 6
     dm)            echo "dual-mode" ;;                                     # 8
     di)            echo "doc-ingest" ;;                                    # render-real only (no reference)
+    mcp)           echo "mcp" ;;                                           # helm-live's MCP case (no reference)
     *) echo "unknown stack $1" >&2; return 1 ;;
   esac
 }
