@@ -2,10 +2,11 @@
 //
 //   q core/scripts/doclint.q -contract <dir>/contract [-components c,...]
 //
-// Runs at catalog time only (tests/resolver/catalog.sh), on the tables resolve.q -catalog -out <dir> saves; the
+// Runs at catalog time only (tests/resolver/catalog.sh), on the tables resolve.q -contract <dir> saves; the
 // resolver never loads it, so only this script needs kx.ax. It reads comments with kx.ax's qdoc parser, as aimeta
-// does, with @capability registered in its tagmap. It checks structure, not prose, for the roles and extension
-// rows of the components named (-components; default, every component in the contract):
+// does, with @capability and @needs registered in its tagmap (core/scripts/qdoc.q). It checks structure, not
+// prose, for the roles and extension rows of the components named (-components; default, every component in the
+// contract):
 //   0. each of their scripts and extension files has a header: a leading comment block with @kind script or
 //      @kind extension, and an @name that is its path in the repo (an add-on's file, given by absolute path,
 //      names its path in the add-on);
@@ -19,21 +20,23 @@
 //   5. each component's README.md opens with the section ## In a stack: its first ## heading, holding the
 //      bullets - **Purpose:**, - **External capabilities:** and - **Qualities:**, in that order, each with
 //      text. A component in the repo must have a README; an add-on's is checked when it has one.
+//   6. every @needs sits directly below the @param of the flag it fills, and is well formed (core/scripts/needs.q
+//      reads it, as the catalog step does to generate needs.q);
+//   7. every capability an @needs names is provided by some role in the contract.
 // One-letter flags are q's own options (-p, -T, -s, -E) and -procName is the resolver's, read by core/utils/main.q,
 // so neither needs an @param. Exits 0, or 1 after printing "doclint: <file>: <problem>" for each problem.
 
-qdoc:use `kx.ax.qdoc;
-QD:qdoc`qd;
-.lint.tags:enlist `$"@capability";
-.lint.S:QD[`i;`addTagmap] `write`docprivate`docempty`doctodo`recursive`checkParams`resolve`preprocessors`tagmap!
-  (0b;1b;1b;1b;1b;1b;`table;`DATATYPE`FILE`FUNCTION`INJECT`README;.lint.tags!.lint.tags);
+.lint.here:{[] f:string .z.f; if[not "/"=first f;f:(first system "pwd"),"/",f]; (last where f="/")#f}[];
+system "l ",.lint.here,"/qdoc.q";                                          // kx.ax's parser, as QD and .qd.*
+system "l ",.lint.here,"/needs.q";                                         // the @needs reader the catalog step uses
 
 .lint.errs:();
+.lint.ne:(`symbol$())!();                                                  // each component's @needs problems
 .lint.err:{[f;m] .lint.errs,:enlist f,": ",m};
 
 // ---- reading a file ------------------------------------------------------------------------------------------------
 .lint.isComment:{[l] l:trim l; (0<count l)&"/"=first l};
-.lint.blocks:{[c] first QD[`lib;`genTagBlocks][.lint.S; c]};                 // contents -> one tag table each
+.lint.blocks:.qd.blocks;                                                   // contents -> one tag table each
 // a tag's values, one string per occurrence, its lines joined
 .lint.vals:{[t;tag] if[not 98h=type t;:()]; k:`$"@",tag; {" " sv trim each $[10h=type x;enlist x;x]} each exec lines from t where tagType=k};
 .lint.has:{[l;s] any l~\:s};                                                // string s is an item of list l
@@ -90,8 +93,11 @@ QD:qdoc`qd;
   f:string .z.f; if[not "/"=first f;f:(first system "pwd"),"/",f];
   .lint.home:{(last where x="/")#x}/[3;f];
   c:get hsym `$first a`contract;
-  .lint.R:c`roles; .lint.N:c`needs; .lint.X:c`extend;
+  .lint.R:c`roles; .lint.X:c`extend;
   .lint.D:$[`dirs in key c;c`dirs;(`symbol$())!()];
+  // the needs, read from the sources as the catalog step reads them (a contract saved with -contract has none)
+  .lint.N:raze {[x] b:.needs.build[.qd.block;.lint.home;.lint.D x;.needs.srcs[.lint.home;select from .lint.R where comp=x;select from .lint.X where comp=x]];
+    .lint.ne[x]:b`errors; update comp:x from b`needs} each key .lint.D;
   conv:$[`components in key a;`$"," vs first a`components;distinct (key .lint.D),(.lint.R`comp),(.lint.N`comp),.lint.X`comp];
   R:select from .lint.R where comp in conv; N:select from .lint.N where comp in conv; X:select from .lint.X where comp in conv;
   files:distinct (.lint.rel each R`script),.lint.rel each raze .lint.paths each X`load;
@@ -131,6 +137,14 @@ QD:qdoc`qd;
     have:distinct raze {h:.lint.parse[x]`header; $[()~h;();.lint.first each .lint.vals[h;"capability"]]} each fs;
     if[not .lint.has[have;string k];
       .lint.err[first fs;"`",(string k)," is provided by ",(", " sv string provs)," but no @capability in ",(", " sv fs)," says what it means"]]} each caps;
+
+  // 6. every @needs is below a flag's @param and well formed
+  {[x] {.lint.err[.lint.rel x 0;x 1]} each .lint.ne x} each conv;
+
+  // 7. every capability needed is provided by some role
+  pv:distinct raze .lint.R`provides;
+  {[pv;n] if[not (n`provides) in pv;
+    .lint.err[.lint.rel .needs.unrec[.lint.home;.lint.D n`comp;n`file];"@needs ",(string n`provides)," on ",(n`arg),": no role in the catalog provides ",(string n`provides),"; name a capability a role provides, or add the role that provides it"]]}[pv] each N;
 
   // 5. the README's opening section
   // with no -components, also every component directory the contract leaves out (_template, deploy)

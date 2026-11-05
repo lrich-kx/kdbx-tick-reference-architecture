@@ -9,6 +9,7 @@
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
 // @param [-tpPort] {long} the tickerplant to register with for end-of-day reloads; the HDB registers
 // again when that connection drops
+// @needs tickerplant
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @capability hdb serves queries on the partitioned history, and reloads it on .hdb.reload or
 // .hdb.refresh

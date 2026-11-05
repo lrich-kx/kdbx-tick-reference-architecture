@@ -8,8 +8,10 @@
 // define the REST endpoints (.endpoints), whose handlers call .restgw.query. Extension files load after
 // the REST bootstrap and before the timer starts.
 // @param -rdbPort {long[]} the ports of the rdb tier
+// @needs rdb
 // @param [-rdbHost] {string[]} their hosts; localhost when absent
 // @param -hdbPort {long[]} the ports of the hdb tier
+// @needs hdb
 // @param [-hdbHost] {string[]} their hosts; localhost when absent
 // @param -analyticsDir {string} the directory of REST analytics files (.q); not read with -noRest 1
 // @param [-noRest] {long} 1: no REST listener, when a REST adapter pool serves HTTP instead

@@ -233,7 +233,8 @@ A component is attachable when it satisfies all of the following.
 
 `components/<name>/component.q` declares, as plain q: `.comp.name`, `.comp.requires`,
 `.comp.core`, `.comp.modules` and `.comp.version`, then the component's tables
-(`.comp.roles`, `.comp.needs`, `.comp.extend`), its catalog files and its setting defaults.
+(`.comp.roles`, `.comp.extend`), its catalog files and its setting defaults. Its needs are `@needs` lines in
+its scripts' qdoc, which `core/scripts/catalog.sh` compiles into `needs.q` beside it.
 [ADDONS.md](ADDONS.md) is the format. The resolver reads it; nothing it defines reaches a process.
 
 The version fields version the contract. `core/VERSION` (semver, exposed to every process
@@ -264,7 +265,7 @@ them; it never edits a core file.
 | Catalog | `config/catalog.q` (mandatory, see §9.4): `.catalog.tiers` appended by tier-adding components, `.catalog.validators` for component rules, `.catalog.roles` for component table roles | intraday-writedown, dual-mode |
 | FH | `.fh.upsert.*` namespace loaded from `FH_ANALYTIC_DIR` | samples only |
 | RTE | registration API (`.rte.addEnrichment/.rte.addSubscription/.rte.pub`) and the `<X>Raw` → `.rte.enrich.<X>` convention, both supported | samples only |
-| Stack | rows in the component's `.comp.roles`, `.comp.needs` and `.comp.extend` ([ADDONS.md](ADDONS.md)); the resolver turns them into command lines and `-ext` lists | every component |
+| Stack | rows in the component's `.comp.roles` and `.comp.extend`, and `@needs` in its scripts ([ADDONS.md](ADDONS.md)); the resolver turns them into command lines and `-ext` lists | every component |
 
 ### 5.3 Self-containment rules
 

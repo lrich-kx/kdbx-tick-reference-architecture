@@ -10,11 +10,13 @@
 // files load after the collections are loaded and before the timer starts.
 // @param -hdbDir {string} the HDB root the partitions are written to; HDB_DIR when absent
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
-// @param -gwPort {long} the gateway's port, for searches; GW_PORT when absent
-// @param [-gwHost] {string} the gateway's host; localhost when absent
 // @param [-tpPort] {long} the tickerplant whose registered HDBs (.u.hdbList) are refreshed after a
 // write; without it, the HDB on HDB_PORT
+// @needs tickerplant
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
+// @param -gwPort {long} the gateway's port, for searches; GW_PORT when absent
+// @needs gateway
+// @param [-gwHost] {string} the gateway's host; localhost when absent
 // @see .rag.insert
 // @see components/doc-ingest/README.md
 

@@ -40,14 +40,9 @@
      "-idbDir";"$IDB_DIR";"-role";"chained";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `rdb; `symbol$(); 0b));
 
-// The IDB must be live before the first flush signal, so the writedown RDB waits for it. gw-ext.q reads
-// -idbPort, so the GW needs the IDB too.
-.comp.needs:flip `role`arg`provides`many`wait!flip (
-  (`RDB;         "-tpPort";  `tickerplant;  0b; 1b);
-  (`RDB;         "-idbPort"; `idb;          0b; 1b);
-  (`CHAINED_RDB; "-tpPort";  `tickerplant;  0b; 1b);
-  (`GW;          "-idbPort"; `idb;          0b; 1b));
-
+// Needs come from the @needs in the scripts and extension files (needs.q, generated): rdb-writedown.q's
+// -idbPort makes the writedown RDB wait for the IDB, which must be live before the first flush signal, and
+// gw-ext.q's makes the GW need it too.
 .comp.extend:flip `role`load!flip (
   (`TP;          enlist "components/intraday-writedown/src/tp-ext.q");
   (`RDB;         enlist "components/intraday-writedown/src/rdb-writedown.q");

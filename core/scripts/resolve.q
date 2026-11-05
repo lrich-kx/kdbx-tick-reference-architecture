@@ -4,10 +4,13 @@
 //                            [-scale n] [-hostMode local|service]
 //
 // Loads core/component.q, each component's component.q (the -components closure over .comp.requires, then
-// each -extra dir) and unions their .comp.roles, .comp.needs and .comp.extend tables in that order. Then it
+// each -extra dir) with the needs.q generated beside it from its scripts' @needs (core/scripts/needs.q; a stale
+// one is refused), and unions their .comp.roles, .comp.needs and .comp.extend tables in that order. Then it
 // composes the settings (each .comp.defaults, overridden by the environment), expands every instance, fills
 // its needs, binds the extensions, validates, and writes stack.tsv, stack.env, stack.modules
 // and stack.json into <dir>; -show prints the resolved stack (-show settings, the settings and their source).
+// -contract <dir> saves the unioned tables to <dir>/contract without reading any needs.q, for the catalog step
+// (core/scripts/catalog.sh), which regenerates them.
 // Exits 0, or 1 with "resolve: <message>" on stderr.
 
 .res.fail:{-2 "resolve: ",x; exit 1};
@@ -92,8 +95,9 @@
 // load one component.q, check its core version, take its tables; returns its .comp.requires
 .res.loadc:{[c;f;dir;core]
   .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:.comp.schemas:();
-  .comp.roles:.comp.needs:.comp.extend:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
+  .comp.roles:.comp.needs:.comp.extend:.comp.needsFrom:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
   .comp.dir:dir; .res.ld f;
+  if[not ()~.comp.needs;.res.fail "component ",(.res.s c),": ",f," sets .comp.needs, but needs come from the scripts now: put each one as an @needs line right below its flag's @param, in the script or extension file that reads the flag, and run core/scripts/catalog.sh"];
   if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name];
   cc:.res.s .comp.core;
   if[not .res.semver cc;.res.fail "component ",(string c),": ",f," lacks a semver .comp.core:\"x.y.z\" (the core it was written against)"];
@@ -106,11 +110,21 @@
     .res.fail "component ",(string c),", .comp.schemas row ",(string first b)," (",(sd first b),"): not a directory; name one relative to the repo root, or absolute (.comp.dir,\"/schemas\")"];
   .res.man[c]:`requires`modules`dir`defaults`catalog`schemas!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog;
     {$["/"=first x;x;"$RA_HOME/",x]} each sd);
+  // its needs: the generated needs.q beside component.q, refused when a header it was read from has changed
+  rt:.res.table[c;`roles;.comp.roles]; xt:.res.table[c;`extend;.comp.extend];
+  if[not .res.contractOnly;.res.needs[c;dir;rt;xt]];
   // (not ,: which, on a table, insists the new rows have the old rows' column types)
-  .res.TABS:.res.TABS,'.res.table[c]'[key .res.TABS;(.comp.roles;.comp.needs;.comp.extend)];
+  .res.TABS:.res.TABS,'(rt;.res.table[c;`needs;.comp.needs];xt);
   .res.cat,:.res.strs .comp.catalog;
   .res.mods:distinct .res.mods,.res.syms .comp.modules;
   (c;.res.syms .comp.requires)};
+// a component's generated needs (core/scripts/needs.q): load its needs.q, if any, and check it is current
+.res.contractOnly:0b;
+.res.needs:{[c;dir;rt;xt]
+  d:.needs.expand[.res.home;dir]; nf:d,"/needs.q";
+  if[.res.exists nf;.res.ld nf];
+  p:.needs.stale[.res.home;dir;.needs.srcs[.res.home;rt;xt];.comp.needsFrom];
+  if[count p;.res.fail "component ",(string c),": ",p,"; run core/scripts/catalog.sh",$[dir like "$RA_HOME*";"";" ",dir]," to regenerate its needs.q"]};
 .res.addc:{[home;core;c]
   if[c in .res.comps,key .res.man;:(::)];
   f:home,"/components/",(string c),"/component.q";
@@ -180,13 +194,13 @@
   tk:(); wt:`long$(); k:0;
   while[k<count N;
     n:N k; k+:1;
-    at:.res.at[n`comp;`needs;n`row;(string n`role)," ",n`arg];
+    at:"component ",(string n`comp),", the @needs on ",(string n`role),"'s ",n`arg;
     m:(where (n`provides) in/: .res.I[`provides]) except i;
     if[n`pair;m:m where (.res.I[`index] m)=me`index];
     if[(0=count m)&not n`optional;
-      .res.fail at,": nothing in the stack provides ",(string n`provides)," for ",(string me`name),"; add a component that does, or set optional 1b"];
+      .res.fail at,": nothing in the stack provides ",(string n`provides)," for ",(string me`name),"; add a component that does, or make the flag optional ([",(n`arg),"] on its @param)"];
     if[(not n`many)&1<count m;
-      .res.fail at,": ",(string count m)," instances provide ",(string n`provides)," (",(.res.list .res.I[`name] m),") for ",(string me`name),"; set many 1b to take them all"];
+      .res.fail at,": ",(string count m)," instances provide ",(string n`provides)," (",(.res.list .res.I[`name] m),") for ",(string me`name),"; give its @param a list type ({long[]}) to take them all"];
     if[count m;
       ps:.res.I[`port] m;
       if[any 0=count each ps;.res.fail at,": ",(.res.list .res.I[`name] m where 0=count each ps)," has no port"];
@@ -233,7 +247,7 @@
   while[(count done)<count nm;
     left:(til count nm) except done;
     ok:left where {[dn;d] all d in dn}[done] each deps left;
-    if[0=count ok;.res.fail "the instances ",(.res.list nm left)," wait for each other; set wait 0b on one of their needs"];
+    if[0=count ok;.res.fail "the instances ",(.res.list nm left)," wait for each other; mark one of their @needs nowait"];
     done,:first ok];
   done};
 
@@ -244,13 +258,14 @@
 .res.main:{[]
   a:.Q.opt .z.x; show_:`show in key a;
   opt:{[a;k] $[k in key a;{x where 0<count each x} raze "," vs' a k;()]}[a];   // -k a,b c -> ("a";"b";"c")
-  if[not show_|(`out in key a)|`catalog in key a;
+  if[not show_|(`out in key a)|(`catalog in key a)|`contract in key a;
     .res.fail "usage: q core/scripts/resolve.q [-show] [-out <dir>] [-components c,..|all] [-extra dirs] [-scale n] [-hostMode local|service]"];
   home:.res.g `RA_HOME;
   if[0=count home;                                         // core/scripts/resolve.q -> the repo root
     f:string .z.f; if[not "/"=first f;f:(first system "pwd"),"/",f];
     home:{(last where x="/")#x}/[3;f]];
-  .res.home:home;
+  .res.home:home; .res.ld home,"/core/scripts/needs.q";
+  .res.contractOnly:`contract in key a;
   .res.mode:$[count m:opt`hostMode;first m;"local"];
   if[not .res.mode in ("local";"service");.res.fail "-hostMode must be local or service (got ",.res.mode,")"];
   // components: core, the requires closure of -components in dependency order, then each -extra dir
@@ -278,6 +293,7 @@
   // the stack's tables: each component's, in component order
   o:{[c;t] raze {[c;t;x] select from t where comp=x}[c;t] each c}[.res.comps];
   R:o .res.TABS`roles; .res.N:o .res.TABS`needs; .res.X:o .res.TABS`extend;
+  if[count ct:opt`contract;.res.R:R; .res.ld home,"/core/scripts/catalog.q"; .cat.contract first ct; exit 0];
   if[count cat:opt`catalog;.res.R:R; .res.ld home,"/core/scripts/catalog.q"; .cat.write first cat; if[count od:opt`out;.cat.contract first od]; exit 0];
   // a replacement takes the place of the earlier role of its name, and drops the needs declared before it
   ci:{.res.comps?x};

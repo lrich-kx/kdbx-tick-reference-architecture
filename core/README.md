@@ -273,7 +273,7 @@ Components attach only through these; none of them requires editing a core file.
 | HDB | `.hdb.reload` / `.hdb.refresh`, `.hdb.hooks.afterLoad`, `.hdb.capabilities`, `.hdb.indexList`, `.hdb.tmo.disarm/restore` | Reload hooks, capability flags, index advertisement, long-operation timeout handling |
 | GW | `.kxgw.addTier`, `.kxgw.dispatch`, `.kxgw.targets`, `-noRest` | Tiers, replaceable dispatch strategy, extra targets, REST off-switch |
 | catalog | `.catalog.addTier`, `.catalog.roles`, `.catalog.validators` | Tier and role registration, component rules |
-| contract | `.comp.roles`, `.comp.needs`, `.comp.extend` in `components/<name>/component.q` | Own processes, extra args, extension files, per-process environment, readiness ([ADDONS.md](../ADDONS.md)) |
+| contract | `.comp.roles`, `.comp.extend` in `components/<name>/component.q`, and the `@needs` in its scripts' qdoc (generated into `needs.q`) | Own processes, extra args, extension files, per-process environment, readiness ([ADDONS.md](../ADDONS.md)) |
 
 ## Logging
 

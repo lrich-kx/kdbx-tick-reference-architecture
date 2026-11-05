@@ -33,8 +33,9 @@ one directory, two extensions setting one column, a need nothing provides.
 The first contracts were nested dictionaries built by twelve `.res.*` functions, with lambdas for ports,
 conditions and predicates. They worked, but reading one meant reading code, and nobody could see a stack
 at a glance. Tables are what a q developer expects:
-- **One file, three tables.** `.comp.roles`, `.comp.needs` and `.comp.extend`, one row per line, plus a
-  defaults dictionary and a list of catalog files.
+- **One file, two tables, and needs in the source.** `.comp.roles` and `.comp.extend`, one row per line,
+  plus a defaults dictionary and a list of catalog files. The third table, `.comp.needs`, is generated into
+  `needs.q` from the `@needs` in the scripts' qdoc (see below).
 - **Two verbs.** Add a role (a row), or extend one (a row naming it, whose files load after its script, in
   component order). The GW has five extensions from different components, and their order matters, so
   order is the rule, not stages.
@@ -54,6 +55,22 @@ capability in a `provides` has one. The QR's worker capabilities are the same id
 extension changes what a role does, not what it is, so it keeps the role's name and capabilities; a
 new definition under the same name is a replacement. A stack's non-functional properties (memory,
 concurrency, security) are its qualities, not capabilities.
+
+## Needs in the source
+
+**A script declares what it needs; a role declares what it provides; a capability's meaning is written once**
+(`@capability`). What a role provides depends on the role, not its script: `rdb.q` provides `rdb`, nothing,
+`rdb` or `rdb-replica` depending on the role, so `provides` stays in the contract. But every need was the
+same wherever its script ran (`-tpPort` is always `tickerplant`), and the needs an extension adds come from
+the code in its extension file. So a need is an `@needs` line right below the `@param` of the flag it fills,
+and it can't drift from the code that reads the flag. There is no contract override for a need: a stack that
+needs a flag wired differently uses another script or an extension.
+
+The resolver doesn't parse qdoc. The catalog step (`core/scripts/catalog.sh`) parses the headers with
+`kx.ax`'s parser and writes `needs.q`, the table the resolver always read, with an md5 of each header it came
+from; the resolver refuses a stale one. Wiring changes show in review as a diff of `needs.q`. The reading is
+one function, `.needs.build` in `core/scripts/needs.q`, given the parser as an argument, so the resolver can
+call it itself once a plain-q parser is fast enough, and the generated file goes.
 
 ## Fixed needs, registered peers
 

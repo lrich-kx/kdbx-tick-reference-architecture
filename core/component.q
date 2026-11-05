@@ -75,13 +75,7 @@
     ("-analyticsDir";"$ANALYTIC_DIR");
     enlist `gateway; `symbol$(); `public));
 
-// The leader RDB owns the end-of-day save, and then reloads every HDB registered with the TP (.u.hdbs), as a
-// follower the TP promotes does. An HDB starts after the TP, so it registers at once; it registers again by
-// itself if the TP restarts.
-.comp.needs:flip `role`arg`provides`many`wait!flip (
-  (`RDB; "-tpPort";  `tickerplant;   0b; 1b);
-  (`HDB; "-tpPort";  `tickerplant;   0b; 1b);
-  (`FH;  "-tpPort";  `tickerplant;   0b; 1b);
-  (`RTE; "-tpPort";  `tickerplant;   0b; 1b);
-  (`GW;  "-rdbPort"; `rdb;           0b; 1b);
-  (`GW;  "-hdbPort"; `hdb;           0b; 1b));
+// Needs are not written here: each script declares the capability a flag needs, as an @needs below the flag's
+// @param, and core/scripts/catalog.sh generates needs.q beside this file from them. The leader RDB owns the
+// end-of-day save, and then reloads every HDB registered with the TP (.u.hdbs), as a follower the TP promotes
+// does. An HDB starts after the TP, so it registers at once; it registers again by itself if the TP restarts.

@@ -7,15 +7,20 @@
 // peers in parallel and is collected here. Extension files load after the definitions and before it
 // registers with the router.
 // @param -qrPort {long} the router's port
+// @needs router
 // @param [-qrHost] {string} the router's host; localhost when absent
 // @param -gwPort {long} the gateway's port, for results
+// @needs gateway
 // @param [-gwHost] {string} the gateway's host; localhost when absent
 // @param -rdbPort {long} the port of this worker's RDB
+// @needs rdb-replica pair
 // @param [-rdbHost] {string} its host; localhost when absent
 // @param -hdbPort {long} the port of this worker's HDB
+// @needs hdb-replica pair
 // @param [-hdbHost] {string} its host; localhost when absent
 // @param [-idbPort] {long} the IDB's port, when the stack has one; any other catalog tier's
 // -<tier>Port is read the same way
+// @needs idb
 // @param [-idbHost] {string} the IDB's host; localhost when absent
 // @see .qp.execute
 // @see components/query-scaling/README.md

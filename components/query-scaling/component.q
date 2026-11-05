@@ -44,18 +44,8 @@
   (`REST_GW_N; "components/query-scaling/src/rest-gw.q"; "rp,$REST_PORT"; ("-analyticsDir";"$ANALYTIC_DIR");
     enlist `$"rest-adapter"; `public; `REST_GW_COUNT; ()));
 
-// HDB_i starts after the TP it registers with. The GW dials the QR at load, so it waits for it.
-.comp.needs:flip `role`arg`provides`optional`pair`wait!flip (
-  (`RDB_N;     "-tpPort";  `tickerplant;    0b; 0b; 1b);
-  (`HDB_N;     "-tpPort";  `tickerplant;    0b; 0b; 1b);
-  (`QP_N;      "-qrPort";  `router;         0b; 0b; 1b);
-  (`QP_N;      "-gwPort";  `gateway;        0b; 0b; 1b);
-  (`QP_N;      "-rdbPort"; `$"rdb-replica"; 0b; 1b; 1b);
-  (`QP_N;      "-hdbPort"; `$"hdb-replica"; 0b; 1b; 1b);
-  (`QP_N;      "-idbPort"; `idb;            1b; 0b; 1b);
-  (`REST_GW_N; "-gwPort";  `gateway;        0b; 0b; 1b);
-  (`GW;        "-qrPort";  `router;         0b; 0b; 1b));
-
+// Needs come from the @needs in the scripts and extension files (needs.q, generated): HDB_i starts after the
+// TP it registers with, and the GW, which dials the QR at load (gw-ext.q), waits for it.
 .comp.extend:flip `role`load`args`when!flip (
   (`GW; enlist "components/query-scaling/src/gw-ext.q"; ("-reqTimeout";"$REQ_TIMEOUT"); `);
   (`GW; ();                                             ("-noRest";"1");               `REST_GW_COUNT);

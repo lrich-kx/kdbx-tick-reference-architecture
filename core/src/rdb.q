@@ -6,6 +6,7 @@
 // at start-up, it loads the schemas itself, serves empty tables and reconnects on its timer. Extension
 // files load after the definitions and before the first connect to the tickerplant.
 // @param -tpPort {long} the tickerplant's port
+// @needs tickerplant
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @param -hdbDir {string} the HDB root, which the end-of-day save writes
 // @param [-schemaDir] {string} the schema directories, read only when the tickerplant is unreachable;

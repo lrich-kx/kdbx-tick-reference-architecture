@@ -6,6 +6,7 @@
 // blocks. Requests not answered within -reqTimeout fail with a timeout, and losing the router fails
 // every request in flight. q-IPC clients and the REST adapters share this path.
 // @param -qrPort {long} the router's port
+// @needs router
 // @param [-qrHost] {string} the router's host; localhost when absent
 // @param [-reqTimeout] {string} the request timeout, in seconds ("45") or as a timespan
 // ("0D00:00:45"); 60 seconds when absent

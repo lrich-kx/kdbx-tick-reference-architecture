@@ -9,6 +9,7 @@
 // IDB.
 // @param -idbDir {string} the staging directory for the int-partitions and the watermark file
 // @param -idbPort {long} the IDB's port, signalled after each flush
+// @needs idb
 // @param [-idbHost] {string} the IDB's host; localhost when absent
 // @param -flushIntvMin {long} the flush interval in minutes, at least 1: the most data a crash can lose
 // @see .rdb.flush

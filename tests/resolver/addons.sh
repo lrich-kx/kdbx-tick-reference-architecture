@@ -116,7 +116,8 @@ md = open(sys.argv[1]).read(); md = md[md.index("## Worked example"):]; md = md[
 blocks = re.findall(r"```q\n(.*?)```", md, re.S)
 # a block's file is its first line's second word (/ component.q), or the last part of its qdoc @name
 names = [(re.findall(r"^// @name \S*?([^/\s]+)$", b, re.M) or [b.split("\n")[0].split()[1]])[0] for b in blocks]
-f = sorted(names) == sorted(os.listdir(sys.argv[2])) and all(open(os.path.join(sys.argv[2], n)).read() == b for n, b in zip(names, blocks))
+# needs.q is generated (core/scripts/catalog.sh), so the manual names it rather than showing it
+f = sorted(names) == sorted(n for n in os.listdir(sys.argv[2]) if n != "needs.q") and all(open(os.path.join(sys.argv[2], n)).read() == b for n, b in zip(names, blocks))
 print(("  ok    " if f else "  FAIL  ") + "the manual's " + ", ".join(names) + " are the fixture's files, byte for byte")
 sys.exit(0 if f else 1)
 EOF

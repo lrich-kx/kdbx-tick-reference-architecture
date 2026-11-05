@@ -8,6 +8,7 @@
 // (::) drops the batch. Enrichments come from -enrichFile or are registered over IPC. Extension files
 // load after the enrichment file and the raw/final pairs, before the first connect to the tickerplant.
 // @param -tpPort {long} the tickerplant's port
+// @needs tickerplant
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
 // @param [-enrichFile] {string} a q file of enrichments, loaded before the raw/final pairing;

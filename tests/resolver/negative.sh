@@ -1,6 +1,8 @@
 #!/bin/bash
 # tests/resolver/negative.sh — each negative/<case>/component.q, added to the core stack through
-# -extra, must make resolve.q exit 1 with "resolve: ..." containing negative/<case>/expect.
+# -extra, must make resolve.q exit 1 with "resolve: ..." containing negative/<case>/expect. A case's stand-in role
+# runs core/src/tick.q, which declares no @needs, so it needs no needs.q; the cases about needs have their own
+# scripts, and tests/resolver/catalog.sh keeps their needs.q current (stale-needs' is stale on purpose).
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_HOME="$(cd "$HERE/../.." && pwd)"
 export RESOLVER_TMP="$HERE/.tmp"

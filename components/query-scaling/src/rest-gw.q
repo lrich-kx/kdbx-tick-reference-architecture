@@ -7,6 +7,7 @@
 // a malformed required date is BAD_REQUEST (HTTP 400). Several adapters can share one HTTP port
 // (-p rp,PORT). Extension files load after the endpoints are registered and before the timer starts.
 // @param -gwPort {long} the gateway's port
+// @needs gateway
 // @param [-gwHost] {string} the gateway's host; localhost when absent
 // @param -analyticsDir {string} the directory of REST analytics files (.q)
 // @capability rest-adapter serves the REST endpoints over HTTP, answering each through the gateway

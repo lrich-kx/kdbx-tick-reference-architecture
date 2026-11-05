@@ -3,4 +3,3 @@
 .comp.defaults:(enlist `WIDGET_PORT)!enlist "5091";
 .comp.roles:flip `name`script`port`args`provides!flip enlist
   (`WIDGET; .comp.dir,"/widget.q"; `WIDGET_PORT; ("-widgetDir";"/tmp/w"); enlist `widget);
-.comp.needs:flip `role`arg`provides!flip enlist (`WIDGET; "-tpPort"; `tickerplant);

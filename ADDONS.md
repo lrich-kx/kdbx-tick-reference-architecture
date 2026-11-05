@@ -9,7 +9,8 @@ the resolver applies, its outputs, its refusals and the renderers. Why the model
 
 A **component** adds processes to a stack, or adds behaviour to processes that are already there. An
 **add-on** is a component that lives outside this repo, attached with `-extra <dir>`. Both are written the
-same way: one `component.q` of plain q tables, plus the q files it loads. You never edit the RA's files.
+same way: one `component.q` of plain q tables, plus the q files it loads, whose qdoc says what each flag
+needs. You never edit the RA's files.
 
 **Terms.**
 
@@ -37,6 +38,19 @@ reaches a process, so put the tables and functions your processes use in the q f
 - *Extend a role*: a row in `.comp.extend` that names the role and the q files to `\l` after its script.
   Extensions load in component order, then in row order, so a later component builds on an earlier one.
 
+**A role declares what it provides; a script declares what it needs.** `provides` is a column of the role's
+row. A need is an `@needs` line in the qdoc header of the script or extension file that reads the flag,
+right below that flag's `@param`, so an extension's needs come with its file:
+
+```q
+// @param -tpPort {long} the tickerplant to subscribe to
+// @needs tickerplant
+// @param [-idbPort] {long} the intraday database, when the stack has one
+// @needs idb
+// @param -rdbPort {long} my worker set's own RDB
+// @needs rdb-replica pair
+```
+
 **The tables.** Each is `flip` of a column list, one row per line. Give only the columns you use; the rest
 take their defaults.
 
@@ -54,15 +68,17 @@ take their defaults.
 | `image` | The container image, as a setting (`"$PYKX_IMAGE"`), when the instance needs more than q. Default: the renderer's `-image` |
 | `replace` | `1b` makes this role a replacement for an earlier role of the same name; that role's needs go with it |
 
-| `.comp.needs` | |
+| A need | |
 |---|---|
-| `role` | The role (yours or another component's) whose command line gets the flag |
-| `arg` | The flag, for example `"-hdbPort"`. On Compose and Helm a flag ending `Port` is followed by the same flag ending `Host`, naming the instances' services (`-hdbHost hdb`) |
-| `provides` | The capability it needs |
-| `many` | `1b`: every provider's port, in stack order. Default `0b`: exactly one |
-| `optional` | `1b`: no match emits nothing. Default `0b`: no match is refused |
-| `pair` | `1b`: only the match with my index (a scaled worker and its partner) |
-| `wait` | Default `1b`: start after the matches. `0b` when they start later |
+| `@param -flag` | The flag the providers' ports fill, on every role whose script (or extension file) it is in. On Compose and Helm a flag ending `Port` is followed by the same flag ending `Host`, naming the instances' services (`-hdbHost hdb`) |
+| `@needs <capability>` | The capability it needs, directly below the flag's `@param` |
+| `[-flag]` | Optional: no match emits nothing. Without brackets, no match is refused |
+| `{long[]}` | Many: every provider's port, in stack order. `{long}` takes exactly one |
+| `pair` | Only the match with my index (a scaled worker and its partner) |
+| `nowait` | Start without waiting for the matches. By default an instance starts after them |
+
+**Generate them.** After you edit an `@param` or `@needs`, run `core/scripts/catalog.sh <your dir>`: it
+writes `needs.q` beside your `component.q`, and the resolver refuses a stale one.
 
 **Need or registration.** A need is fixed when the stack resolves; a process that can join a running stack registers itself instead (see [Registration](#registration)).
 
@@ -132,7 +148,7 @@ COPY --chown=kx:kx . /abs/path/of/my-addon/
 ## Worked example: a probe
 
 An add-on that adds one process and extends the gateway. Its directory holds `component.q`, `probe.q`
-and `probe-gw.q`.
+and `probe-gw.q`, and the `needs.q` that `core/scripts/catalog.sh tests/resolver/fixtures/probe` generates.
 
 ```q
 / component.q
@@ -140,8 +156,6 @@ and `probe-gw.q`.
 .comp.defaults:`PROBE_PORT`PROBE_INTERVAL!("5040";"5000");
 .comp.roles:flip `name`script`port`args!flip enlist
   (`PROBE; .comp.dir,"/probe.q"; `PROBE_PORT; ("-interval";"$PROBE_INTERVAL"));
-.comp.needs:flip `role`arg`provides!flip enlist
-  (`PROBE; "-gwPort"; `gateway);
 .comp.extend:flip `role`load!flip enlist
   (`GW; enlist .comp.dir,"/probe-gw.q");
 ```
@@ -158,6 +172,7 @@ and `probe-gw.q`.
 // @name tests/resolver/fixtures/probe/probe.q
 // @fileoverview Calls the gateway's .probe.ping every -interval ms and prints the answer.
 // @param -gwPort {long} the gateway's port
+// @needs gateway
 // @param [-gwHost] {string} the gateway's host; empty on the bash runner
 // @param -interval {long} the interval, in milliseconds
 o:.Q.opt .z.x; h:hopen `$":",(raze o`gwHost),":",first o`gwPort;
@@ -178,13 +193,14 @@ above. [CATALOG.md](CATALOG.md) is generated from every component's tables, as a
 
 ```
 q core/scripts/resolve.q [-show [settings]] [-out <dir>] [-components c,...|all] [-extra dir,...]
-                         [-scale n] [-hostMode local|service] [-catalog <file>]
+                         [-scale n] [-hostMode local|service] [-catalog <file>] [-contract <dir>]
 ```
 
 The resolver loads `core/component.q`, then each `-components` entry through its `.comp.requires`
 (dependency order, each once), then each `-extra` dir (its requires first, a relative path made
-absolute); `.comp.core`'s major must equal `core/VERSION`'s. It composes the settings, unions every
-`.comp.roles`, `.comp.needs` and `.comp.extend` in that order, applies replacements, expands instances,
+absolute); `.comp.core`'s major must equal `core/VERSION`'s, and its generated `needs.q` must be current (see
+[Needs from the source](#needs-from-the-source)). It composes the settings, unions every `.comp.roles`,
+`.comp.needs` (from `needs.q`) and `.comp.extend` in that order, applies replacements, expands instances,
 fills needs, binds extensions, validates and writes its outputs. It starts nothing. The flags are not
 `-c`/`-m`/`-e`/`-x` because q reserves those: `core/scripts/stack.sh` takes the short forms, and its
 `-e <file>` sources the file (`set -a`) first; the resolver reads no settings files (`-env` is refused).
@@ -215,8 +231,9 @@ when non-empty. `-show settings` prints `setting value source` (`env`, a compone
   their extensions stay. A literal port token's port is the digits after its last comma; `rp,` ports are
   exempt from the duplicate-port check. `resources` and `placement` exist only on extension rows. `image` is a
   string, `$VAR` expanded in `stack.json` (a symbol `` `S `` means `"$S"`); empty means the renderer's `-image`.
-- **Needs** match every other instance that provides the capability, in stack order. A flag an extension's
-  file reads is a `.comp.needs` row on the role it extends (intraday-writedown's `-idbPort` on the GW).
+- **Needs** match every other instance that provides the capability, in stack order. An extension file's
+  `@needs` is a need of every role its row names (intraday-writedown's `-idbPort` on the GW). A row whose
+  role is a `"$SETTING"`, or that has a `when`, may not load a file with `@needs`: a need has no condition.
 - **Extensions.** `` `HDB_N `` covers every `HDB_i`; a `"$SETTING"` role holds names separated by spaces
   or commas. A role naming nothing in the stack is not an error (dual-mode's `BATCH` row), and its `load`
   files still reach `stack.env` as `RA_EXT_<NAME>`. `load` files go to the instance's `RA_EXT_<NAME>`, which
@@ -245,7 +262,8 @@ stack registers itself with the process that must know about it, over a connecti
   keyed by that connection; a closed connection leaves it. Whichever RDB owns the end-of-day save (the leader,
   intraday-writedown's replacement, or a follower the TP promoted) calls `.rdb.reloadHdbs[]` after it, which
   reads `.u.hdbList[]` from the TP and reloads each HDB; doc-ingest reads the same list. A component that
-  replaces the RDB calls `.rdb.reloadHdbs[]` from its own `.rdb.eod`; another HDB role adds a `-tpPort` need.
+  replaces the RDB calls `.rdb.reloadHdbs[]` from its own `.rdb.eod`; another HDB role running `hdb.q` gets
+  `hdb.q`'s `-tpPort` need with the script.
 - **QPs with the QR.** `qp.q` sends `.qr.register` once it has its database peers, and again when it
   reconnects or its capabilities change; the QR keys `WORKERS` by the connection.
 
@@ -262,8 +280,25 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
   `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
   `provides writes mounts ready resources placement` when set. Renderers read only this.
 
-`-catalog <file>` writes CATALOG.md (`core/scripts/catalog.q`), and with `-out <dir>` saves the unioned tables
-to `<dir>/contract` for the qdoc lint; `tests/resolver/catalog.sh` checks both.
+`-catalog <file>` writes CATALOG.md (`core/scripts/catalog.q`). `-contract <dir>` saves the unioned tables to
+`<dir>/contract`, reading no `needs.q`, for the catalog step and the qdoc lint.
+
+### Needs from the source
+
+`core/scripts/catalog.sh [-check] [add-on-dir ...]` is the catalog step. It saves the contract, then
+`core/scripts/generate.q` reads the qdoc header of every role's script and extension file with `kx.ax`'s
+parser (`core/scripts/qdoc.q`) and writes the needs they declare to `needs.q` beside each `component.q`:
+`.comp.needs`, the table the resolver reads, and `.comp.needsFrom`, the files it came from with an md5 of
+each one's header. A component whose files declare no `@needs` has none. With no directory it covers every
+component in the repo and CATALOG.md; with directories, those add-ons. `-check` writes nothing and fails
+when anything differs. The rows come in role order, each role's script then its extension files in row
+order, each file's `@needs` in its order.
+
+The resolver never parses: it loads `needs.q` and refuses it when a recorded file is no longer the
+component's, when a header's md5 differs, or when another of its files mentions `@needs`, naming the
+component and saying to run the catalog step. A component.q that sets `.comp.needs` itself is refused.
+`core/scripts/needs.q` holds the reading (`.needs.build`, which takes the parser as an argument), the
+rendering and the check, in plain q.
 
 ### Script qdoc
 
@@ -276,6 +311,7 @@ with. The wiring stays in the contract, so a header has no usage line and doesn'
 | `@name` | The file's path in the repo (an add-on outside it: its path in the add-on): qdoc attaches a block to the next definition, so the name is explicit |
 | `@fileoverview` | What the role does, seen from outside; on an extension file, what the extension adds to the role |
 | `@param -flag {type} meaning` | One per flag the file reads; `[-flag]` when it is optional, `{type[]}` for a list |
+| `@needs <capability> [pair] [nowait]` | Directly below the `@param` of a flag that providers' ports fill (see [the page you need](#the-page-you-need)) |
 | `@capability <name> <meaning>` | What a capability the role provides means, written once in the repo |
 | `@see` | A file in the repo, or a q name |
 
@@ -285,7 +321,9 @@ qdoc parser, at catalog time only, and checks every component, and every test fi
 to a role, through its args, needs or extension rows, has an `@param` in the role's script or one of its
 extension files; every `@param` flag is read by its file (a `-<tier>Port` or `-<tier>Host` may be read by a name
 the file builds); every `@see` names something that exists; every capability in their `provides` has an
-`@capability` in a file of a role that provides it. q's one-letter options and `-procName` need no `@param`.
+`@capability` in a file of a role that provides it; every `@needs` is directly below a flag's `@param` and well
+formed; every capability an `@needs` names is provided by some role. q's one-letter options and `-procName`
+need no `@param`.
 
 Each component's README opens with a fixed section, its first `##` heading, which the lint also checks and the
 component cards read:
@@ -308,8 +346,8 @@ to change. It refuses: an unknown column; a table that is not a table; a lambda 
 `.comp.defaults` that is not a dictionary, a default that is neither a string nor a function, or a function
 that fails or returns no string; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
-is not a number; a bad `port`; a need without `arg` or `provides`; a need nothing provides (not optional);
-several matches without `many`; two extensions setting one column on one instance; two instances on one
+is not a number; a bad `port`; a hand-written `.comp.needs`; a stale `needs.q`; a need without `arg` or
+`provides`; a need nothing provides (not optional); several matches for a need that takes one; two extensions setting one column on one instance; two instances on one
 port; two instances writing one directory; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
 for each.
 
@@ -387,5 +425,5 @@ and back to 1 under a query load and checks the registrations and an end of day.
 `tests/resolver/run.sh` compares 7 stacks' `stack.tsv` with the stored references in
 `tests/resolver/golden/` (per instance; `ENV` as dicts; `CMD` after dropping `$RA_HOME/`, order-insensitive
 between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and this page's worked example,
-`catalog.sh` the catalogue and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
+`catalog.sh` the generated files (every `needs.q`, CATALOG.md) and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
 `helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it.
