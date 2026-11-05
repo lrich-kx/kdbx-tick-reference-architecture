@@ -22,8 +22,8 @@ The stack used to be put together by bash at launch time, and that had four cost
   kept a 426-line copy in `_helpers.tpl`.
 - **Nobody could see a stack without running it.**
 
-A contract fixes the command line once and names what it needs, never which instance: `-tpPort` is
-"whatever provides `tickerplant`". A component then adds a role or extends one and never names another
+A contract fixes the command line once and names the capabilities it needs, never which instance: `-tpPort`
+is "whatever provides `tickerplant`". A component then adds a role, replaces one or extends one, and never names another
 component. intraday-writedown's RDB replaces core's and stops providing `rdb`, so the GW's `-rdbPort`
 finds the chained RDB with no rewiring. Conflicts are refusals, not load-order accidents: two writers of
 one directory, two extensions setting one column, a need nothing provides.
@@ -42,6 +42,17 @@ at a glance. Tables are what a q developer expects:
   printed, diffed and checked, and a refusal can name the row.
 - **Settings are environment variables** with defaults in q, read with `getenv`, as any q script does.
 - **Processes set themselves up**: each creates its own directories and links at start-up.
+
+## Why capabilities
+
+A role provides capabilities and a need requires one, so a need names a capability, never a role
+or a component. A capability is a plain symbol in `provides` and in a need, not an interface: an
+interface would bundle capabilities, and nothing needs that yet. There is no capability table and no
+check of the q names a capability promises; its meaning is written once, in the qdoc
+of a script that provides it. The QR's worker capabilities are the same idea, announced at run time. An
+extension changes what a role does, not what it is, so it keeps the role's name and capabilities; a
+new definition under the same name is a replacement. A stack's non-functional properties (memory,
+concurrency, security) are its qualities, not capabilities.
 
 ## Fixed needs, registered peers
 
@@ -77,7 +88,7 @@ TP's one list when they need it. Registration alone is robust where that mattere
 | The bash launcher (`launch.sh`), each component's `hooks.sh`, `run-proc.sh`, the hand-kept Compose file and Helm chart | The resolver, the bash runner (`stack.sh`) and two renderers | One composition system, so a command line changes in one place |
 | `component.env` files and the env-file parser | `.comp.defaults`, overridden by the environment | One settings mechanism, in q |
 | `roles.q` and the `.res.role`, `.res.group`, `.res.ext`, `.res.default`, `.res.derive`, `.res.append`, `.res.prepare` builders | The three tables in `component.q` | A stack you can read as data |
-| Selectors by `kind`, `tier`, `capability` and `provides` on extensions | Needs match by `provides`; extensions by name | One matching rule each |
+| Extension selectors (by kind, tier, provides and more) | Needs match by capability; extensions by role name | One matching rule each |
 | Extension stages (`early`, `process`, `all`) | Load order; `.comp.catalog` for files every process loads | Order already said what stages said |
 | `set`, `produces`, groups and their `count` lambda | Override columns, `writes`, a `scale` column with `_N` and `pair` | Fewer forms, each checked |
 | The prepare step, its script and its Kubernetes Job | Processes that set themselves up | No step that must run first on every target |

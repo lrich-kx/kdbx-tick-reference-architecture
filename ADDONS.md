@@ -13,18 +13,17 @@ same way: one `component.q` of plain q tables, plus the q files it loads. You ne
 
 **Terms.**
 
-| Term | Meaning |
-|---|---|
-| **Role** | A row in a roles table: a q script started with a port and arguments |
-| **Instance** | One running copy of a role, named by its `-procName` (`GW`, `HDB_1`) |
-| **Provides** | Capabilities a role offers, as symbols (`` `tickerplant ``, `` `rdb ``, `` `gateway ``) |
-| **Need** | A command-line flag filled with the ports of whatever provides something |
-| **Extension** | q files, arguments or settings added to an existing role |
-| **Expose** | Who can reach an instance: `internal` (the default), `loopback` or `public` |
-| **Setting** | A named value with a default, overridden by the environment |
-| **Scale** | Several instances of one role: `HDB_N` runs `HDB_0`, `HDB_1`, … |
-| **Resolved stack** | The table of every instance with its port and full command line |
-| **Renderer** | Turns the resolved stack into Compose or Helm; the bash runner runs it directly |
+| Term | Is | Relationships |
+|---|---|---|
+| **Stack** | A system topology that combines components to do a job | Offers **external capabilities** to clients and has **qualities** (memory, concurrency, security); different stacks trade these differently. A stack **resolves** into instances with full command lines, which a **renderer** turns into a deployment (Compose, Helm; the bash runner runs it directly) |
+| **Component** | A unit of composition | Declares roles, extensions and needs, and contributes to a stack's capabilities and qualities. An **add-on** is a component outside the repo |
+| **Script** | A q program | **Implements one or more roles**: `rdb.q` implements `RDB`, `RDB_N` and `CHAINED_RDB` |
+| **Role** | A named way to run a script, provided by a component | **Provides capabilities, declares needs,** and is **instantiated** once, or N times when scaled (`HDB_N` runs `HDB_0`, `HDB_1`, …) |
+| **Instance** | One running process of a role, named by its `-procName` (`GW`, `HDB_1`) | Runs its role's script and every extension of that role |
+| **Extension** | Added behaviour for an existing role | Changes what a role does, not what it is: same name, same capabilities. Can add needs and settings |
+| **Replacement** | A role that takes an existing role's place under its name | How a component changes a role's definition |
+| **Capability** | Something an instance can be relied on to do (`tickerplant`, `rdb`, `gateway`) | **Provided by roles, required by needs;** many roles may provide one. Internal between roles; external when an exposed instance offers it to clients. Instances may also announce capabilities at run time (QPs to the QR). Its meaning is written once, in the qdoc of a script that provides it |
+| **Need** | A role's declaration that it requires a capability | Satisfied by the instances that provide it, one or many, whose ports fill one of the role's flags |
 
 **The file.** `component.q` sets `.comp.name` (shown in `-show`), `.comp.core` (the core version it was
 written against, `"1.0.0"`; a different major version is refused), and optionally `.comp.requires` (a
@@ -34,7 +33,7 @@ file loads; use it for your own paths. `component.q` is read only by the resolve
 reaches a process, so put the tables and functions your processes use in the q files you `load`.
 
 **Two verbs.**
-- *Add a role*: a row in `.comp.roles`.
+- *Add a role*: a row in `.comp.roles`. A row with `replace` set is a replacement for an existing role.
 - *Extend a role*: a row in `.comp.extend` that names the role and the q files to `\l` after its script.
   Extensions load in component order, then in row order, so a later component builds on an earlier one.
 
@@ -47,20 +46,20 @@ take their defaults.
 | `script` | The q script, relative to the repo root, or absolute |
 | `port` | A setting name (`` `GW_PORT ``), or a literal token (`"rp,$REST_PORT"`). A scaled role gives `` (`BASE;stride;offset) ``: port = BASE + stride×index + offset |
 | `args` | Argument tokens, each one argument. `"$VAR"` expands a setting. A conditional argument is `` .res.when[`SETTING;tokens] `` |
-| `provides` | Symbols this role provides |
+| `provides` | The capabilities this role provides, as symbols (`` `tickerplant ``, `` `rdb ``) |
 | `expose` | `` `internal `` (default), `` `loopback `` (127.0.0.1 on the host), or `` `public `` |
 | `scale` | The setting holding the instance count, for a role named `…_N` |
 | `writes` | Settings naming directories this role writes. Two instances writing one directory is refused |
 | `mounts`, `ready`, `env` | Deployment: files made available (`SRC[=DEST][:rw]`), a readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), process environment (`` `NAME!"value" ``) |
 | `image` | The container image, as a setting (`"$PYKX_IMAGE"`), when the instance needs more than q. Default: the renderer's `-image` |
-| `replace` | `1b` replaces an earlier role of the same name, needs included |
+| `replace` | `1b` makes this role a replacement for an earlier role of the same name; that role's needs go with it |
 
 | `.comp.needs` | |
 |---|---|
 | `role` | The role (yours or another component's) whose command line gets the flag |
 | `arg` | The flag, for example `"-hdbPort"`. On Compose and Helm a flag ending `Port` is followed by the same flag ending `Host`, naming the instances' services (`-hdbHost hdb`) |
-| `provides` | What it needs |
-| `many` | `1b`: every match's port, in stack order. Default `0b`: exactly one |
+| `provides` | The capability it needs |
+| `many` | `1b`: every provider's port, in stack order. Default `0b`: exactly one |
 | `optional` | `1b`: no match emits nothing. Default `0b`: no match is refused |
 | `pair` | `1b`: only the match with my index (a scaled worker and its partner) |
 | `wait` | Default `1b`: start after the matches. `0b` when they start later |
@@ -209,7 +208,7 @@ when non-empty. `-show settings` prints `setting value source` (`env`, a compone
   their extensions stay. A literal port token's port is the digits after its last comma; `rp,` ports are
   exempt from the duplicate-port check. `resources` and `placement` exist only on extension rows. `image` is a
   string, `$VAR` expanded in `stack.json` (a symbol `` `S `` means `"$S"`); empty means the renderer's `-image`.
-- **Needs** match every other instance that provides the symbol, in stack order. A flag an extension's
+- **Needs** match every other instance that provides the capability, in stack order. A flag an extension's
   file reads is a `.comp.needs` row on the role it extends (intraday-writedown's `-idbPort` on the GW).
 - **Extensions.** `` `HDB_N `` covers every `HDB_i`; a `"$SETTING"` role holds names separated by spaces
   or commas. A role naming nothing in the stack is not an error (dual-mode's `BATCH` row), and its `load`

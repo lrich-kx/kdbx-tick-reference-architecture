@@ -44,7 +44,7 @@ settings. Do not attach it for a single-client demo.
 | Processes | 6 | 7 + 3N + R: **QR**, **RDB_i / HDB_i / QP_i** per worker, **REST_GW_j** adapters |
 | Gateway dispatch | synchronous per tier | deferred sync through the router; `-noRest` (adapters serve HTTP) |
 | Query tiers | `rdb`, `hdb` | unchanged; `all` fans out inside the worker across its peers |
-| RDB roles | one leader | leader + N followers; TP promotes a follower on leader loss |
+| RDBs | one leader | leader + N followers (`-role follower`); TP promotes a follower on leader loss |
 | Configuration | core settings | + `QR_PORT`, `REST_PORT`, `REST_GW_COUNT`, `PARALLEL_PORT_RANGE_START`, `REQ_TIMEOUT`, `MAX_QUEUE_DEPTH`; worker count from `-m` |
 
 ## How it attaches

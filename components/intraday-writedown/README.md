@@ -32,7 +32,7 @@ writedown comfortably fits the window.
 
 | | Core alone | With intraday-writedown |
 | --- | --- | --- |
-| Processes | 6 (TP, RDB, HDB, FH, RTE, GW) | 8: + **IDB**, **CHAINED_RDB**; RDB runs in the *writedown* role |
+| Processes | 6 (TP, RDB, HDB, FH, RTE, GW) | 8: + **IDB**, **CHAINED_RDB**; the RDB is the *writedown* RDB (`-role writedown`) |
 | Query tiers | `rdb`, `hdb` | `rdb` (chained RDB, un-flushed tail), **`idb`** (flushed today), `hdb` |
 | Writedown | once per day at EOD | every `FLUSH_INTV_MIN` minutes to int-partitions + EOD merge |
 | Runtime directories | `app/tplogs`, `app/hdb`, `app/proclogs` | + `app/idb/today/<i>/<table>/` and `app/idb/.watermark` |
@@ -42,14 +42,15 @@ writedown comfortably fits the window.
 
 Nothing in `core/` is edited. `component.q` declares:
 
-- gives the core RDB `-role writedown` and attaches `src/rdb-writedown.q` through `RA_EXT_RDB`
-  (reassigns `.rdb.eod`, adds the flush timer, registers `.rdb.hooks.afterReplay`);
+- a replacement for the core's `RDB` role: the same `rdb.q` with `-role writedown`, no longer
+  providing `rdb`, extended with `src/rdb-writedown.q` through `RA_EXT_RDB` (reassigns `.rdb.eod`,
+  adds the flush timer, registers `.rdb.hooks.afterReplay`);
 - an **IDB** the writedown RDB waits for, so the first flush signal lands on a live
   IDB, and a **CHAINED_RDB** after the core (the core `rdb.q` with `-role chained` and
   `src/rdb-chained.q`);
 - attaches `src/tp-ext.q` to the TP (`.u.regShed`, `.u.broadcastWatermark` on top of
   `.u.broadcast`, cleanup on `.hooks.pc`);
-- the GW's `rdb` tier finds the CHAINED_RDB (the only instance that provides `rdb`), and `src/gw-ext.q`,
+- the GW's `rdb` tier finds the CHAINED_RDB (the only role that provides the `rdb` capability), and `src/gw-ext.q`,
   which calls `.kxgw.addTier[`idb; …]`;
 - `src/catalog-ext.q` in every process (`.comp.catalog`, `RA_EXT_ALL`): `.catalog.addTier[`idb]`
   and placement of every persisted table on `idb`, so the shared catalog needs no edit.
