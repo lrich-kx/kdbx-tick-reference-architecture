@@ -25,5 +25,9 @@ done
 msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" -out "$HERE/out/negative" -env /dev/null < /dev/null 2>&1 >/dev/null); rc=$?
 if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: -env is gone: source the file"; then echo "PASS -env: $msg"; pass=$((pass+1))
 else echo "FAIL -env (rc=$rc): $msg"; fail=$((fail+1)); fi
+# no arguments: the usage, and exit 1
+msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" < /dev/null 2>&1 >/dev/null); rc=$?
+if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: usage: "; then echo "PASS no arguments: $msg" | cut -c1-150; pass=$((pass+1))
+else echo "FAIL no arguments (rc=$rc): $msg"; fail=$((fail+1)); fi
 echo "---- negative: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

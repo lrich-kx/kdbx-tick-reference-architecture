@@ -333,4 +333,4 @@
   .res.wr[od,"/stack.json";enlist top];};
 
 .res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{-2 "resolve: internal error: ",x; exit 1}]; exit 0};
-if[0<count .z.x;.res.safe[]];
+.res.safe[];
