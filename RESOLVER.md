@@ -48,8 +48,9 @@ at a glance. Tables are what a q developer expects:
 A role provides capabilities and a need requires one, so a need names a capability, never a role
 or a component. A capability is a plain symbol in `provides` and in a need, not an interface: an
 interface would bundle capabilities, and nothing needs that yet. There is no capability table and no
-check of the q names a capability promises; its meaning is written once, in the qdoc
-of a script that provides it. The QR's worker capabilities are the same idea, announced at run time. An
+check of the q names a capability promises; its meaning is written once, as an
+`@capability` in the qdoc of a script that provides it, and `tests/resolver/catalog.sh` checks that every
+capability in a `provides` has one. The QR's worker capabilities are the same idea, announced at run time. An
 extension changes what a role does, not what it is, so it keeps the role's name and capabilities; a
 new definition under the same name is a replacement. A stack's non-functional properties (memory,
 concurrency, security) are its qualities, not capabilities.
@@ -100,7 +101,8 @@ TP's one list when they need it. Registration alone is robust where that mattere
 
 The rewrite kept every command line: `tests/resolver/run.sh` compares 7 stacks (6 to 19 instances) with
 the command lines captured from the bash launcher before it was deleted, now stored in
-`tests/resolver/golden/`. Each refusal has a negative case. The probe add-on in
+`tests/resolver/golden/`. One change since was deliberate: core's RDB no longer gets `-tplogDir`, which `rdb.q`
+never read (the qdoc lint found it). Each refusal has a negative case. The probe add-on in
 [ADDONS.md](ADDONS.md) is deployed live on Compose, on Helm through k3d, and on the bash runner. A fresh
 agent given only the manual and the probe wrote the Envoy demo's auth add-on with 31% fewer tokens than on
 the old model and no wrong turns on the model.

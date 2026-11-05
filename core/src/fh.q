@@ -1,15 +1,17 @@
-// core/src/fh.q - Feedhandler Process
-//
-// Connects to the Tickerplant with exponential-backoff retry, then on every timer tick runs
-// every publisher registered in the .fh.upsert namespace. Publishers are loaded from the
-// `.q` files in -fhDir (FH_ANALYTIC_DIR); each is a niladic function that reads its source,
-// transforms, and publishes with `neg[TP_H] (".u.upd"; `table; value flip rows)`.
-//
-//   .fh.upsert.myFeed:{[] rows:...; neg[TP_H] (".u.upd"; `energyRaw; value flip rows)};
-//
-// q core/src/fh.q -p $FH_PORT -tpPort $TICK_PORT -fhDir $FH_ANALYTIC_DIR -fhTimer $FH_TIMER -procName FH
-//
-// Extension point: after the publishers are loaded, before the timer starts.
+// @kind script
+// @name core/src/fh.q
+// @fileoverview The feedhandler. It connects to the tickerplant and, on every timer tick, runs each
+// publisher in the .fh.upsert namespace, under protected evaluation so that one failing publisher stops
+// neither the others nor the timer. The publishers come from the .q files in -fhDir: each is a niladic
+// function that reads its source and publishes with neg[TP_H] (".u.upd"; `table; value flip rows).
+// It exits when the tickerplant stays unreachable at start-up or no publisher is defined. Extension
+// files load after the publishers and before the timer starts.
+// @param -tpPort {long} the tickerplant's port
+// @param [-tpHost] {string} the tickerplant's host; localhost when absent
+// @param -fhDir {string} the directory of publisher files (.q)
+// @param [-fhTimer] {long} the publish interval in milliseconds; 60000 when absent or unparseable
+// @see .fh.publishers
+// @see samples/data/fh-analytics
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";
@@ -45,6 +47,12 @@ TP_H:.fh.connectTPWithRetry[10];
 
 // Publishers: every .q file in -fhDir defines one or more .fh.upsert.* functions
 .main.loadDir["FH publishers"; first CLI_ARGS[`fhDir]];
+
+// @kind function
+// @name .fh.publishers
+// @fileoverview The publishers each timer tick runs: every function in .fh.upsert, which the files in
+// -fhDir, or an extension, define as niladic functions, .fh.upsert.myFeed:{[] ...}.
+// @returns {symbol[]} the publishers' names
 .fh.publishers:{[] 1_key .fh.upsert};
 if[0=count .fh.publishers[]; .ra.fatal["No .fh.upsert.* publishers defined by the files in ",first CLI_ARGS[`fhDir]]];
 .log.info[("Publishers: %s"; .fh.publishers[])];

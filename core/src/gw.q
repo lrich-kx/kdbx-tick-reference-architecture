@@ -1,33 +1,22 @@
-// core/src/gw.q - Gateway Process (q-IPC + REST)
-//
-// Routes queries from q-IPC and REST clients to the registered query TIERS. The core
-// registers `rdb` and `hdb`; a component registers more (intraday-writedown adds `idb`). The
-// `all` target fans out over every registered tier, so the number of attached tiers is
-// irrelevant to callers:
-//
-//   .kxgw.query[`rdb; q]              one tier, result of q on that tier
-//   .kxgw.query[`all; q]              every tier: tier!result, in registration order
-//   .kxgw.query[`all; `rdb`hdb!(q1;q2)]  each named tier its own query (names must be tiers)
-//   .kxgw.tiers[]                     the registered tier names
-//
-// A tier with no live connection contributes `error`msg!("No available <TIER>";"") in its slot
-// of an `all` result (or as the whole result for a single-tier target). All errors are
-// returned as ``error`msg!(...; ...)`` dictionaries, never thrown.
-//
-// Analytics files under -analyticsDir define REST endpoints (the .endpoints namespace) whose
-// handlers call `.restgw.query` (aliased to `.kxgw.query`). -noRest 1 disables the in-process
-// REST listener (a REST adapter pool component serves HTTP instead).
-//
-// q core/src/gw.q -p $GW_PORT -rdbPort $RDB_PORT -hdbPort $HDB_PORT [-rdbHost h] [-hdbHost h] \
-//                 -analyticsDir $ANALYTIC_DIR [-noRest 1] -procName GW
-//
-// Extension points for components:
-//   .kxgw.addTier[tier;label;hosts;ports]   register a tier (must be in .catalog.tiers)
-//   .kxgw.dispatch                          the dispatch strategy; the default is synchronous
-//                                           per tier, a query-routing component replaces it
-//   .kxgw.targets                           accepted targets (tiers + `all + component targets)
-//   .ra.extend[]                            after the definitions below and the REST bootstrap,
-//                                           before the timer starts
+// @kind script
+// @name core/src/gw.q
+// @fileoverview The gateway. It routes queries from q-IPC and REST clients to the registered query
+// tiers: rdb and hdb, and any a component registers. .kxgw.query[target;query] runs a query on one
+// tier, or on every tier with `all, returning tier!result in registration order, and each tier its own
+// query when the query is a tier!query dictionary. A tier with no live connection answers
+// `error`msg!("No available <TIER>";""); errors are returned, never thrown. The files in -analyticsDir
+// define the REST endpoints (.endpoints), whose handlers call .restgw.query. Extension files load after
+// the REST bootstrap and before the timer starts.
+// @param -rdbPort {long[]} the ports of the rdb tier
+// @param [-rdbHost] {string[]} their hosts; localhost when absent
+// @param -hdbPort {long[]} the ports of the hdb tier
+// @param [-hdbHost] {string[]} their hosts; localhost when absent
+// @param -analyticsDir {string} the directory of REST analytics files (.q); not read with -noRest 1
+// @param [-noRest] {long} 1: no REST listener, when a REST adapter pool serves HTTP instead
+// @capability gateway answers .kxgw.query[target;query] over q-IPC, and the REST endpoints over HTTP
+// unless -noRest 1
+// @see .kxgw.query
+// @see samples/analytics/energy-analytics.q
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";
@@ -43,13 +32,26 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 // @desc Registered tier names
 .kxgw.tiers:{[] exec tier from .kxgw.TIERS};
 
-// @desc Accepted targets: every tier plus `all; components append their own (e.g. search)
+// @kind data
+// @name .kxgw.targets
+// @category extension-point
+// @fileoverview The accepted targets: every tier and `all, and any a component adds (search, say).
 .kxgw.targets:enlist `all;
 
-// @desc Target handlers: a component registers {[query] ...} for a non-tier target (search,
-// say); the synchronous dispatch below consults them before the tiers. A dispatch-replacing
-// component (query-scaling) routes such targets to its workers instead.
+// @kind data
+// @name .kxgw.handlers
+// @category extension-point
+// @fileoverview Target handlers, target -> {[query] ...}, for targets that are not tiers (search,
+// say). The synchronous dispatch consults them before the tiers; a component that replaces the
+// dispatch (query-scaling) routes such targets to its workers instead.
 .kxgw.handlers:(`symbol$())!();
+
+// @kind function
+// @name .kxgw.addTarget
+// @category extension-point
+// @fileoverview Add a target that is not a tier, with its handler.
+// @param target {symbol} the target's name
+// @param handler {fn} {[query] ...}, which answers it
 .kxgw.addTarget:{[target;handler] .kxgw.handlers[target]:handler; .kxgw.targets:distinct .kxgw.targets,target};
 
 // @desc Attempt to connect to each host:port, registering successes in CONNECTIONS.
@@ -69,12 +71,14 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
      }[label] ./: flip (1+til count ports; hosts; ports);
     };
 
-// @desc Register a query tier and connect to its processes
-//
-// @param tier    {symbol}    Tier name (`rdb, `hdb, `idb ...) — must be a catalog tier
-// @param label   {string}    CONNECTIONS proc prefix
-// @param hosts   {string[]}  Hosts (empty -> localhost for every port)
-// @param ports   {string[]}  Ports
+// @kind function
+// @name .kxgw.addTier
+// @category extension-point
+// @fileoverview Register a query tier and connect to its processes.
+// @param tier {symbol} the tier's name (`rdb, `hdb, `idb ...), which must be a catalog tier
+// @param label {string} the CONNECTIONS proc prefix
+// @param hosts {string[]} the hosts (empty: localhost for every port)
+// @param ports {string[]} the ports
 .kxgw.addTier:{[tier;label;hosts;ports]
     if[not tier in .catalog.tiers; .ra.fatal["GW tier [",string[tier],"] is not a catalog tier (.catalog.tiers: "," " sv string .catalog.tiers; ")"]];
     ports:(),ports;
@@ -104,8 +108,14 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
     @[h; query; {[tier;e] `error`msg!((upper string tier)," query failed";e)}[tier]]
  };
 
-// @desc The dispatch strategy. Synchronous: one tier, or `all over every registered tier.
-// A query-routing component replaces this function (deferred-sync through a router).
+// @kind function
+// @name .kxgw.dispatch
+// @category extension-point
+// @fileoverview The dispatch strategy. Synchronous: one tier, or `all over every registered tier.
+// A query-routing component reassigns it (deferred sync through a router).
+// @param target {symbol} a registered tier, `all, or a component's target
+// @param query {*} the query, or for `all a tier!query dictionary
+// @returns {*} the result, or an `error`msg dictionary
 .kxgw.dispatch:{[target;query]
     if[target in key .kxgw.handlers; :.kxgw.handlers[target] query];
     tiers:.kxgw.tiers[];

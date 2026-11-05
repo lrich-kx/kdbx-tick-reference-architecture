@@ -1,21 +1,19 @@
-// core/src/hdb.q - Historical Database Process
-//
-// Loads the on-disk partitioned database from -hdbDir and serves queries from the gateway.
-// Exposes `.hdb.reload[]` (full) and `.hdb.refresh[]` (incremental) so external tooling (the
-// RDB after EOD, a batch loader, an index-building component) can refresh the view of disk
-// without restarting the process.
-//
-// q core/src/hdb.q -p $HDB_PORT -hdbDir $HDB_DIR [-tpPort $TICK_PORT] [-T $QUERY_TIMEOUT] -procName HDB
-//
-// -tpPort (and -tpHost) names the tickerplant. The HDB registers itself there (.u.registerHdb),
-// so whichever RDB owns the end-of-day save reloads it after each day's save, whether the HDB
-// started with the stack or joined it later; it registers again if that connection drops.
-//
-// Extension points for components:
-//   .hdb.hooks.afterLoad   name -> {[mode] ...} run after every reload/refresh (`full | `incr)
-//   .hdb.capabilities      name -> {[] boolean}; .hdb.capability[name] is 0b for unknown names
-//   .hdb.indexList         override to advertise indexes (default: empty table)
-//   .ra.extend[]           called after the database is mounted, before the timer starts
+// @kind script
+// @name core/src/hdb.q
+// @fileoverview The historical database. It mounts the partitioned database under -hdbDir, creating
+// an empty root on a fresh install, and serves queries on it, with every catalog table present before
+// its first partition exists. .hdb.reload and .hdb.refresh remap the disk without a restart, and
+// .hdb.tmo.disarm and .hdb.tmo.restore lift the query timeout around a long operation. Extension files
+// load after the database is mounted and before the timer starts.
+// @param -hdbDir {string} the HDB root
+// @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
+// @param [-tpPort] {long} the tickerplant to register with for end-of-day reloads; the HDB registers
+// again when that connection drops
+// @param [-tpHost] {string} the tickerplant's host; localhost when absent
+// @capability hdb serves queries on the partitioned history, and reloads it on .hdb.reload or
+// .hdb.refresh
+// @see .hdb.reload
+// @see core/README.md
 
 // Capture the launch dir up front: `\l $HDB_DIR` cd's into the HDB directory, so any later
 // relative load must resolve against this absolute base (main.q's .ra.home is absolute).
@@ -44,16 +42,30 @@ system "mkdir -p '",(first CLI_ARGS`hdbDir),"'";
 system"l ",first CLI_ARGS[`hdbDir];
 
 // ── Capabilities and index discovery ─────────────────────────────────────
-// Components advertise what this HDB can do (e.g. `vectorCapable) by registering a niladic
-// predicate; routers ask through .hdb.capability / .hdb.capabilityFlags.
+// @kind data
+// @name .hdb.capabilities
+// @category extension-point
+// @fileoverview The capabilities this HDB announces at run time, name -> {[] boolean}: a component
+// registers a niladic predicate (`vectorCapable, say), and routers ask through .hdb.capability and
+// .hdb.capabilityFlags.
 .hdb.capabilities:()!();
 .hdb.capability:{[n] $[n in key .hdb.capabilities; 1b~@[.hdb.capabilities n; ::; 0b]; 0b]};
 .hdb.capabilityFlags:{[] k:key .hdb.capabilities; k!.hdb.capability each k};
 
-// @desc Indexes resident on this HDB — empty on the core; an index component overrides
+// @kind function
+// @name .hdb.indexList
+// @category extension-point
+// @fileoverview The indexes resident on this HDB: empty on the core, and an index component
+// reassigns it.
+// @returns {table} one row per index: table, index, kind, column, dims, metric
 .hdb.indexList:{[] ([] table:`$(); index:`$(); kind:`$(); column:`$(); dims:`long$(); metric:`$())};
 
 // ── Reload / refresh ─────────────────────────────────────────────────────
+// @kind data
+// @name .hdb.hooks.afterLoad
+// @category extension-point
+// @fileoverview Hooks run after every reload or refresh, name -> {[mode] ...}, where mode is `full
+// (.hdb.reload) or `incr (.hdb.refresh).
 .hdb.hooks.afterLoad:()!();
 .hdb.lastRefresh:0Np;                 / .z.p of the last successful refresh, null until one completes
 .hdb.lastRefreshSecs:0Nf;             / wall-clock duration of the last refresh, seconds

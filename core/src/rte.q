@@ -1,28 +1,19 @@
-// core/src/rte.q - Real-Time Engine (Enrichment Process)
-//
-// Single instance beside the RDB. Two ways to enrich, both built on one registration API:
-//
-//   Registered (additive). Define a global function and register it against a source table:
-//     myEnrich:{[data] derived:...; .rte.pub[`derivedTable; derived]};
-//     .rte.addEnrichment[`myEnrich; `sourceTable];
-//     .rte.addSubscription[`sourceTable; `];
-//   The source table is published final by the feed; the enrichment ADDS a derived table.
-//
-//   Raw/final convention (transform in flight, no registration). For every schema table
-//   `<X>Raw` whose sibling `<X>` exists, the RTE subscribes to `<X>Raw`, applies
-//   `.rte.enrich.<X>` if defined (identity otherwise) and publishes the rows to `<X>`. The
-//   catalog marks `<X>Raw` as staging so the RDB never subscribes to or saves it.
-//     .rte.enrich.energy:{[rows] update timeWindow:... from rows};
-//
-// Bundle definitions in a `.q` file passed via -enrichFile (RTE_ENRICH_FILE), or register
-// over IPC at runtime. An enricher that returns (::) drops the batch.
-//
-//   Flow: FH → TP → (.rte.subscriptions) → RTE → (.rte.enrichmentDict) → (.rte.pub) → TP → RDB
-//
-// q core/src/rte.q -p $RTE_PORT -tpPort $TICK_PORT -schemaDir $SCHEMA_DIR [-enrichFile <path>] -procName RTE
-//
-// Extension point: after the enrichment file is loaded and raw/final pairs are registered,
-// before the TP connect.
+// @kind script
+// @name core/src/rte.q
+// @fileoverview The real-time engine. It subscribes to tables on the tickerplant, enriches each batch
+// and publishes the result back to the tickerplant. An enrichment is a function registered against a
+// source table (.rte.addEnrichment, .rte.addSubscription) that publishes a derived table with .rte.pub.
+// For every schema table <X>Raw whose sibling <X> exists, the RTE also subscribes to <X>Raw and
+// publishes each batch to <X>, through .rte.enrich.<X> when it is defined; an enricher that returns
+// (::) drops the batch. Enrichments come from -enrichFile or are registered over IPC. Extension files
+// load after the enrichment file and the raw/final pairs, before the first connect to the tickerplant.
+// @param -tpPort {long} the tickerplant's port
+// @param [-tpHost] {string} the tickerplant's host; localhost when absent
+// @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
+// @param [-enrichFile] {string} a q file of enrichments, loaded before the raw/final pairing;
+// RTE_ENRICH_FILE when absent
+// @see .rte.addEnrichment
+// @see samples/enrichments/enrich-sample.q
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";
@@ -42,10 +33,13 @@ TP_H:0N;
 .main.loadDir["Schema"; $[`schemaDir in key CLI_ARGS; first CLI_ARGS[`schemaDir]; getenv`SCHEMA_DIR]];
 .catalog.checkSchemas[tables`.];
 
-// @desc Register / extend a TP subscription for `tab` (union of syms; ` means all)
-//
-// @param tab     {symbol}    Table name to subscribe to
-// @param syms    {symbol[]}  Sym filter (`` for all)
+// @kind function
+// @name .rte.addSubscription
+// @category extension-point
+// @fileoverview Register or extend a subscription to `tab` on the tickerplant (the union of syms;
+// ` means all).
+// @param tab {symbol} the table to subscribe to
+// @param syms {symbol[]} the sym filter (` for all)
 .rte.addSubscription:{[tab;syms]
     .log.trace[(".rte.addSubscription: table [%s] and syms [%s]"; string[tab]; (", " sv string (),syms))];
     if[not 11h = abs type syms;
@@ -58,10 +52,12 @@ TP_H:0N;
     if[not null TP_H; TP_H (`.u.sub; tab; .rte.subscriptions tab)];
     };
 
-// @desc Register an enrichment function for `tab` (same name overwrites, with a warning)
-//
-// @param func    {symbol}    Name of the global enrichment function
-// @param tab     {symbol}    Source table — the function is invoked when this table publishes
+// @kind function
+// @name .rte.addEnrichment
+// @category extension-point
+// @fileoverview Register an enrichment function for `tab`; the same name overwrites, with a warning.
+// @param func {symbol} the name of the global enrichment function
+// @param tab {symbol} the source table, whose every batch the function is called with
 .rte.addEnrichment:{[func;tab]
     .log.trace[(".rte.addEnrichment: function [%s] and table [%s]"; string[func]; string[tab])];
     if[func in key[.rte.enrichmentDict];
@@ -99,12 +95,14 @@ TP_H:0N;
     connected
     };
 
-// @desc Publish enriched rows back to TP — called from inside enrichment functions.
-// Rows are reordered to the target schema's columns when the schema is known, and sent in
-// column-major form (`value flip`) as the TP's .u.upd expects. Logs (and continues) on failure.
-//
-// @param t       {symbol}    Target table on the TP
-// @param x       {table}     Rows to publish
+// @kind function
+// @name .rte.pub
+// @category extension-point
+// @fileoverview Publish enriched rows to the tickerplant, from inside an enrichment function. Rows
+// are reordered to the target schema's columns when the schema is known, and sent column-major
+// (`value flip`) as .u.upd expects. A failure is logged, and the RTE continues.
+// @param t {symbol} the target table
+// @param x {table} the rows to publish
 .rte.pub:{[t;x]
     if[null TP_H; .log.warn["Cannot publish enriched rows - TP_H is null"]; :()];
     if[99h=type x; x:enlist x];
@@ -117,7 +115,11 @@ TP_H:0N;
     };
 
 // ── Raw/final convention ─────────────────────────────────────────────────
-// Optional per-final-table transforms live in .rte.enrich; identity when undefined.
+// @kind data
+// @name .rte.enrich
+// @category extension-point
+// @fileoverview Per-table transforms for the raw/final convention: .rte.enrich.<X> {[rows] ...}
+// turns a batch of <X>Raw into rows of <X>; identity when undefined, and (::) drops the batch.
 .rte.enrich._identity:{[x] x};
 
 // @desc For every `<X>Raw`/`<X>` schema pair, register an enrichment on the raw table that

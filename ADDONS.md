@@ -22,7 +22,7 @@ same way: one `component.q` of plain q tables, plus the q files it loads. You ne
 | **Instance** | One running process of a role, named by its `-procName` (`GW`, `HDB_1`) | Runs its role's script and every extension of that role |
 | **Extension** | Added behaviour for an existing role | Changes what a role does, not what it is: same name, same capabilities. Can add needs and settings |
 | **Replacement** | A role that takes an existing role's place under its name | How a component changes a role's definition |
-| **Capability** | Something an instance can be relied on to do (`tickerplant`, `rdb`, `gateway`) | **Provided by roles, required by needs;** many roles may provide one. Internal between roles; external when an exposed instance offers it to clients. Instances may also announce capabilities at run time (QPs to the QR). Its meaning is written once, in the qdoc of a script that provides it |
+| **Capability** | Something an instance can be relied on to do (`tickerplant`, `rdb`, `gateway`) | **Provided by roles, required by needs;** many roles may provide one. Internal between roles; external when an exposed instance offers it to clients. Instances may also announce capabilities at run time (QPs to the QR). Its meaning is written once, as an `@capability` in the qdoc of a script that provides it |
 | **Need** | A role's declaration that it requires a capability | Satisfied by the instances that provide it, one or many, whose ports fill one of the role's flags |
 
 **The file.** `component.q` sets `.comp.name` (shown in `-show`), `.comp.core` (the core version it was
@@ -255,7 +255,30 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
   `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
   `provides writes mounts ready resources placement` when set. Renderers read only this.
 
-`-catalog <file>` writes CATALOG.md (`core/scripts/catalog.q`); `tests/resolver/catalog.sh` checks it.
+`-catalog <file>` writes CATALOG.md (`core/scripts/catalog.q`), and with `-out <dir>` saves the unioned tables
+to `<dir>/contract` for the qdoc lint; `tests/resolver/catalog.sh` checks both.
+
+### Script qdoc
+
+Each role's script, and each extension file, says what it is in a qdoc header: the comment block it starts
+with. The wiring stays in the contract, so a header has no usage line and doesn't say who connects to whom.
+
+| Tag | |
+|---|---|
+| `@kind script` | On a role's script; `@kind extension` on an extension file |
+| `@name` | The file's path in the repo: qdoc attaches a block to the next definition, so the name is explicit |
+| `@fileoverview` | What the role does, seen from outside |
+| `@param -flag {type} meaning` | One per flag the file reads; `[-flag]` when it is optional, `{type[]}` for a list |
+| `@capability <name> <meaning>` | What a capability the role provides means, written once in the repo |
+| `@see` | A file in the repo, or a q name |
+
+An extension point gets standard qdoc on its definition (`@kind function` or `data`, `@name`, `@fileoverview`,
+`@param`) and `@category extension-point`. `core/scripts/doclint.q` parses the comments with `kx.ax`'s qdoc
+parser, at catalog time only, and checks the converted components (`.lint.converted`, core for now): every
+flag their rows pass to a role, through its args, needs or extension rows, has an `@param` in the role's script
+or one of its extension files; every `@param` flag is read by its file; every `@see` names something that
+exists; every capability in their `provides` has an `@capability` in a file of a role that provides it.
+q's one-letter options and `-procName` need no `@param`. `tests/resolver/doclint/` holds a case for each rule.
 
 ### Refusals
 
@@ -344,5 +367,5 @@ and back to 1 under a query load and checks the registrations and an end of day.
 `tests/resolver/run.sh` compares 7 stacks' `stack.tsv` with the stored references in
 `tests/resolver/golden/` (per instance; `ENV` as dicts; `CMD` after dropping `$RA_HOME/`, order-insensitive
 between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and this page's worked example,
-`render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
+`catalog.sh` the catalogue and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
 `helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it.

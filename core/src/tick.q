@@ -1,22 +1,17 @@
-// core/src/tick.q - Tickerplant Process
-//
-// Globals used:
-//   .u.w - dictionary of tables->(handle;syms)
-//   .u.i - msg count in log file
-//   .u.j - total msg count (log file plus those held in buffer)
-//   .u.t - table names
-//   .u.L - tp log filename, e.g. `:./sym2008.09.11
-//   .u.l - handle to tp log file
-//   .u.d - date
-//
-// Loads every `.q` schema from -schemaDir, checks them against the deployment catalog, opens
-// (or rotates) the TP log under $TPLOG_NAME/-tplogDir, accepts subscriptions from RDB / RTE /
-// other clients, fans publishes out, and rolls the day over via `.u.endofday` on midnight.
-//
-// q core/src/tick.q -p $TICK_PORT -schemaDir $SCHEMA_DIR -tplogDir $TPLOG_DIR [-noPersist 1] -procName TP
-//
-// Extension point: after u.q is loaded and before .u.tick boots (so an extension can add
-// tables, hooks or shed-subscriber relays before the subscription map is built).
+// @kind script
+// @name core/src/tick.q
+// @fileoverview The tickerplant. It loads every table schema and checks them against the deployment
+// catalog, logs each publish to the day's TP log, fans publishes out to each table's subscribers, and at
+// midnight rolls the day over: it calls .u.end on every subscriber and opens the next day's log.
+// Extension files load after u.q and before .u.tick boots, so an extension can add tables, hooks or
+// relays before the subscription map is built.
+// @param -schemaDir {string} the directories of table schema files (.q), separated by colons
+// @param -tplogDir {string} the directory of the TP log; not used with -noPersist 1
+// @param [-noPersist] {long} 1: write no TP log, so a demo feed never lands on disk
+// @capability tickerplant accepts publishes (.u.upd), logs them and fans them out to the subscribers
+// of each table (.u.sub); drives each end of day (.u.end); keeps the registry of RDBs (.u.regRDB) and of
+// the HDBs to reload after each end-of-day save (.u.registerHdb, .u.hdbList)
+// @see core/src/u.q
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
 system"l ",.ra.i.core,"/utils/main.q";
@@ -24,7 +19,7 @@ system"l ",.ra.i.core,"/utils/main.q";
 .log.info["Initializing tickerplant"];
 
 // Ephemeral realtime toggle (-noPersist 1): no tplog is written, so a demo feed never lands
-// on disk. The RDB is launched with the same flag and skips its end-of-day save.
+// on disk.
 NO_PERSIST:(`noPersist in key CLI_ARGS) and 1=first "J"$CLI_ARGS[`noPersist];
 if[NO_PERSIST; .log.warn["-noPersist set: tickerplant will NOT write a tplog (ephemeral realtime)"]];
 
@@ -37,6 +32,10 @@ if[NO_PERSIST; .log.warn["-noPersist set: tickerplant will NOT write a tplog (ep
 if[not system"p";system"p 5010"];
 
 system"l ",.ra.corePath"src/u.q";
+
+// The tickerplant's state, in .u: w, each table's subscribers as (handle;syms); i, the messages in
+// the log file; j, every message, the log's and those still buffered; t, the table names; L, the
+// log file's name (`:./sym2008.09.11); l, its handle; d, the date.
 \d .u
 
 // @desc Open or rotate the tickerplant log for date `x`

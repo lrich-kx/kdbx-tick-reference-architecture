@@ -60,7 +60,7 @@
     ("-schemaDir";"$SCHEMA_DIR";"-tplogDir";"$TPLOG_DIR";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `tickerplant; enlist `TPLOG_DIR; `internal);
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
-    ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"leader";.res.when[`NO_PERSIST;("-noPersist";"1")]);
+    ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"leader";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `rdb; enlist `HDB_DIR; `internal);
   (`HDB; "core/src/hdb.q"; `HDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");

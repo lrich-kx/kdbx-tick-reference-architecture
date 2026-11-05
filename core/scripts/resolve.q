@@ -278,7 +278,7 @@
   // the stack's tables: each component's, in component order
   o:{[c;t] raze {[c;t;x] select from t where comp=x}[c;t] each c}[.res.comps];
   R:o .res.TABS`roles; .res.N:o .res.TABS`needs; .res.X:o .res.TABS`extend;
-  if[count cat:opt`catalog;.res.R:R; .res.ld home,"/core/scripts/catalog.q"; .cat.write first cat; exit 0];
+  if[count cat:opt`catalog;.res.R:R; .res.ld home,"/core/scripts/catalog.q"; .cat.write first cat; if[count od:opt`out;.cat.contract first od]; exit 0];
   // a replacement takes the place of the earlier role of its name, and drops the needs declared before it
   ci:{.res.comps?x};
   k:0;

@@ -1,30 +1,22 @@
-// core/src/rdb.q - Realtime Database Process
-//
-// Subscribes to the Tickerplant (with exponential-backoff retry) for every table in the
-// catalog's streaming list, holds today's data in memory, and writes it down to the HDB
-// partition on `.u.end[date]`. If the TP is unreachable after all retries, schemas are loaded
-// from -schemaDir so the process stays alive (empty tables) and reconnects on a 60s timer.
-//
-// Roles (-role, default leader):
-//   leader    owns the end-of-day save and tells every registered HDB to reload (MAIN_FLAG=1b)
-//   follower  registers as non-leader; clears memory at EOD; a component's TP hook may
-//             promote it by setting MAIN_FLAG
-//   <other>   component-defined (e.g. writedown, chained) — the component's -ext file
-//             reassigns .rdb.eod and registers its hooks
-//
-// q core/src/rdb.q -p $RDB_PORT -tpPort $TICK_PORT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR \
-//                  [-role leader] [-noPersist 1] -procName RDB
-//
-// The HDBs to reload at end of day are not on the command line: each HDB registers itself with
-// the TP (.u.registerHdb) when it starts, and .rdb.reloadHdbs reads that list at the end of the
-// day, so an HDB that joins a running stack is reloaded too, by whichever RDB owns the save.
-//
-// Extension points for components:
-//   .rdb.eod                 the end-of-day action; reassign to replace the default save
-//   .rdb.hooks.eod           name -> {[date] ...} run after .rdb.eod
-//   .rdb.hooks.afterReplay   name -> {[] ...} run after every successful TP connect + replay
-//   .rdb.reloadHdbs[]        reload every HDB registered with the TP (a replacement .rdb.eod calls it)
-//   .ra.extend[]             called after the definitions below, before the first TP connect
+// @kind script
+// @name core/src/rdb.q
+// @fileoverview The realtime database. It subscribes to the tickerplant for every streaming table in
+// the catalog, replays the day's TP log, holds today's data in memory and serves queries on it. At each
+// end of day (.u.end) it runs .rdb.eod, then the .rdb.hooks.eod hooks. If the tickerplant is unreachable
+// at start-up, it loads the schemas itself, serves empty tables and reconnects on its timer. Extension
+// files load after the definitions and before the first connect to the tickerplant.
+// @param -tpPort {long} the tickerplant's port
+// @param [-tpHost] {string} the tickerplant's host; localhost when absent
+// @param -hdbDir {string} the HDB root, which the end-of-day save writes
+// @param [-schemaDir] {string} the schema directories, read only when the tickerplant is unreachable;
+// SCHEMA_DIR when absent
+// @param [-role] {symbol} leader (the default) saves the day and reloads the HDBs; follower clears its
+// memory at end of day unless the tickerplant promotes it; any other value is a component's, whose
+// extension file reassigns .rdb.eod
+// @param [-noPersist] {long} 1: no end-of-day save
+// @capability rdb serves queries on today's data, held in memory, for every streaming table
+// @see .rdb.eod
+// @see core/README.md
 
 if[not "w"=first string .z.o;system "sleep 1"];
 
@@ -88,11 +80,14 @@ upd:{[t;x]
  };
 
 // ── HDB reloads ──────────────────────────────────────────────────────────
-// @desc Reload every HDB registered with the TP (.u.hdbs): each HDB registers itself there, so
-// this RDB reaches every one whether it is the leader or a follower the TP promoted. Each is
-// dialled (2 s) and reloaded in turn; a failure is logged, not raised.
-//
-// @return        {long}      the number of HDBs reloaded
+// @kind function
+// @name .rdb.reloadHdbs
+// @category extension-point
+// @fileoverview Reload every HDB on the tickerplant's list (.u.hdbList), so that the RDB that owns
+// the end-of-day save reaches every one, whether it is the leader or a follower the tickerplant
+// promoted. Each is dialled (2 s) and reloaded in turn; a failure is logged, not raised. A
+// replacement .rdb.eod calls it after its save.
+// @returns {long} the number of HDBs reloaded
 .rdb.reloadHdbs:{[]
     l:@[TP_H; (`.u.hdbList;::); {.log.warn["EOD: could not read the registered HDBs from the TP: ",x]; ([] procName:`$(); host:(); port:`long$())}];
     ok:{[n;host;p]
@@ -104,11 +99,14 @@ upd:{[t;x]
     sum ok
  };
 
-// @desc The end-of-day action. Default: the leader saves `.rdb.i.eodTables` under the date
-// partition, re-applies `g#sym`, and reloads every registered HDB; followers and ephemeral RDBs
-// clear memory only. Components reassign this (intraday writedown flushes and merges).
-//
-// @param x       {date}      Partition date to write under
+// @kind function
+// @name .rdb.eod
+// @category extension-point
+// @fileoverview The end-of-day action, run by .u.end before the .rdb.hooks.eod hooks. Default: the
+// leader saves `.rdb.i.eodTables` under the date partition, re-applies `g#sym`, and reloads every
+// HDB (.rdb.reloadHdbs); followers and ephemeral RDBs clear memory only. A component reassigns it
+// to replace the save (intraday writedown flushes and merges).
+// @param x {date} the partition date to write under
 .rdb.eod:{[x]
     t:tables`.; t@:where `g=attr each t@\:`sym;
     $[MAIN_FLAG and not NO_PERSIST;
@@ -118,7 +116,18 @@ upd:{[t;x]
          .rdb.reloadHdbs[]];
         @[`.;t;@[;`sym;`g#]0#]];
  };
+
+// @kind data
+// @name .rdb.hooks.eod
+// @category extension-point
+// @fileoverview End-of-day hooks, name -> {[date] ...}, run by .u.end after .rdb.eod.
 .rdb.hooks.eod:()!();
+
+// @kind data
+// @name .rdb.hooks.afterReplay
+// @category extension-point
+// @fileoverview Hooks run after every successful connect to the tickerplant and replay,
+// name -> {[] ...}.
 .rdb.hooks.afterReplay:()!();
 
 // @desc EOD entry point called by the TP — runs the role's action, then the hooks

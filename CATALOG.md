@@ -26,7 +26,7 @@ A role named `X_N` with a `scale` setting runs `X_0`, `X_1`, …
 | comp | name | script | port | args | provides | expose | scale | writes | ready | image | replace |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core` | `TP` | `core/src/tick.q` | `TICK_PORT` | `-schemaDir $SCHEMA_DIR -tplogDir $TPLOG_DIR [-noPersist 1 if NO_PERSIST]` | `tickerplant` | `internal` |  | `TPLOG_DIR` |  |  | `0` |
-| `core` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -tplogDir $TPLOG_DIR -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role leader [-noPersist 1 if NO_PERSIST]` | `rdb` | `internal` |  | `HDB_DIR` |  |  | `0` |
+| `core` | `RDB` | `core/src/rdb.q` | `RDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR -role leader [-noPersist 1 if NO_PERSIST]` | `rdb` | `internal` |  | `HDB_DIR` |  |  | `0` |
 | `core` | `HDB` | `core/src/hdb.q` | `HDB_PORT` | `-T $QUERY_TIMEOUT -hdbDir $HDB_DIR -schemaDir $SCHEMA_DIR` | `hdb` | `internal` |  |  |  |  | `0` |
 | `core` | `FH` | `core/src/fh.q` | `FH_PORT` | `-fhDir $FH_ANALYTIC_DIR -fhTimer $FH_TIMER` |  | `internal` |  |  |  |  | `0` |
 | `core` | `RTE` | `core/src/rte.q` | `RTE_PORT` | `-schemaDir $SCHEMA_DIR [-enrichFile $RTE_ENRICH_FILE if RTE_ENRICH_FILE]` |  | `internal` |  |  |  |  | `0` |

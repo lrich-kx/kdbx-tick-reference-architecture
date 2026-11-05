@@ -2,6 +2,8 @@
 //
 //   q core/scripts/resolve.q -components all -catalog CATALOG.md -out <scratch dir>
 //
+// With -out it also saves the tables to <dir>/contract, which core/scripts/doclint.q reads.
+//
 // Loaded by resolve.q once it has loaded every component.q. It reads the unioned tables (.res.R, .res.N, .res.X,
 // before replacements) and the manifests (.res.man, with each .comp.defaults as written), never this run's
 // environment, so the output is the same on every machine.
@@ -30,6 +32,9 @@
 .cat.settings:{[]
   rows:raze {[c] d:.res.man[c]`defaults; {[c;n;v] (.cat.c string n;.cat.c .cat.v v;string c)}[c]'[key d;value d]} each key .res.man;
   (.cat.row ("Setting";"Default, as written";"Declared by");.cat.row 3#enlist "---"),.cat.row each rows};
+
+// the unioned tables, for core/scripts/doclint.q to check the scripts' qdoc against at catalog time
+.cat.contract:{[d] (hsym `$d,"/contract") set `home`roles`needs`extend!(.res.home;.res.R;.res.N;.res.X); -1 "contract: ",d,"/contract"};
 
 .cat.write:{[f]
   l:("# Catalogue";"";
