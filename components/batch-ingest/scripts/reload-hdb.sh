@@ -12,9 +12,8 @@
 # copy; the rest follow with at most RELOAD_CONCURRENCY in flight and RELOAD_STAGGER_SECS between
 # launches. Each refresh disarms the HDB's per-query timeout for its duration (the HDB restores it
 # itself if this process dies).
-# shellcheck disable=SC1091
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../core/scripts/lib/launch.sh"
-ra_init
+RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+cd "$RA_HOME" || exit 1
 
 ENV_FILE=""; fn=refresh; force=0
 while [ $# -gt 0 ]; do
@@ -26,21 +25,17 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown arg: $1" >&2; exit 1 ;;
   esac
 done
-ra_env_compose "$ENV_FILE"
-ra_read_topology || true
-ra_env_compose "$ENV_FILE"
-ra_source_hooks
-for c in $RA_COMPONENTS; do ra_call "$c" env >/dev/null 2>&1; done
+eval "$("$RA_HOME/core/scripts/stack.sh" env ${ENV_FILE:+-e "$ENV_FILE"})" || exit 1   # the installed stack's settings
 
 HELPER="$RA_HOME/components/batch-ingest/utils/reload-hdb-helper.q"
 conc=${RELOAD_CONCURRENCY:-2}; [ "$conc" -lt 1 ] 2>/dev/null && conc=1
 stagger=${RELOAD_STAGGER_SECS:-0}
 
-# "name port" for every HDB-like process of this stack
+# "name:port" for every HDB of the installed stack that is listening
 hdbs=""
-while read -r pid name; do
-  case "$name" in HDB|HDB_*) port=$(ra_port_of "$name" 2>/dev/null) || continue; hdbs="$hdbs $name:$port" ;; esac
-done < <(ra_all_stack_pids)
+while IFS=$'\t' read -r name port _; do
+  case "$name" in HDB|HDB_*) (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && hdbs="$hdbs $name:$port" ;; esac
+done < "$PROCESS_LOG_DIR/.stack/stack.tsv"
 [ -n "$hdbs" ] || { echo "No running HDB processes found."; exit 0; }
 
 is_writer() { [ "$(q "$HELPER" -port "$1" -fn probeWriter </dev/null 2>/dev/null | tail -1)" = "WRITER" ]; }

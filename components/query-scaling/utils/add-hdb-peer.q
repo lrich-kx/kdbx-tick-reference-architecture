@@ -1,6 +1,6 @@
 // components/query-scaling/utils/add-hdb-peer.q — tell the leader RDB about a new HDB peer
 //
-// Called by scale.sh after launching a new worker triplet so the new HDB_i joins the leader's
+// Run by hand after starting a new worker triplet so the new HDB_i joins the leader's
 // end-of-day reload list without a leader restart (.rdb.addHdb in core/src/rdb.q). Idempotent.
 //
 // Usage: q components/query-scaling/utils/add-hdb-peer.q -leaderPort P [-leaderHost h] -hdbHost h -hdbPort P

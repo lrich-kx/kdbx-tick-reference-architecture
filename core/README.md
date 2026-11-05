@@ -45,12 +45,10 @@ Python 3 and `curl`.
 
 ### Configuration
 
-Configuration is composed from three layers, in this order:
-
-1. **Your file**, passed with `-e` — plain `export X=value` lines, only for what you change.
-2. [`samples/env/core.env`](../samples/env/core.env) — every core setting with its default, in
-   the `${X:-default}` form, so it only fills gaps.
-3. One `component.env` per attached component (same form).
+Every setting has its default in [`core/component.q`](component.q) (`.comp.defaults`) or an attached
+component's `component.q`; the environment overrides any of them. Your file, passed with `-e`, is plain
+`export X=value` lines, only for what you change ([`samples/env/example.env`](../samples/env/example.env)),
+sourced before the stack is resolved. `q core/scripts/resolve.q -show settings` lists them all.
 
 Running without `-e` uses the shipped defaults: everything under the checkout, runtime files in
 `app/`, ports 5010–5016.
@@ -109,37 +107,28 @@ q core/utils/catalog-gen.q -schemaDir samples/schemas > config/catalog.q
 ```bash
 $ ./core/scripts/startup.sh                     # shipped defaults
 $ ./core/scripts/startup.sh -e .env -s 2        # your config, 2 secondary threads per process
-Starting Tick Reference Architecture (core)...
-  Config:           [.env]
-  Secondaries:      [2]
-  Schema dir:       [/path/to/samples/schemas]
-  Catalog:          [/path/to/config/catalog.q]
-
   Started TP           [5010]
-  Started RDB          [5011]
   Started HDB          [5012]
   Started FH           [5014]
   Started RTE          [5016]
+  Started RDB          [5011]
   Started GW           [5013]
-
-Verifying processes...
   [OK]   TP
   ...
-Stack started. Logs: app/proclogs/startup.log
 ```
 
-"Started" only means the fork succeeded, so startup verifies every process twice (appear,
-settle, re-check) and exits non-zero naming any that died during initialisation. Components are
-attached with `-c name[,name]` (see [ARCHITECTURE.md](../ARCHITECTURE.md)); the attached set is
-recorded in `$PROCESS_LOG_DIR/.topology` so the other scripts know it.
+"Started" only means the fork succeeded, so startup waits for every port, then reports each process
+and exits non-zero if any died during initialisation. Components are
+attached with `-c name[,name]` (see [ARCHITECTURE.md](../ARCHITECTURE.md)). `startup.sh`, `shutdown.sh`
+and `restart.sh` are `stack.sh up`, `down` and `restart` under their older names; the resolved stack is
+installed in `$PROCESS_LOG_DIR/.stack` so the other scripts know it.
 
 ### Stop
 
 ```bash
 $ ./core/scripts/shutdown.sh -e .env
-Watchdog paused (created app/proclogs/.monitor-paused) — startup.sh will clear it.
-Killing processes:
-  TP           [118666]
+  Watchdog paused (app/proclogs/.monitor-paused); up clears it
+  Killed GW           [118671]
   ...
 ```
 
@@ -276,7 +265,7 @@ Components attach only through these; none of them requires editing a core file.
 | HDB | `.hdb.reload` / `.hdb.refresh`, `.hdb.hooks.afterLoad`, `.hdb.capabilities`, `.hdb.indexList`, `.hdb.tmo.disarm/restore` | Reload hooks, capability flags, index advertisement, long-operation timeout handling |
 | GW | `.kxgw.addTier`, `.kxgw.dispatch`, `.kxgw.targets`, `-noRest` | Tiers, replaceable dispatch strategy, extra targets, REST off-switch |
 | catalog | `.catalog.addTier`, `.catalog.roles`, `.catalog.validators` | Tier and role registration, component rules |
-| scripts | `comp_<name>_*` functions in `components/<name>/scripts/hooks.sh` | Launch variables, extra args (`core_args`), per-process environment (`core_env`), own processes, restart, verify, stop |
+| contract | `.comp.roles`, `.comp.needs`, `.comp.extend` in `components/<name>/component.q` | Own processes, extra args, extension files, per-process environment, readiness ([ADDONS.md](../ADDONS.md)) |
 
 ## Logging
 
@@ -325,7 +314,8 @@ one holding data you need.**
 core/
 ├── README.md
 ├── scripts/
-│   ├── lib/launch.sh          shared library (env composition, component hooks, launch, discovery)
+│   ├── resolve.q  render.q    the resolver and the Compose/Helm renderers
+│   ├── stack.sh               the bash runner (up, down, status, restart, print, env)
 │   ├── startup.sh  shutdown.sh  restart.sh  monitor.sh  rotate-logs.sh  fh-timer.sh  makeCerts.sh
 ├── src/
 │   ├── tick.q  u.q  rdb.q  hdb.q  fh.q  rte.q  gw.q  client.q
@@ -346,7 +336,7 @@ app/
 │   │   └── weatherHeatIndex/ sym time dateTime heatIndex
 │   └── sym
 ├── proclogs/
-│   ├── GW_<datetime>.log  RDB_<datetime>.log  ...  startup.log  .topology
+│   ├── GW_<datetime>.log  RDB_<datetime>.log  ...  startup.log  .stack/
 └── tplogs/
     └── tpLog<date>
 ```

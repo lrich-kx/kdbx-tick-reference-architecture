@@ -54,8 +54,8 @@ Working rules for this effort:
 - Until Phase 3 of IMPLEMENTATION.md proves `core + intraday-writedown` reproduces
   `tick-x/`, keep `tick/` and `tick-x/` in place and runnable.
 - Every component lives in `components/<name>/` with the same shape as the core
-  (`README.md`, `src/`, `scripts/`, `tests/`, optional `utils/`, plus `component.q` and
-  `component.env`). A component attaches only through the core hooks listed in
+  (`README.md`, `src/`, `scripts/`, `tests/`, optional `utils/`, plus `component.q`, which
+  holds its contract and setting defaults). A component attaches only through the core hooks listed in
   ARCHITECTURE.md §5.2; it never edits a core file.
 - Every phase ends with its e2e suite green on both macOS and Linux (Linux via
   `ssh nsansone@10.216.208.153`, VPN required).

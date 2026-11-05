@@ -45,7 +45,7 @@ Do not attach it when documents arrive as files on a schedule: `enrich.sh` is th
 
 | Hook | File | Effect |
 |---|---|---|
-| `start` / `processes` / `port` / `owns` / `restart` / `verify` | `scripts/hooks.sh` | launches `INGEST` after the core with `-gwPort $GW_PORT -hdbPort <core HDB [worker HDBs]>` (the worker list comes from query-scaling when attached) and waits for `.rag.ping` |
+| the `INGEST` role | `component.q` (`.comp.roles`, `.comp.needs`) | starts `INGEST` after the core with `-gwPort` (the gateway) and `-hdbPort` (every hdb-store: the core HDB and any worker HDBs) |
 | catalog roles | `.catalog.roles` (set by dual-mode's early extension, inherited through `RA_EXT_ALL`) | the listener never names tables: it writes `.catalog.roles`content` and `.catalog.roles`vectors` |
 | HDB | `.hdb.refresh`, `.hdb.tmo.disarm/restore`, `.hdb.capability`vectorWriter` | incremental refresh with the query timeout disarmed; writer detected by capability |
 | GW | `.api.searchVec`, `.kxgw.query[`hdb; …]` | `.rag.search` and the document listings |

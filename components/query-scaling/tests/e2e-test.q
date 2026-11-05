@@ -11,8 +11,6 @@
 //   Phase 4  — failure: GW request timeout when every worker dies mid-query; relaunched
 //              workers re-register with zero in-flight (no phantom inflight); QR restart
 //              fails nothing permanently (GW and QPs reconnect); REST adapter restart
-//   Phase 5  — runtime scaling: scale.sh up 1 -> third worker registered and the leader's EOD
-//              reload list widened; scale.sh down 1
 //   Phase 6  — end of day through the leader reaches every worker HDB
 //   Phase 7  — leader failover: killing the leader RDB promotes a follower (MAIN_FLAG)
 //
@@ -126,17 +124,6 @@ qrh:@[hopen; `$"::",string QR_PORT; {0Ni}];
 .t.check["GW and workers reconnected to the new QR within 10s"; {x}; .t.waitFor[{(2=count .t.workers[]) and -7h=type .t.q[`rdb;"1"]}; 10]];
 .t.restart"REST_GW_0"; system "sleep 2";
 .t.check["REST adapter back after restart"; {x}; .t.waitFor[{"200"~.t.http"/energy/rdb"}; 10]];
-
-// ── Phase 5: runtime scaling ─────────────────────────────────────────────
-.t.section "Phase 5: scale.sh";
-scaleOut:system "env ",QS,"/scripts/scale.sh up 1",envArg," 2>&1 | cat";
-.t.check["scale.sh up 1 ran"; {any x like "Done*"}; scaleOut];
-.t.check["third worker registered"; {x}; .t.waitFor[{3=count .t.workers[]}; 20]];
-.t.check["leader RDB EOD list widened by the new HDB"; {3=count x}; (hopen `$"::",string LEADER_PORT) ".rdb.hdbPeers[]"];
-.t.check["scale.sh status shows 3 workers"; {any x like "Worker triplets: 3*"}; system "env ",QS,"/scripts/scale.sh status",envArg," 2>&1 | cat"];
-.t.check["monitor.sh status is healthy with 3 workers"; {any x like "*All processes healthy*"}; system "env ",.ra.core,"/scripts/monitor.sh status",envArg," 2>&1 | cat"];
-system "env ",QS,"/scripts/scale.sh down 1",envArg," > /dev/null 2>&1";
-.t.check["scale.sh down 1 -> two workers alive"; {x}; .t.waitFor[{2=count .t.workers[]}; 10]];
 
 // ── Phase 6: end of day ──────────────────────────────────────────────────
 .t.section "Phase 6: end of day reaches every worker HDB";

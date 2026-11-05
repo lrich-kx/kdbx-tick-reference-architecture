@@ -6,11 +6,6 @@
 // the search entry points, and the offline embedding pipeline. No new long-running process.
 .comp.name:`$"dual-mode";
 .comp.requires:`$("query-api";"batch-ingest");
-.comp.processes:`symbol$();
-.comp.overrides:`symbol$();
-.comp.extends:`HDB`GW;
-.comp.env:`AIU_LIB`EMBED_MODEL`EMBED_DIMS`EMBED_METRIC`EMBED_PASSAGE_PREFIX`EMBED_QUERY_PREFIX`EMBED_HNSW_M`EMBED_HNSW_EFC`EMBED_HNSW_EFSEARCH`SEARCH_PARAM_MODE`VECTOR_HDB_COUNT`INDEX_PER_HDB`DM_PYTHON`HF_HUB_OFFLINE`TRANSFORMERS_OFFLINE;
-.comp.tiers:`symbol$();
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:enlist `kx.ai;
@@ -20,7 +15,7 @@
 // The computed settings at the end of the defaults name them (DM_VECTOR_HDBS, DM_WRITER_HDBS) and the shape
 // (DM_SCALED, DM_UNSCALED); the extensions and the readiness check target those settings.
 
-// Settings (component.env keeps a copy for launch.sh). The producer (scripts/embed_text.py) and the query side
+// Settings. The producer (scripts/embed_text.py) and the query side
 // (scripts/embed_query.py, the MCP server) must agree on model, dimension, metric and prefixes; set EMBED_MODEL,
 // EMBED_DIMS and EMBED_*_PREFIX together.
 .comp.defaults[`AIU_LIB]:"$RA_HOME/components/dual-mode/utils/ai_utilities.q";

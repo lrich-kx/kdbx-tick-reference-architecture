@@ -6,11 +6,6 @@
 // isolation to the query path without changing the streaming path.
 .comp.name:`$"query-scaling";
 .comp.requires:`symbol$();
-.comp.processes:`QR`RDB_N`HDB_N`QP_N`REST_GW_N;
-.comp.overrides:`GW;
-.comp.extends:`TP`RDB`GW;
-.comp.env:`QR_PORT`REST_PORT`REST_GW_COUNT`PARALLEL_PORT_RANGE_START`REQ_TIMEOUT`MAX_QUEUE_DEPTH;
-.comp.tiers:`symbol$();
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:enlist `kx.rest;
@@ -22,7 +17,7 @@
 // The REST adapters share one port (SO_REUSEPORT) and are the stack's REST front door, so they are public;
 // the core GW drops its own listener (-noRest 1) when there are any (REST_GW_COUNT not 0).
 
-// Settings (component.env keeps a copy for launch.sh). The worker count is RA_SCALE (-scale).
+// Settings. The worker count is RA_SCALE (-scale).
 .comp.defaults[`QR_PORT]:"5018";                     // the query router
 .comp.defaults[`REST_PORT]:"5019";                   // HTTP port every REST adapter shares (SO_REUSEPORT, -p rp,PORT)
 .comp.defaults[`REST_GW_COUNT]:"1";                  // REST adapters, scaled independently of the workers

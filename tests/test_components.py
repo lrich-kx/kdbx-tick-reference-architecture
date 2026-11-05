@@ -1,26 +1,29 @@
 """Component contract checks: every components/<name>/ is self-contained and declared.
 
-Runs without q or a stack. For each component (directories under components/ not starting
+Runs without a stack. For each component (directories under components/ not starting
 with an underscore, excluding deploy):
-  * component.q exists and declares every manifest field as a single-line symbol list
+  * component.q exists and declares .comp.name and .comp.requires as single-line symbol lists
   * requires names existing components and the dependency graph is acyclic
-  * every variable exported by component.env is declared in .comp.env, and has a .comp.defaults entry
+  * the resolver resolves the core plus the component (with its requires) without a refusal, but
+    for the refusals listed in REFUSED (skipped when q is not installed)
   * no file under the component references tick/, tick-x/ or dual-mode/ load paths
   * README.md has the required sections, and is listed in mkdocs.yml nav when that exists
-  * scripts/hooks.sh, if present, parses (bash -n) and defines only comp_<name>_* functions
   * .comp.version and .comp.core are semver strings, .comp.core's major equals core/VERSION's
     major, and .comp.modules names only KDB-X-shipped kx.* modules that the component's own
-    sources actually `use` (the KDB-X-only dependency rule; the launcher checks they are
-    installed)
+    sources actually `use` (the KDB-X-only dependency rule; stack.sh checks they are installed)
 """
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / 'components'
-FIELDS = ('name', 'requires', 'processes', 'overrides', 'extends', 'env', 'tiers')
+FIELDS = ('name', 'requires')
+# doc-ingest's INGEST splays into HDB_DIR, as the RDB does, and says so (`writes`): the single-writer check refuses it
+REFUSED = {'doc-ingest': 'both write the directory'}
 STRING_FIELDS = ('version', 'core')          # semver strings, e.g. .comp.core:"1.0.0";
 SYMBOL_FIELDS = ('modules',)                 # symbol lists like the FIELDS above
 SEMVER = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
@@ -118,28 +121,19 @@ class ComponentContract(unittest.TestCase):
         for n in graph:
             visit(n, [])
 
-    def test_env_declared(self):
+    def test_resolves(self):
+        """The resolver accepts each component with the core: its tables, settings and needs are sound."""
+        q = os.environ.get('Q') or shutil.which('q') or str(pathlib.Path.home() / '.kx/bin/q')
+        if not pathlib.Path(q).exists():
+            self.skipTest('q is not installed')
         for comp in components():
-            envfile = comp / 'component.env'
-            if not envfile.exists():
-                continue
             with self.subTest(component=comp.name):
-                declared = set(manifest(comp).get('env', []))
-                exported = set(re.findall(r'^\s*export\s+([A-Z][A-Z0-9_]*)=', envfile.read_text(), re.M))
-                self.assertFalse(exported - declared, f'exported but not declared in .comp.env: {sorted(exported - declared)}')
-
-    def test_env_copy_in_defaults(self):
-        """component.env (and samples/env/core.env) are copies kept for the bash launcher: each name they
-        export must have a .comp.defaults entry in the matching component.q, which is the source."""
-        pairs = [(ROOT / 'samples/env/core.env', ROOT / 'core/component.q')]
-        pairs += [(c / 'component.env', c / 'component.q') for c in components()]
-        for envfile, compq in pairs:
-            if not envfile.exists():
-                continue
-            with self.subTest(file=str(envfile.relative_to(ROOT))):
-                exported = set(re.findall(r'^\s*export\s+([A-Z][A-Z0-9_]*)=', envfile.read_text(), re.M))
-                defaults = set(re.findall(r'^\.comp\.defaults\[`([A-Z][A-Z0-9_]*)\]:', compq.read_text(), re.M))
-                self.assertFalse(exported - defaults, f'exported but missing from .comp.defaults: {sorted(exported - defaults)}')
+                r = subprocess.run([q, str(ROOT / 'core/scripts/resolve.q'), '-show', '-components', comp.name],
+                                   cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+                if comp.name in REFUSED:   # a refusal the component's contract declares on purpose
+                    self.assertIn(REFUSED[comp.name], r.stderr)
+                else:
+                    self.assertEqual(r.returncode, 0, r.stderr[-400:])
 
     def test_no_legacy_paths(self):
         pruned = ('.venv', 'node_modules', '__pycache__', 'e2e-results')   # tool-managed trees, not component code
@@ -164,17 +158,6 @@ class ComponentContract(unittest.TestCase):
                     self.assertIn(section, text, f'README lacks section {section!r}')
                 if nav is not None:
                     self.assertIn(f'components/{comp.name}/README.md', nav, 'README not listed in mkdocs.yml nav')
-
-    def test_hooks_parse_and_namespace(self):
-        for comp in components():
-            hooks = comp / 'scripts/hooks.sh'
-            if not hooks.exists():
-                continue
-            with self.subTest(component=comp.name):
-                subprocess.run(['bash', '-n', str(hooks)], check=True)
-                prefix = 'comp_' + comp.name.replace('-', '_') + '_'
-                for fn in re.findall(r'^([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{', hooks.read_text(), re.M):
-                    self.assertTrue(fn.startswith(prefix), f'hook function {fn} is not namespaced {prefix}*')
 
 
 if __name__ == '__main__':

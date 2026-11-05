@@ -2,9 +2,8 @@
 
 Each directory here is a self-contained, pluggable component that attaches to the
 [core](../core/README.md) through its documented hooks and extends it along one axis. A component
-owns its processes, its additions to core processes (extension files), its `component.env`
-fragment, scripts, tests, README and diagram fragment, and declares what it needs in
-`component.q`. See [ARCHITECTURE.md](../ARCHITECTURE.md) for the contract and the full catalogue.
+owns its processes, its additions to core processes (extension files), its settings, scripts,
+tests, README and diagram fragment, and declares all of it in `component.q` ([ADDONS.md](../ADDONS.md)). See [ARCHITECTURE.md](../ARCHITECTURE.md) for the contract and the full catalogue.
 
 | Component | Adds | Depends on | Status |
 | --- | --- | --- | --- |
@@ -16,7 +15,7 @@ fragment, scripts, tests, README and diagram fragment, and declares what it need
 | [`doc-ingest/`](doc-ingest/README.md) | `INGEST` listener for the NVIDIA `.rag.*` q-IPC protocol: live document inserts into today's content/vectors partitions, tokenize-on-write, writer-first index refresh | dual-mode | implemented |
 | [`gpu/`](gpu/README.md) | GPU CAGRA index (`cagra0`, kx.cuvs) on designated HDBs as a second dense backend, `searchVecGpu` routing, `kx.gpu` structured-analytics benchmarks | dual-mode | implemented (CAGRA path verified by inspection: no kx.cuvs host) |
 | [`mcp/`](mcp/README.md) | Python MCP server exposing the gateway to LLM clients (structured tools always, search tools when `.api.searchVec` exists), live `kdbx://schemas` | query-api (dual-mode optional) | implemented |
-| [`deploy/`](deploy/README.md) | Dockerfiles, Compose profiles, Helm chart with `components.<name>.enabled` gates, Terraform — packaging per component; not attachable with `-c` | — | implemented (lint/template/config validated; no cluster apply) |
+| [`deploy/`](deploy/README.md) | the enrichment and MCP job images, GPU time-slicing, Terraform — extras beside the rendered Compose and Helm stack; not attachable with `-c` | — | implemented |
 | `_template/` | the skeleton every component starts from | — | reference |
 
 Before composing a new deployment, run the requirements interview
@@ -37,8 +36,8 @@ attach recipe, every process and port, what to check after startup, and the comp
 have been run end to end.
 
 `tests/test_components.py` checks every component against the contract (manifest fields,
-dependency tree, declared environment, no legacy load paths, README sections, namespaced hooks,
-contract version fields).
+dependency tree, that the resolver accepts it, no legacy load paths, README sections, contract
+version fields).
 
 ## Contract version
 
@@ -47,10 +46,10 @@ Every manifest carries three version fields (see [ARCHITECTURE.md §5.1](../ARCH
 | Field | Meaning | Checked by |
 | --- | --- | --- |
 | `.comp.version:"0.1.0"` | the component's own semver | `test_components.py` (semver) |
-| `.comp.core:"1.0.0"` | minimum `core/VERSION` it was built against; the MAJOR must equal the core's | launcher at attach time (fail fast), `test_components.py` |
-| `.comp.modules:`kx.ai` | KDB-X modules it `use`s beyond the core's own `kx.log` / `kx.rest`; only KX-shipped `kx.*` names are allowed | launcher checks each is installed under `$QHOME/mod/kx` / `~/.kx/mod/kx` (`RA_SKIP_MODULE_CHECK=1` skips), `test_components.py` cross-checks the sources |
+| `.comp.core:"1.0.0"` | minimum `core/VERSION` it was built against; the MAJOR must equal the core's | the resolver (fail fast), `test_components.py` |
+| `.comp.modules:`kx.ai` | KDB-X modules it `use`s beyond the core's own `kx.log` / `kx.rest`; only KX-shipped `kx.*` names are allowed | `stack.sh up` checks each is installed under `$QHOME/mod/kx` / `~/.kx/mod/kx` (`RA_SKIP_MODULE_CHECK=1` skips), `test_components.py` cross-checks the sources |
 
 The core exposes its version to every process as `.ra.coreVersion`. Bump `.comp.version` when
 a component changes what it declares or exposes; bump `.comp.core` when it starts relying on a
 newer core hook. A component whose `.comp.core` major does not match the running core is
-refused by `startup.sh` with a message naming both versions.
+refused by the resolver with a message naming both versions.

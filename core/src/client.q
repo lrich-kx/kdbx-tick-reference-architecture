@@ -13,7 +13,7 @@
 //   RDB_H "tables[]"
 //   HDB_H "tables[]"
 //
-// Usage: source samples/env/core.env && q core/src/client.q -gwPort $GW_PORT -rtePort $RTE_PORT \
+// Usage: eval "$(core/scripts/stack.sh env)" && q core/src/client.q -gwPort $GW_PORT -rtePort $RTE_PORT \
 //          -rdbPort $RDB_PORT -hdbPort $HDB_PORT -tpPort $TICK_PORT -fhPort $FH_PORT -procName client1
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];

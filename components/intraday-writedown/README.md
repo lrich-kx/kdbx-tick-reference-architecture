@@ -40,18 +40,18 @@ writedown comfortably fits the window.
 
 ## How it attaches
 
-Nothing in `core/` is edited. `scripts/hooks.sh`:
+Nothing in `core/` is edited. `component.q` declares:
 
 - gives the core RDB `-role writedown` and attaches `src/rdb-writedown.q` through `RA_EXT_RDB`
   (reassigns `.rdb.eod`, adds the flush timer, registers `.rdb.hooks.afterReplay`);
-- starts the **IDB** before the core RDB (`pre_core`) so the first flush signal lands on a live
+- an **IDB** the writedown RDB waits for, so the first flush signal lands on a live
   IDB, and a **CHAINED_RDB** after the core (the core `rdb.q` with `-role chained` and
   `src/rdb-chained.q`);
 - attaches `src/tp-ext.q` to the TP (`.u.regShed`, `.u.broadcastWatermark` on top of
   `.u.broadcast`, cleanup on `.hooks.pc`);
-- points the GW's `rdb` tier at `CHAINED_RDB_PORT` (`GW_RDB_PORT`) and attaches `src/gw-ext.q`,
+- the GW's `rdb` tier finds the CHAINED_RDB (the only instance that provides `rdb`), and `src/gw-ext.q`,
   which calls `.kxgw.addTier[`idb; …]`;
-- loads `src/catalog-ext.q` early in every process (`RA_EXT_ALL`): `.catalog.addTier[`idb]`
+- `src/catalog-ext.q` in every process (`.comp.catalog`, `RA_EXT_ALL`): `.catalog.addTier[`idb]`
   and placement of every persisted table on `idb`, so the shared catalog needs no edit.
 
 ```bash

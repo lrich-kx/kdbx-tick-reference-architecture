@@ -6,11 +6,8 @@
 #   start_fh_timer   # publish every $FH_TIMER ms
 #   stop_fh_timer    # pause publishing
 #
-# FH_PORT / FH_TIMER come from the composed environment (your ENV_FILE, then core.env).
-# shellcheck disable=SC1091
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/launch.sh"
-ra_init
-ra_env_compose "${ENV_FILE:-}"
+# FH_PORT / FH_TIMER are the installed stack's settings (`stack.sh env`, with your ENV_FILE).
+eval "$("$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/stack.sh" env ${ENV_FILE:+-e "$ENV_FILE"})"
 
 start_fh_timer() {
   echo "fh:hopen \`::$FH_PORT; fh\"\\\\t $FH_TIMER\";exit 0" | q -q

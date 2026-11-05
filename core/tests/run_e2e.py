@@ -172,8 +172,8 @@ def main():
         check('startup.sh verified every process', r.stdout.count('[OK]') >= 6 and '[DEAD]' not in r.stdout + r.stderr, r.stdout[-600:])
         for k, p in ports.items():
             check(f'{k} {p} is listening', port_open(p))
-        topo = (work / 'proclogs/.topology').read_text() if (work / 'proclogs/.topology').exists() else ''
-        check('topology recorded', 'COMPONENTS=' in topo and f'ENV_FILE={envfile}' in topo, topo)
+        installed = work / 'proclogs/.stack/stack.tsv'
+        check('stack installed', installed.exists() and 'GW\t' in installed.read_text(), str(installed))
 
         # ── q suites ──────────────────────────────────────────────────────────
         log(f'Phase 2: {SUITE.relative_to(ROOT)} (runs api-test.q and rest-test.q)')

@@ -35,8 +35,8 @@ EMBED_METRIC:`$getenv `EMBED_METRIC;
 INGEST_TOKENIZE:$[0<count getenv`INGEST_TOKENIZE; 1=first "J"$getenv`INGEST_TOKENIZE; 1b];
 
 if[()~key HDB_DIR; .ra.fatal["HDB dir not found: ",1_string HDB_DIR]];
-if[null EMBED_DIMS; .ra.fatal["EMBED_DIMS is unset or non-numeric (dual-mode component.env sets it)"]];
-if[null EMBED_METRIC; .ra.fatal["EMBED_METRIC is unset (dual-mode component.env sets it)"]];
+if[null EMBED_DIMS; .ra.fatal["EMBED_DIMS is unset or non-numeric (dual-mode's component.q sets it)"]];
+if[null EMBED_METRIC; .ra.fatal["EMBED_METRIC is unset (dual-mode's component.q sets it)"]];
 if[0=count GW_PORT; .ra.fatal["GW port unknown: pass -gwPort or set GW_PORT"]];
 
 // Schemas (SCHEMA_DIR may be a colon-separated list; dual-mode appends its role tables)

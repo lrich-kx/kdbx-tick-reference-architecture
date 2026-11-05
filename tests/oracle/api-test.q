@@ -295,7 +295,7 @@ run["searchVec: empty vector";
     {h (`.api.searchVec; `vector`table`index!(`float$(); `content; `hnsw0))};
     `error];
 
-// ORACLE: SEARCH_PARAM_MODE (components/dual-mode/component.env, read by gw-ext.q). The
+// ORACLE: SEARCH_PARAM_MODE (components/dual-mode/component.q, read by gw-ext.q). The
 // reference always required `table and `index; Tick-X does so under strict mode (same messages)
 // and under permissive mode (the default) resolves them to the vectors role / hnsw0 — asserted
 // here as a successful search envelope, which needs a vector of the index's dimension (EMBED_DIMS,

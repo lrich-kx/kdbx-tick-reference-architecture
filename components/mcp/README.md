@@ -25,9 +25,9 @@ adds:
   `kdbx_hybrid_search`, `kdbx_search_content`, `kdbx_list_indexes`, `kdbx_sim_search`) are
   registered only then, and the embedding model is loaded only then. A client of a core +
   query-api stack never sees a tool that would fail.
-- **Lifecycle with the stack.** `startup.sh -c mcp` starts the server against this stack's
-  gateway with the deployment's `EMBED_*` settings, waits for `/health`, and `shutdown.sh`
-  stops it; `mcp.sh` is the standalone wrapper (`start|stop|restart|status`).
+- **Lifecycle beside the stack.** The stack runner starts only q processes, so `mcp.sh start`
+  (after `stack.sh up -c mcp`) starts the server against this stack's gateway with the
+  deployment's `EMBED_*` settings; `mcp.sh` is the wrapper (`start|stop|restart|status`).
 
 Cost: a Python environment with torch and sentence-transformers (several hundred MB; `uv sync`
 on first start), the model resident in the server (CPU by default, `EMBED_DEVICE=cuda` to
@@ -42,14 +42,14 @@ reachable by anything but q-IPC.
 | Interfaces | q-IPC, REST analytics | + MCP over streamable HTTP (or stdio) |
 | Tools | — | `kdbx_query`, `kdbx_meta`, `kdbx_run_q_sql_query`, `kdbx_run_sql_query`; + search tools with dual-mode |
 | Resources / prompts | — | `kdbx://schemas` (live catalog), query guidance, a table-analysis prompt |
-| Configuration | — | `MCP_HOST`, `MCP_PORT`, `MCP_TRANSPORT`, `MCP_LOG_LEVEL`, `MCP_SERVER_NAME`, `MCP_TOON_OUTPUT`, `MCP_AUTOSTART`, `MCP_UV`, `EMBED_DEVICE` |
+| Configuration | — | `MCP_HOST`, `MCP_PORT`, `MCP_TRANSPORT`, `MCP_LOG_LEVEL`, `MCP_SERVER_NAME`, `MCP_TOON_OUTPUT`, `MCP_UV`, `EMBED_DEVICE` |
 
 ## How it attaches
 
 | Hook | File | Effect |
 |---|---|---|
-| `start` / `verify` / `stop` / `restart` / `owns` / `port` | `scripts/hooks.sh` | `mcp.sh start` after the core (`MCP_AUTOSTART=1`), wait for `/health`, `mcp.sh stop` at shutdown; `restart.sh MCP` |
-| composed environment | `scripts/mcp.sh` | `KDBX_DB_PORT=$GW_PORT`, `KDBX_MCP_*` from `MCP_*`, `EMBED_MODEL/EMBED_DIMS/EMBED_QUERY_PREFIX` from dual-mode's fragment, `KDBX_DB_TLS` from `TLS_MODE`; pid file and `MCP_<timestamp>.log` in `PROCESS_LOG_DIR` |
+| settings | `component.q` (`.comp.defaults`) | `MCP_*` and `EMBED_DEVICE`; no role, since the server is not a q process |
+| composed environment | `scripts/mcp.sh` | `KDBX_DB_PORT=$GW_PORT`, `KDBX_MCP_*` from `MCP_*`, `EMBED_MODEL/EMBED_DIMS/EMBED_QUERY_PREFIX` from dual-mode's settings, `KDBX_DB_TLS` from `TLS_MODE`; pid file and `MCP_<timestamp>.log` in `PROCESS_LOG_DIR` |
 | GW (read only) | `kdb-x-mcp-server/src/mcp_server` | `.api.query/qsql/meta`, `.api.tables/schema/partitionedTables`, `.catalog.placement`, `.catalog.roles`content`vectors`; with dual-mode `.api.searchVec/searchTokens/listIndexes` |
 
 Requires `query-api` (resolved automatically); `dual-mode` is optional and detected at runtime:
@@ -64,8 +64,8 @@ the server, and `/health`, `/ready` and `/metrics` are served on `MCP_PORT`.
 
 ## Mechanics
 
-**Startup.** `mcp.sh` composes the environment exactly as the lifecycle scripts do (your `-e`
-file, `core.env`, the attached components' fragments), derives the server's `KDBX_*` settings
+**Startup.** `mcp.sh` reads the installed stack's settings (`stack.sh env`, with your `-e`
+file), derives the server's `KDBX_*` settings
 and launches `kdb-x-mcp-server/.venv/bin/mcp-server` (created by `uv sync --frozen` on the
 first start). The server checks the gateway (`.api.query` present, `.api.searchVec` present,
 SQL interface loaded), registers tools from the modules in `src/mcp_server/tools/` — skipping
@@ -101,12 +101,12 @@ MCP_TEST_URL=http://127.0.0.1:8000/mcp .venv/bin/python mcp-tests/test_client.py
 
 - **query-api**: required; every structured tool ends in `.api.*`.
 - **dual-mode**: enables the search tools and the model warm-up; the server's `EMBED_*` come
-  from dual-mode's fragment so the two sides cannot drift within one env file.
+  from dual-mode's settings so the two sides cannot drift within one env file.
 - **gpu**: `index="cagra0"` routes to the GPU index; `search_params` are validated on the
   gateway.
 - **query-scaling**: transparent; the deferred-sync gateway serves concurrent tool calls.
 - **doc-ingest**: ingested chunks are searchable through the same tools after the refresh.
-- **deploy**: `mcp.Dockerfile`, the Compose `mcp` profile and the chart's `mcp` block.
+- **deploy**: `mcp.Dockerfile` builds the server's image.
 
 ## Trade-offs
 

@@ -5,7 +5,7 @@
 # no .env here. To run `uv run mcp-server` directly: cp sample_env .env; edit.
 
 export KDBX_DB_HOST=127.0.0.1
-export KDBX_DB_PORT=5013        # the gateway: $GW_PORT in samples/env/core.env
+export KDBX_DB_PORT=5013        # the gateway: $GW_PORT (core/component.q)
 export KDBX_DB_USERNAME=
 export KDBX_DB_PASSWORD=
 export KDBX_DB_TLS=false

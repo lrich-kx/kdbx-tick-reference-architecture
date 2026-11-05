@@ -6,15 +6,13 @@
 #   Default model: $EMBED_MODEL from the composed environment. Run once on a host with access, then
 #   bake ~/.cache/huggingface into the image or sync it across (set XDG_CACHE_HOME to relocate it).
 # Exit codes: 0 model present, 1 download failed, 2 no Python with huggingface_hub.
-# shellcheck disable=SC1091
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../core/scripts/lib/launch.sh"
-ra_init
+RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+cd "$RA_HOME" || exit 1
 ENV_FILE=""; model=""
 while [ $# -gt 0 ]; do
   case "$1" in -e) ENV_FILE="$2"; shift 2 ;; *) model="$1"; shift ;; esac
 done
-ra_env_compose "$ENV_FILE"
-ra_resolve_components "dual-mode"; ra_env_compose "$ENV_FILE"
+eval "$("$RA_HOME/core/scripts/stack.sh" env -c dual-mode ${ENV_FILE:+-e "$ENV_FILE"})" || exit 1   # dual-mode's settings
 model="${model:-$EMBED_MODEL}"
 DM="$RA_HOME/components/dual-mode"
 PY="${DM_PYTHON:-$DM/.venv/bin/python}"; [ -x "$PY" ] || PY=python3

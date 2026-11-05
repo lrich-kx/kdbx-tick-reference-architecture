@@ -1,6 +1,6 @@
 #!/bin/bash
-# tests/resolver/run.sh — resolve each stack from the component.q tables (no hooks, no component env hooks) and compare
-# to the golden output of Nick's launcher.   Usage: tests/resolver/run.sh [stack ...]   (default: all of $STACKS)
+# tests/resolver/run.sh — the resolved-stack regression: resolve each stack from the component.q tables and compare
+# its stack.tsv to the stored reference in golden/ (golden/README.md).   Usage: tests/resolver/run.sh [stack ...]
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_HOME="$(cd "$HERE/../.." && pwd)"
 export RESOLVER_TMP="$HERE/.tmp"
@@ -9,7 +9,7 @@ Q="${Q:-$HOME/.kx/bin/q}"
 . "$HERE/stacks.sh"
 [ $# -gt 0 ] && STACKS="$*"
 
-one() (   # one stack in its own subshell: component.q tables only, no hooks
+one() (   # one stack in its own subshell
   s=$1
   cd "$RA_HOME" || exit 2
   stack_env "$s"

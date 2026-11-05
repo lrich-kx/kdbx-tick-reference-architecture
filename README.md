@@ -11,9 +11,11 @@ Each reference architecture contains a detailed README on how to deploy the arch
 ### [core](./core/README.md) + [components](./components/README.md)
 
 - the hardened core tick stack (TP / FH / RDB / HDB / RTE / GW) plus self-contained pluggable
-  components attached with `./core/scripts/startup.sh -c <name>[,<name>]`: intraday writedown,
-  query scaling, the structured query API, batch ingest, dual mode (text + vectors), document
-  ingest, GPU search, the MCP server, and deployment templates. [OPERATIONS.md](./OPERATIONS.md)
+  components attached with `./core/scripts/stack.sh up -c <name>[,<name>]` (or `startup.sh`, its
+  older name): intraday writedown, query scaling, the structured query API, batch ingest, dual mode
+  (text + vectors), document ingest, GPU search and the MCP server. Every stack is resolved from the
+  components' `component.q` contracts ([ADDONS.md](./ADDONS.md)) and runs on one host, on Docker
+  Compose or on Kubernetes through Helm. [OPERATIONS.md](./OPERATIONS.md)
   is the operator's guide (prerequisites, attach recipe, ports, verified compositions);
   [ARCHITECTURE.md](./ARCHITECTURE.md) the design
 

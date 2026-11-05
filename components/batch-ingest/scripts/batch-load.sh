@@ -19,9 +19,8 @@
 #
 # Components that own nested-list columns register loader cell parsers through RA_EXT_BATCH
 # (their env hook does this when the stack was started with them attached).
-# shellcheck disable=SC1091
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../core/scripts/lib/launch.sh"
-ra_init
+RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+cd "$RA_HOME" || exit 1
 
 file=""; table=""; date=""; delimiter=","; sym_val=""; sym_col=""; col_map=""; mode="append"; epoch=""
 ENV_FILE=""; skip_reload=0
@@ -46,12 +45,8 @@ echo "$date" | grep -qE '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$' || { echo "ERROR: inval
 [ "$mode" = append ] || [ "$mode" = overwrite ] || { echo "ERROR: -m must be append or overwrite" >&2; exit 1; }
 file="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
 
-ra_env_compose "$ENV_FILE"
-ra_read_topology || true
-ra_env_compose "$ENV_FILE"
-ra_source_hooks
-for c in $RA_COMPONENTS; do ra_call "$c" env >/dev/null 2>&1; done
-ra_ensure_dirs
+eval "$("$RA_HOME/core/scripts/stack.sh" env ${ENV_FILE:+-e "$ENV_FILE"})" || exit 1   # the installed stack's settings
+mkdir -p "$PROCESS_LOG_DIR"
 
 q_args=(-file "$file" -table "$table" -date "$date" -delimiter "$delimiter" -hdbDir "$HDB_DIR" -schemaDir "$SCHEMA_DIR" -mode "$mode" -procName BATCH)
 [ -n "$sym_val" ] && q_args+=(-sym "$sym_val")

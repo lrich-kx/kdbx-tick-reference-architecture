@@ -23,7 +23,7 @@ it costs (processes, memory, I/O, configuration), and when they should not attac
   `.rdb.hooks.*` / `-role`, `.hdb.hooks.*` / `.hdb.capabilities`, `.kxgw.addTier` /
   `.kxgw.dispatch`, `.catalog.addTier` / `.catalog.validators`).
 - Processes launched, in order relative to the core.
-- Environment variables (`component.env`).
+- Settings (`.comp.defaults` in `component.q`).
 
 ```bash
 ./core/scripts/startup.sh -e .env -c <name>

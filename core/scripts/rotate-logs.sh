@@ -9,9 +9,6 @@
 # Keep TP logs until the corresponding data is persisted and backed up. Works with BSD and GNU
 # date.
 set -euo pipefail
-# shellcheck disable=SC1091
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/launch.sh"
-ra_init
 
 ENV_FILE=""
 KEEP_DAYS=7
@@ -27,7 +24,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown option: $1" >&2; exit 1 ;;
   esac
 done
-ra_env_compose "$ENV_FILE"
+eval "$("$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/stack.sh" env ${ENV_FILE:+-e "$ENV_FILE"})"
 
 # Cutoff date as YYYY.MM.DD, portable across BSD and GNU date
 days_ago() {

@@ -3,18 +3,17 @@
 #
 # Usage: ./components/mcp/scripts/mcp.sh {start|stop|restart|status} [-e envfile]
 #
-# Composes the same environment as the lifecycle scripts (your -e file, samples/env/core.env, the
-# attached components' fragments) and derives the server's KDBX_* settings from it, so the MCP
-# server always points at this stack's gateway and embeds with the deployment's model:
+# Reads the installed stack's settings (`core/scripts/stack.sh env`, with your -e file), which include the mcp
+# component's when the stack was started with it attached (-c mcp), and derives the server's KDBX_* settings
+# from them, so the MCP server always points at this stack's gateway and embeds with the deployment's model:
 #   KDBX_DB_HOST=127.0.0.1 KDBX_DB_PORT=$GW_PORT KDBX_DB_TLS (from TLS_MODE)
 #   KDBX_MCP_HOST/PORT/TRANSPORT/LOG_LEVEL/SERVER_NAME from MCP_*
 #   EMBED_MODEL/EMBED_DIMS/EMBED_QUERY_PREFIX/EMBED_DEVICE, HF_HUB_OFFLINE, TRANSFORMERS_OFFLINE
+# The server is not a q process, so the stack runner does not start it: run this after `stack.sh up -c mcp`.
 # The server runs from components/mcp/kdb-x-mcp-server with uv (`uv sync` once to create its
 # .venv, gitignored). Pid file and log live in PROCESS_LOG_DIR (MCP.pid, MCP_<timestamp>.log).
 set -uo pipefail
-# shellcheck disable=SC1091
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../core/scripts/lib/launch.sh"
-ra_init
+RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
 ACTION="${1:-start}"
 shift || true
@@ -23,18 +22,8 @@ while getopts 'e:' flag; do
   case "$flag" in e) ENV_FILE=$OPTARG ;; *) exit 1 ;; esac
 done
 
-ra_env_compose "$ENV_FILE"
-ra_read_topology || true
-# No -e given but the running stack recorded one: use the same file, so a hand-run
-# `mcp.sh status|stop` sees the stack's GW_PORT/MCP_PORT rather than the defaults
-if [ -z "$ENV_FILE" ]; then
-  ENV_FILE=$(sed -n 's/^ENV_FILE=//p' "$(ra_topology_file)" 2>/dev/null || true)
-  [ -n "$ENV_FILE" ] && [ ! -f "$ENV_FILE" ] && ENV_FILE=""
-fi
-ra_env_compose "$ENV_FILE"       # re-source so the attached components' envs are included
-# The component's own defaults even when it is not in the topology (started by hand)
-# shellcheck disable=SC1091
-. "$RA_HOME/components/mcp/component.env"
+eval "$("$RA_HOME/core/scripts/stack.sh" env ${ENV_FILE:+-e "$ENV_FILE"})" || exit 1
+[ -n "${MCP_PORT:-}" ] || { echo "ERROR: the installed stack does not attach mcp; start it with stack.sh up -c mcp,..." >&2; exit 1; }
 
 SERVER_DIR="$RA_HOME/components/mcp/kdb-x-mcp-server"
 LOG_DIR="${PROCESS_LOG_DIR:-$RA_HOME/app/proclogs}"
@@ -79,7 +68,7 @@ start() {
   local log="$LOG_DIR/MCP_$(date -u +%Y%m%dT%H%M%S).log"
   # The subshell exec's into the server, so $! is the server's pid and ALL of its descriptors
   # point at the log/devnull: nothing inherits a caller's pipe (a leaked write end would keep
-  # `startup.sh | ...` waiting for EOF forever). nohup makes it survive the caller's terminal.
+  # `stack.sh up | ...` waiting for EOF forever). nohup makes it survive the caller's terminal.
   ( cd "$SERVER_DIR" && server_env && exec nohup "$SERVER_DIR/.venv/bin/mcp-server" ) >> "$log" 2>&1 < /dev/null &
   echo $! > "$PIDFILE"
   sleep 1

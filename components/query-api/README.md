@@ -44,7 +44,7 @@ validation work before dispatch. There are no new processes or settings.
 
 ## How it attaches
 
-`scripts/hooks.sh` attaches `src/gw-ext.q` to the GW (`RA_EXT_GW`). At the GW's extension
+`component.q` extends the GW with `src/gw-ext.q` (`RA_EXT_GW`). At the GW's extension
 point it loads the schema files (checked against the catalog), `src/api.q` and
 `src/api-cmp.q`, and runs `.api.init[]`. `.api.validateTarget` accepts whatever
 `.kxgw.targets` holds, so tiers and targets added by other components are accepted

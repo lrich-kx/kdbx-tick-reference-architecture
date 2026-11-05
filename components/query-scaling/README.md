@@ -18,7 +18,7 @@ With this component attached:
   client's response is suspended with q deferred sync (`-30!`); the GW keeps serving while
   the worker runs the query.
 - **Capacity scales horizontally.** Each worker executes against its own RDB_i and HDB_i, so N
-  workers run N queries at once; `scale.sh up` adds a triplet at runtime.
+  workers run N queries at once; `-m N` sets the worker count.
 - **Read isolation.** The leader RDB does ingest and end-of-day writedown; the replicas serve
   reads. A heavy query never touches the writer.
 - **Bounded, fair load.** Round-robin over idle workers, a FIFO queue when all are busy, and an
@@ -49,22 +49,20 @@ settings. Do not attach it for a single-client demo.
 
 ## How it attaches
 
-Nothing in `core/` is edited. `scripts/hooks.sh`:
+Nothing in `core/` is edited. `component.q` declares:
 
-- starts the **QR** before the core (`pre_core`) because the GW dials it at load;
+- a **QR** the GW waits for, because the GW dials it at load;
 - attaches `src/gw-ext.q` to the GW (`RA_EXT_GW`): reassigns `.kxgw.dispatch`, installs
   `REQUESTS`, `.kxgw.callback`, `.kxgw.cancel`, the timeout sweep and QR reconnection; gives
-  the GW `-qrPort -reqTimeout` and `GW_NO_REST=1`;
+  the GW `-qrPort -reqTimeout` and, with REST adapters, `-noRest 1`;
 - attaches `src/tp-ext.q` to the TP: `.u.failoverRDB` on the close hook chain;
-- widens the leader RDB's `-hdbPort` list (`RDB_HDB_PORTS`) with every worker HDB so the core's
-  end-of-day reload reaches them;
-- after the core, starts each triplet (core `rdb.q` with `-role follower`, core `hdb.q`,
+- worker HDBs that provide `hdb-store`, so the leader RDB's `-hdbPort` need (every hdb-store)
+  widens by itself and the core's end-of-day reload reaches them;
+- `RA_SCALE` triplets (core `rdb.q` with `-role follower`, core `hdb.q`,
   `src/qp.q`) and `REST_GW_COUNT` adapters (`src/rest-gw.q` on `-p rp,$REST_PORT`);
-- waits until every worker has registered with the QR (`utils/wait-ready.q`).
 
 ```bash
 ./core/scripts/startup.sh -e .env -c query-scaling -m 2
-./components/query-scaling/scripts/scale.sh up 1 -e .env      # down N | to N | rest-up | rest-down | rest-to | status
 ./core/scripts/restart.sh QP_1 -e .env                        # or QR, RDB_0, HDB_0, REST_GW_0 ...
 ```
 
@@ -146,8 +144,7 @@ Runs core + this component with two workers on free ports, `MAX_QUEUE_DEPTH=1`,
 workers, the core `api-test.q` end to end, replicas holding data, the REST adapter pool with
 the core `rest-test.q`, bounded-queue rejection under four concurrent slow queries, the
 database timeout surfacing as an error, GW request timeout when every worker dies mid-query,
-relaunched workers re-registering with zero in-flight, QR and adapter restarts, `scale.sh`
-up/down with the leader's EOD list widening, end of day reaching every worker HDB, and leader
+relaunched workers re-registering with zero in-flight, QR and adapter restarts, end of day reaching every worker HDB, and leader
 failover. Needs only the core.
 
 ## Diagram

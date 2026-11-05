@@ -5,7 +5,7 @@
 .comp.name:`core;
 .comp.core:"1.0.0";
 
-// ---- settings: the environment overrides any of them (samples/env/core.env keeps a copy for launch.sh) ----
+// ---- settings: the environment overrides any of them -----------------------------------------------------------
 // Paths hang off $RA_HOME (the repo, placed by the runner or renderer) and are absolute, because the q
 // processes cd into the HDB root once connected.
 .comp.defaults[`RA_HOME]:"$RA_HOME";

@@ -55,8 +55,9 @@ added automatically (`-c doc-ingest` brings `dual-mode`, `query-api` and `batch-
 
 ### 1. Write an env file
 
-Only what you change; `samples/env/core.env` and each attached `component.env` fill the gaps.
-Paths must be absolute. A minimal file that keeps runtime state out of the checkout:
+Only what you change: every setting's default is in `core/component.q` or the attached component's
+`component.q`, and `q core/scripts/resolve.q -show settings -components <name>` lists them. Paths must be
+absolute. A minimal file that keeps runtime state out of the checkout ([`samples/env/example.env`](samples/env/example.env)):
 
 ```bash
 cat > /srv/tick/stack.env <<'EOF'
@@ -81,16 +82,14 @@ Running with no `-e` uses the checkout's `app/` directory and the default ports.
 ./core/scripts/startup.sh -e /srv/tick/stack.env -c all -m 2       # every component except deploy
 ```
 
-The header lists the config, the scale, one summary line per attached component (flush
-interval, worker count, model, ports), then one `Started` line per process and a two-pass
-`[OK]`/`[DEAD]` verification. Components then print their own readiness lines ("Waiting for 2
-worker(s) to register with the QR... ready.", "Waiting for a vector-capable HDB... ready.",
-"GPU index on HDB: ...", "Waiting for the MCP server /health... ready."). Exit status is
-non-zero if any process died during initialisation; the reason is in
-`$PROCESS_LOG_DIR/startup.log` and the process's own `<NAME>_<timestamp>.log`.
+`startup.sh` is `core/scripts/stack.sh up` under its older name: the resolver computes every command
+line from the contracts, and the runner starts each process after the ones it waits for, prints one
+`Started` line per process, waits for every port and reports `[OK]`/`[DEAD]`. Exit status is non-zero if
+any process died during initialisation; the reason is in `$PROCESS_LOG_DIR/startup.log` and the process's
+own `<NAME>_<timestamp>.log`. `stack.sh print` shows what the options resolve to without starting anything.
 
-The attached set, scale and env file are recorded in `$PROCESS_LOG_DIR/.topology`, so the
-other scripts only need the same `-e`.
+The resolved stack is installed in `$PROCESS_LOG_DIR/.stack`, so the other scripts only need the same
+`-e`. The MCP server is not a q process: start it with `components/mcp/scripts/mcp.sh start -e ...`.
 
 ### 3. Verify
 
@@ -128,8 +127,8 @@ After restarting a database process (RDB, HDB, IDB, CHAINED_RDB) the GW reconnec
 timer tick (60 s); `h ".kxgw.reconnect[]"` does it at once. Until then that tier answers
 `` `error`msg!("No available RDB";"") `` inside the `all` dictionary. Query-scaling workers
 and the MCP server reconnect on their own. Shutdown kills only q processes launched from this
-checkout by this user whose `-procName` and configured port match the recorded topology, stops
-the MCP server, and leaves a watchdog pause flag that the next `startup.sh` clears.
+checkout by this user whose `-procName` and port match the installed stack, and leaves a watchdog
+pause flag that the next `startup.sh` clears; stop the MCP server with `mcp.sh stop`.
 
 ## Components: processes, ports, settings
 
@@ -140,13 +139,13 @@ combination can run on one host with no port changes.
 | --- | --- | --- | --- | --- |
 | core | TP, RDB, HDB, FH, RTE, GW | 5010 TP (`TICK_PORT`), 5011 RDB, 5012 HDB, 5013 GW q-IPC + REST (`GW_PORT`), 5014 FH, 5016 RTE | `HDB_DIR TPLOG_DIR PROCESS_LOG_DIR FH_TIMER LOG_LEVEL QUERY_TIMEOUT` | `monitor.sh status` 6/6 OK; `.kxgw.query[`all;"count energy"]` |
 | intraday-writedown | IDB (before the core RDB), CHAINED_RDB; the core RDB runs `-role writedown` | 5015 IDB (`IDB_PORT`), 5017 CHAINED_RDB (`CHAINED_RDB_PORT`); the GW's `rdb` tier points at 5017 | `IDB_DIR FLUSH_INTV_MIN` (default 5 min) | `.kxgw.tiers[]` is `` `rdb`hdb`idb ``; after the first flush `IDB_DIR/today/<i>/` and `IDB_DIR/.watermark` exist |
-| query-scaling | QR (before the core), per worker i: RDB_i, HDB_i, QP_i; REST_GW_j adapters | 5018 QR (`QR_PORT`), 5019 REST adapters (`REST_PORT`, shared), workers from 5040 (`PARALLEL_PORT_RANGE_START`): RDB_i = base+3i, HDB_i = +1, QP_i = +2 | `-m N` workers, `REST_GW_COUNT`, `REQ_TIMEOUT`, `MAX_QUEUE_DEPTH` | "Waiting for N worker(s) ... ready."; `scale.sh status -e`; REST on 5019 (the GW's REST is off); `(hopen `::5018) "select from WORKERS"` all `alive` |
+| query-scaling | QR (before the core), per worker i: RDB_i, HDB_i, QP_i; REST_GW_j adapters | 5018 QR (`QR_PORT`), 5019 REST adapters (`REST_PORT`, shared), workers from 5040 (`PARALLEL_PORT_RANGE_START`): RDB_i = base+3i, HDB_i = +1, QP_i = +2 | `-m N` workers, `REST_GW_COUNT`, `REQ_TIMEOUT`, `MAX_QUEUE_DEPTH` | "Waiting for N worker(s) ... ready."; REST on 5019 (the GW's REST is off); `(hopen `::5018) "select from WORKERS"` all `alive` |
 | query-api | none (extends the GW) | — | — | `h ".api.tables[]"`; `.api.qsql[`rdb;"exec .q.system from energy"]` is rejected |
 | batch-ingest | none persistent (`BATCH` one-shot loader) | — | `RELOAD_CONCURRENCY` | `batch-load.sh -e ... -f <csv> -t <table> -d <date>` then the date appears on the `hdb` tier without a restart |
 | dual-mode | none (extends HDB and GW; adds the `content`/`vectors` tables) | — | `EMBED_MODEL EMBED_DIMS EMBED_METRIC`, with query-scaling `VECTOR_HDB_COUNT` | "Waiting for a vector-capable HDB... ready."; `.api.listIndexes[]`; `(hopen `::5012) ".hdb.capabilityFlags[]"`; index files under `<parent of HDB_DIR>/aiu/HDB/` |
 | doc-ingest | INGEST | 5020 (`INGEST_PORT`) | `INGEST_TOKENIZE INGEST_PYTHON` | "Waiting for INGEST to answer .rag.ping... ready."; `tokenizer ready` in the INGEST log (or the dense-only warning) |
 | gpu | none (extends the designated HDB and the GW) | — | `CUVS_ENABLE CUVS_LIB_PATH CUVS_HDB_COUNT CAGRA_INDEX_HOME` | the startup line "GPU index on HDB: ..." — a live index, or `kx.cuvs unavailable — cagra0 not served (hnsw0/bm25 unaffected)`; `(hopen `::5012) ".hdb.cuvs.status[]"` |
-| mcp | the Python MCP server (not a q process; `mcp.sh`, pid file in `PROCESS_LOG_DIR`) | 8000 (`MCP_PORT`, HTTP) | `MCP_HOST MCP_PORT MCP_AUTOSTART EMBED_DEVICE` | `curl localhost:8000/health` → `ok`; `/ready` JSON; `mcp.sh status -e`; search tools appear in the tool list only with dual-mode |
+| mcp | the Python MCP server (not a q process; `mcp.sh`, pid file in `PROCESS_LOG_DIR`) | 8000 (`MCP_PORT`, HTTP) | `MCP_HOST MCP_PORT EMBED_DEVICE` | `curl localhost:8000/health` → `ok`; `/ready` JSON; `mcp.sh status -e`; search tools appear in the tool list only with dual-mode |
 
 `monitor.sh` watches q processes only; the MCP server is reported by `mcp.sh status` and
 `/health`.
@@ -162,13 +161,13 @@ wall-clock from `startup.sh` to "Stack started" on a laptop.
 | --- | --- | --- | --- | --- |
 | (core only) | 6 | 3 s | `` `rdb`hdb!5 0 ``; `/energy/meta` REST | RDB |
 | `intraday-writedown` | 8 | 2 s | `` `rdb`hdb`idb!1 0 0 ``; tiers disjoint after a flush | IDB, RDB |
-| `query-scaling -m 2` | 14 | 3 s | `all` through the router; REST on 5019; `scale.sh status`; both workers alive | QP_1 |
+| `query-scaling -m 2` | 14 | 3 s | `all` through the router; REST on 5019; both workers alive | QP_1 |
 | `query-api` | 6 | 3 s | `.api.query`, `.api.qsql`, `.api.tables`; `.q.system` rejected | GW |
 | `batch-ingest` | 6 | 2 s | sample energy CSV → `2022.01.01`, 1228 rows on `hdb` without restart; `reload-hdb.sh` | HDB |
 | `dual-mode` | 6 | 3 s | DUKES PDF → 17 chunks → `batch-load.sh -t content` → `enrich.sh` with the real MiniLM model (6 s) → `.api.searchVec` returns the chapter's pages; `.api.listIndexes[]` shows `hnsw0`, `bm25`; index reloaded from disk after an HDB restart | HDB |
 | `doc-ingest` | 7 | 6 s | `.rag.ping/createCollection/insert/listCollections/search`; today's `content`/`vectors` partitions written; tokens present (pykx tokenizer) | INGEST |
 | `gpu` (macOS, no kx.cuvs) | 6 | 3 s | starts; reports `kx.cuvs unavailable — cagra0 not served`; `cuvsCapable` false; `cagra0` request returns a clear error while `hnsw0` serves | HDB |
-| `mcp` | 6 + server | 6 s | `/health` `ok`, `/ready`; tool list (structured tools only); `kdbx_query` call; `mcp.sh status`; server stopped by `shutdown.sh` | MCP |
+| `mcp` | 6 + server | 6 s | `/health` `ok`, `/ready`; tool list (structured tools only); `kdbx_query` call; `mcp.sh status`; server stopped by `mcp.sh stop` | MCP |
 | `all -m 2` | 17 + server | 15 s | every readiness line; `all` keyed `rdb`hdb`idb` through the router; `.api.searchVec`; `searchVecGpu` rejected with "No QP workers available" (no GPU); `.rag.ping`; `/ready`; REST 5019 | CHAINED_RDB, QP_0 |
 | `intraday-writedown,query-scaling -m 2` | 16 | 4 s | `all` keyed `rdb`hdb`idb` through the workers; REST `/energy/idb`; see the caveat below | RDB_1, IDB |
 
@@ -206,7 +205,7 @@ Also proven by the component harnesses (free ports, generated env): `query-api,q
 | `Unknown component: x` | the name must be a directory under `components/` with a `component.q` |
 | `No available RDB` in a tier slot | that process is down or was just restarted: `monitor.sh status`, then `.kxgw.reconnect[]` on the GW |
 | `Waiting for ... NOT READY` | the component's process log (QP_i, HDB, INGEST, `MCP_<timestamp>.log`) |
-| `No topology record` from `monitor.sh` | the stack was never started with this `PROCESS_LOG_DIR`; pass the same `-e` as `startup.sh` |
-| A tier missing from `.kxgw.tiers[]` | the component was not attached (`cat $PROCESS_LOG_DIR/.topology`) |
+| `No stack installed` from `monitor.sh` | the stack was never started with this `PROCESS_LOG_DIR`; pass the same `-e` as `startup.sh` |
+| A tier missing from `.kxgw.tiers[]` | the component was not attached (`cut -f1 $PROCESS_LOG_DIR/.stack/stack.tsv`) |
 | `cagra0` errors | expected without `kx.cuvs`; `.hdb.cuvs.status[]` gives the reason |
 | MCP `/health` never answers | `$PROCESS_LOG_DIR/MCP_<timestamp>.log`; `uv` missing, venv sync failed, or the model is not cached |

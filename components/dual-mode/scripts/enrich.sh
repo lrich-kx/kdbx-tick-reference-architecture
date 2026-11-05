@@ -16,9 +16,8 @@
 # Prerequisites: the content partition for the date is already loaded (batch-load.sh -t content),
 # and a Python with sentence-transformers (DM_PYTHON, else components/dual-mode/.venv, else python3)
 # unless --fake. Model weights must be cached (prestage-models.sh) when HF_HUB_OFFLINE=1.
-# shellcheck disable=SC1091
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../core/scripts/lib/launch.sh"
-ra_init
+RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+cd "$RA_HOME" || exit 1
 set -o pipefail
 
 input=""; date_str=""; output=""; ENV_FILE=""; mode="append"; fake=""; reuse=""; rebuild=""; skip_reload=0; extra=()
@@ -41,12 +40,8 @@ done
 [ -f "$input" ] || { echo "ERROR: input file not found: $input" >&2; exit 1; }
 echo "$date_str" | grep -qE '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$' || { echo "ERROR: invalid date '$date_str'" >&2; exit 1; }
 
-ra_env_compose "$ENV_FILE"
-ra_read_topology || true
-ra_env_compose "$ENV_FILE"
-ra_source_hooks
-for c in $RA_COMPONENTS; do ra_call "$c" env >/dev/null 2>&1; done
-ra_ensure_dirs
+eval "$("$RA_HOME/core/scripts/stack.sh" env ${ENV_FILE:+-e "$ENV_FILE"})" || exit 1   # the installed stack's settings
+mkdir -p "$PROCESS_LOG_DIR"
 
 DM="$RA_HOME/components/dual-mode"
 PY="${DM_PYTHON:-$DM/.venv/bin/python}"; [ -x "$PY" ] || PY=python3

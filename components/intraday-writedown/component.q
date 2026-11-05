@@ -6,11 +6,6 @@
 // the HDB date partition.
 .comp.name:`$"intraday-writedown";
 .comp.requires:`symbol$();
-.comp.processes:`IDB`CHAINED_RDB;
-.comp.overrides:`RDB;
-.comp.extends:`TP`GW;
-.comp.env:`IDB_DIR`IDB_PORT`CHAINED_RDB_PORT`FLUSH_INTV_MIN;
-.comp.tiers:enlist `idb;
 .comp.version:"0.1.0";
 .comp.core:"1.0.0";
 .comp.modules:`symbol$();
@@ -20,7 +15,7 @@
 // CHAINED_RDB takes over providing `rdb, so the GW's -rdbPort finds it with no rewiring. Nothing here names
 // another component's instance: the IDB, the TP and the HDBs are found by what they provide.
 
-// Settings (component.env keeps a copy for launch.sh). IDB_DIR holds the int-partitions
+// Settings. IDB_DIR holds the int-partitions
 // (<IDB_DIR>/today/<i>/<table>/) and the flush watermark; FLUSH_INTV_MIN is the flush cadence in minutes, and
 // so the writedown RDB's maximum data-loss window.
 .comp.defaults[`IDB_DIR]:"$RA_HOME/app/idb";

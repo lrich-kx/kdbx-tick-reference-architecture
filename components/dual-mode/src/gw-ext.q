@@ -9,7 +9,7 @@ if[not `api in key `; .ra.fatal["dual-mode gw-ext.q needs the query-api componen
 
 .dm.vectors:.catalog.roles`vectors;
 
-// SEARCH_PARAM_MODE (component.env): `permissive fills a missing `table (vectors role) and
+// SEARCH_PARAM_MODE (a dual-mode setting): `permissive fills a missing `table (vectors role) and
 // `index (hnsw0); `strict rejects the omission with the reference's messages. Read once at load.
 .api.searchParamMode:$[0=count m:getenv`SEARCH_PARAM_MODE; `permissive; `$m];
 if[not .api.searchParamMode in `permissive`strict;

@@ -7,7 +7,7 @@ contract.
 | Path | Used by | Contents |
 | --- | --- | --- |
 | `schemas/sample-schemas.q` | every process (`SCHEMA_DIR`) | `energyRaw` (staging), `energy`, `weather`, `weatherHeatIndex`. Every table starts with `time`, `sym`; partitioned tables carry no `date` column of their own |
-| `env/core.env` | lifecycle scripts | every core setting with its default (`${X:-default}` form) |
+| `env/example.env` | `stack.sh -e` / `startup.sh -e` | an example settings file: `export X=value` lines that override the defaults in `component.q` |
 | `data/fh-analytics/publish-synthetic.q` | FH (`FH_ANALYTIC_DIR`) | synthetic `energyRaw` and `weather` publishers, one row each per tick |
 | `data/fh-analytics-csv/publish-csv.q` | FH (alternative `FH_ANALYTIC_DIR`) | CSV-backed publishers over `data/structured/*.csv` |
 | `data/structured/` | CSV publishers | energy-consumption and weather CSVs (Kaggle) |

@@ -3,10 +3,11 @@
 The Python MCP server behind the [mcp component](../README.md). It calls the gateway's
 structured API (`.api.query`, `.api.qsql`, `.api.meta`) and, when the gateway exposes the
 dual-mode search API (`.api.searchVec`), the search tools — embedding query text locally with
-the same model as the enrichment pipeline. The lifecycle wrapper runs it for an attached stack:
+the same model as the enrichment pipeline. The wrapper runs it beside a stack that attaches mcp:
 
 ```bash
-./core/scripts/startup.sh -e .env -c mcp              # starts the server (MCP_AUTOSTART=1)
+./core/scripts/stack.sh up -e .env -c mcp              # the q stack, with the mcp settings
+./components/mcp/scripts/mcp.sh start -e .env
 ./components/mcp/scripts/mcp.sh status -e .env
 ./components/mcp/scripts/mcp.sh restart -e .env
 ```

@@ -61,9 +61,8 @@ when dense-search throughput or build time on the CPU is the bottleneck; not bef
 | `RA_EXT_HDB` (after dual-mode's) | `src/hdb-gpu-ext.q` | gates, `kx.cuvs` load (trapped), build/persist/load, `.hdb.capabilities[`cuvsCapable]`, `.hdb.searchBackends[cagra0]`, `.hdb.indexSources`, `.hdb.hooks.afterLoad`, a reader retry timer, `.hdb.cuvs.status[]` |
 | `RA_EXT_GW` (after dual-mode's) | `src/api-ext.q` | `.api.searchTargetFor` (index name → `searchVecGpu`), `.api.validateSearchParams`, `.kxgw.addTarget[`searchVecGpu]` |
 | `RA_EXT_QR` / `RA_EXT_QP_i` | `src/qr-ext.q`, `src/qp-ext.q` | (query-scaling) `.qr.targetRequires[`searchVecGpu]:`vectorCapable`cuvsCapable`; the worker executor |
-| `core_args` | `scripts/hooks.sh` | `-cuvsServe 1` on the core HDB, or on the first `CUVS_HDB_COUNT` vector worker HDBs |
-| `core_env` | `scripts/hooks.sh` + `scripts/cuvs-env.sh` | `LD_LIBRARY_PATH=<libcuvs dir>` and `OMP_NUM_THREADS/OMP_PLACES/OMP_PROC_BIND` for those processes only |
-| `verify` | `scripts/hooks.sh` | prints each designated HDB's `.hdb.cuvs.status[]` (never fails the startup) |
+| designated HDB args | `component.q` (`.comp.extend`) | `-cuvsServe 1` on the core HDB, or on the first `CUVS_HDB_COUNT` vector worker HDBs |
+| designated HDB env | `component.q` (`.comp.extend` `env`) | `LD_LIBRARY_PATH=<libcuvs dir>` (`GPU_LD_LIBRARY_PATH`, computed from `CUVS_LIB_DIR`) and the `OMP_*` settings for those processes only |
 
 Requires `dual-mode` (resolved automatically):
 
@@ -81,16 +80,15 @@ The reference comparison found these undocumented; they are what makes `cagra0` 
    processes and images never carry them: `mod/kx/gpu.li64.so` (the `kx.gpu` module, a bare
    file beside `mod/kx/ai`, about 28 MB for the 2.8 ada build) and `mod/kx/cuvs` (the `kx.cuvs` module) together
    with the `lib/` directory of the Miniforge/conda environment its installer creates
-   (`libcuvs.so`, `libcuvs_c.so`, RAFT/RMM/CUDA runtime libraries). The deploy component's
-   `gpu.Dockerfile` consumes exactly these three (`kdb-x.tgz`, `kdb-x-gpu.tgz`,
-   `kdb-x-cuvs.tgz`). On bare metal, the module's own `install_deps.sh` produces the conda env;
+   (`libcuvs.so`, `libcuvs_c.so`, RAFT/RMM/CUDA runtime libraries). A GPU image is built `FROM` the
+   RA's app image with these added (ADDONS.md shows the pattern). On bare metal, the module's own `install_deps.sh` produces the conda env;
    note its location in `CUVS_LIB_PATH`.
 2. **`LD_LIBRARY_PATH` is scoped to one process.** `kx.cuvs` needs the conda `lib/` on
    `LD_LIBRARY_PATH`, but that directory also ships `libtinfo`/`libncurses`/`libssl` that shadow
    the system ones and break `clear`, `top` and TLS for every process that inherits it. So the
-   env never exports `LD_LIBRARY_PATH`; it sets `CUVS_LIB_PATH` (a directory) and the launcher
-   injects the variable into the designated HDB's `q` only (`comp_gpu_core_env`, via
-   `cuvs_ld_assign`). One-off tools use `cuvs_run q …`. The GPU container does the same with
+   env never exports `LD_LIBRARY_PATH`; it sets `CUVS_LIB_PATH` (a directory) and the gpu
+   component's extension row sets the variable for the designated HDB's `q` only (an `env` of
+   `$GPU_LD_LIBRARY_PATH`). One-off tools use `cuvs_run q …`. The GPU container does the same with
    `exec env LD_LIBRARY_PATH=… q …`.
 3. **VRAM is per serving process.** Every HDB that serves `cagra0` holds its own copy of the
    graph (and cuVS's working set) on `CUVS_GPU_ID`, which is environment-global. `CUVS_HDB_COUNT`
@@ -184,8 +182,7 @@ single interactive search is not faster than `hnsw0`.
 - **doc-ingest**: ingested chunks reach `hnsw0` incrementally; `cagra0` sees them after a
   rebuild.
 - **mcp**: `kdbx_search … index="cagra0"` and `search_params` pass straight through.
-- **deploy**: `gpu.Dockerfile`, the Compose GPU overlay and the chart's `cuvs` block package
-  the three tarballs and the scoped library path.
+- **deploy**: `k8s/gpu/` time-slices a cluster's GPU for several designated HDBs.
 
 ## Trade-offs
 

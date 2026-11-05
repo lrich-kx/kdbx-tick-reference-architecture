@@ -61,9 +61,8 @@ BASELINE_FAILS = {
 
 
 def other_harnesses():
-    """Other core-harness runs on this host (same user). Their shutdown.sh kills every q process of this
-    checkout whose -procName is not in THEIR topology (core/scripts/shutdown.sh skips the port check when
-    ra_port_of fails), so the oracle must not overlap with them."""
+    """Other core-harness runs on this host (same user). They share this checkout and allocate ports from the
+    same range, so the oracle does not overlap with them."""
     out = subprocess.run(['ps', '-eo', 'pid=,args='], capture_output=True, text=True).stdout
     me = os.getpid()
     return [l.strip()[:120] for l in out.splitlines()

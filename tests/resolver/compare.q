@@ -1,4 +1,4 @@
-// tests/resolver/compare.q — golden (Nick's launcher) vs resolver output, per FORMAT.md section 5.
+// tests/resolver/compare.q — the stored reference (golden/<stack>.tsv) vs the resolver's stack.tsv, per FORMAT.md section 5.
 // Usage: q tests/resolver/compare.q -stack <s> [-golden <file>] [-actual <file>]    exit 0 = identical, 1 = differences
 a:.Q.opt .z.x;
 st:first a`stack;
@@ -32,7 +32,7 @@ g:golden[]; ac:actual[];
 errs:0;
 bad:{[m] -1 m; errs+:1};
 miss:(key g) except key ac; extra:(key ac) except key g;
-{-1 "  only in golden (Nick's launcher): ",string x} each miss;
+{-1 "  only in golden: ",string x} each miss;
 {-1 "  only in resolver: ",string x} each extra;
 errs+:count miss; errs+:count extra;
 both:(key g) inter key ac;

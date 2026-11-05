@@ -92,7 +92,7 @@ CUVS_ENABLED:BUILD_INDEX and CUVS_SERVE and $[0<count getenv`CUVS_ENABLE; 1=firs
 // The index row for .hdb.indexList / .api.listIndexes, from every HDB once the artifact exists
 .hdb.indexSources[`gpuCagra]:{[]
     $[.hdb.cuvs.exists[]; enlist (.dm.vectors; .hdb.cuvs.name; `cagra; `denseVector; `long$.hdb.cuvs.dims; .hdb.cuvs.metric); ()]};
-// One-line status for operators (scripts/hooks.sh verify)
+// One-line status for operators
 .hdb.cuvs.status:{[]
     $[not CUVS_SERVE; "not designated (-cuvsServe 1 absent)";
       not CUVS_ENABLED; "disabled (CUVS_ENABLE<>1 or -buildIndex 0)";
@@ -102,7 +102,7 @@ CUVS_ENABLED:BUILD_INDEX and CUVS_SERVE and $[0<count getenv`CUVS_ENABLE; 1=firs
  };
 
 if[CUVS_ENABLED;
-    if[0=count .hdb.cuvs.home; .ra.fatal["CUVS_ENABLED but CAGRA_INDEX_HOME unset (the gpu component.env derives it from HDB_DIR)"]];
+    if[0=count .hdb.cuvs.home; .ra.fatal["CUVS_ENABLED but CAGRA_INDEX_HOME unset (the gpu component.q derives it from HDB_DIR)"]];
     // Module load, trapped: libcuvs must be on this process's LD_LIBRARY_PATH (scripts/cuvs-env.sh via
     // the launcher's core_env hook) and the kx.cuvs module under $QHOME/mod/kx
     .hdb.cuvs.available:@[{.cuvs:use`kx.cuvs; 1b}; ::;

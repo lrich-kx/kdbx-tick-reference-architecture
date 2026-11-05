@@ -267,6 +267,12 @@ Each step is shippable on its own:
    `port` and `owns` are all data now. Keep `verify` as an escape hatch until `ready` replaces it.
 5. **Make `startup.sh` call `stack.sh`.**
 
+All five are done. The launcher, every `hooks.sh`, `run-proc.sh`, the hand-written Compose file and Helm
+chart, and the `component.env` files are deleted; `startup.sh`, `shutdown.sh` and `restart.sh` are thin
+wrappers over `stack.sh`. The launcher's captured command lines are kept as the stored references in
+`tests/resolver/golden/`, which `run.sh` compares against. Sections above that describe the launcher
+describe the history of this branch.
+
 ## 9. Open questions
 
 - **The manifest:** fold `roles.q` into `component.q`? Both are q now. They're separate only so the

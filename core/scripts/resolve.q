@@ -317,7 +317,13 @@
   // several with getenv (PROCESS_LOG_DIR, LOG_LEVEL, CATALOG_FILE, ...), so a target that does not inherit a
   // shell, such as a container, gets them from here. $RA_HOME in a value is still symbolic.
   rv:.res.decl where 0<count each .res.env each .res.decl;
-  .res.wr[od,"/stack.env";{(string x),"=",.res.env x} each rv];
+  // An extension of a name no instance has is for a tool run on demand beside the stack (BATCH, run by
+  // batch-load.sh): stack.env carries its RA_EXT_<NAME>, and RA_EXT_ALL, which `stack.sh env` hands the tool.
+  tl:raze {[x] $[(.res.ok x`when)&not 10h=type x`role;{[x;n] (n;x`load)}[x] each .res.syms[x`role] except .res.I[`role],.res.I`name;()]} each .res.X;
+  tl:tl where not (string tl[;0]) like "*_N";
+  te:{[tl;n] "RA_EXT_",(string n),"="," " sv raze tl[where n=tl[;0];1]}[tl] each distinct tl[;0];
+  if[count .res.cat;te,:enlist "RA_EXT_ALL="," " sv .res.cat];
+  .res.wr[od,"/stack.env";({(string x),"=",.res.env x} each rv),te];
   // KDB-X modules the components declare: checked by whatever runs the stack, on the host that runs it
   .res.wr[od,"/stack.modules";string .res.mods];
   js:{[T;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!

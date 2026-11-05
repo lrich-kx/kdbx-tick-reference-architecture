@@ -9,7 +9,7 @@ do not invent new columns.
 | File | What it holds |
 |---|---|
 | `core/component.q` | The six core roles and their needs |
-| `components/<name>/component.q` | Nick's manifest fields, then the component's tables |
+| `components/<name>/component.q` | The manifest fields (§1b), then the component's tables |
 | `<any dir>/component.q` | An out-of-repo component (an add-on), loaded with `-extra` |
 | `core/scripts/resolve.q` | The resolver: loads the files, resolves, validates, writes the outputs |
 
@@ -57,16 +57,10 @@ Every name a `.comp.defaults` declares is a **runtime setting**: written, with i
 `stack.json`'s `env` when non-empty. `-show settings` prints `setting value source`, `source` being `env`,
 the component whose default it is, `-scale`, or `resolver`.
 
-`components/<c>/component.env` and `samples/env/core.env` are copies kept for the bash launcher until it
-is retired; the resolver does not read them, and `tests/test_components.py` checks each name they export
-has a default.
+## 1b. The manifest fields
 
-## 1b. Nick's manifest fields
-
-`.comp.name`, `.comp.requires`, `.comp.core`, `.comp.modules`, `.comp.version` and the descriptive
-`.comp.processes`, `.comp.overrides`, `.comp.extends`, `.comp.env` and `.comp.tiers` stay, one per line:
-`core/scripts/lib/launch.sh` reads `requires`, `core` and `modules` as text, and `tests/test_components.py`
-reads every one. The resolver reads only `name`, `requires`, `core` and `modules`.
+`.comp.name`, `.comp.requires`, `.comp.core`, `.comp.modules` and `.comp.version`, one per line. The resolver
+reads `name`, `requires`, `core` and `modules`; `tests/test_components.py` reads every one.
 
 ## 2. The tables
 
@@ -150,11 +144,10 @@ stack, that every `writes` directory exists and that each reader's link is in pl
 ## 3. Universal suffix
 
 `q $RA_HOME/<script> -p <token> <args…> <needs…> <extension args…> -s $S_FLAG $TLS_FLAG -procName <name>`
-This mirrors `launch_q` in `core/scripts/lib/launch.sh`.
 
 ## 3a. Host mode (`-hostMode`)
 
-- `local` (default; bash runner, systemd, supervisord): no host arguments. Exact parity with Nick's launcher.
+- `local` (default; the bash runner): no host arguments.
 - `service` (Compose, Kubernetes): every instance's host is its **service name**, `name` lower-cased with
   `_` → `-` (`CHAINED_RDB` → `chained-rdb`), and needs emit the host flag (§2.2).
 
@@ -181,10 +174,10 @@ it), `load` (its `RA_EXT_<NAME>` files) and `cmd`.
   Each instance has `name role port token svc expose from load after env cmd`, `index` and `host` where they
   apply, and `provides writes mounts ready resources placement` when set (with `$VAR` expanded).
 
-**Golden format** (`tests/resolver/golden/<stack>.tsv`, made by `golden.sh` from Nick's launcher):
-`NAME  ENV  CMD`. **Comparison** (`compare.q`) is per instance name: the instance sets equal; `ENV` equal
-as dicts; `CMD` equal after dropping `$RA_HOME/`, flag-normalised (order-insensitive between flags,
-order-preserving within one).
+**Stored references** (`tests/resolver/golden/<stack>.tsv`, golden/README.md): `NAME  ENV  CMD`, the resolved
+command lines `run.sh` compares against. **Comparison** (`compare.q`) is per instance name: the instance sets
+equal; `ENV` equal as dicts; `CMD` equal after dropping `$RA_HOME/`, flag-normalised (order-insensitive between
+flags, order-preserving within one).
 
 ## 6. Validation
 

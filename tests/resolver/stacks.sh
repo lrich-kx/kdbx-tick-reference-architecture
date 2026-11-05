@@ -1,12 +1,12 @@
 #!/bin/bash
-# tests/resolver/stacks.sh — the stacks under test, shared by golden.sh and run.sh (sourced, never run).
+# tests/resolver/stacks.sh — the stacks under test, shared by run.sh and the render and live suites (sourced, never run).
 #
-# Both sides must see byte-identical settings, so every stack gets private directories under
-# RESOLVER_TMP (nothing touches app/) and its own scale knobs. Call stack_env in a subshell.
+# Every stack gets private directories under RESOLVER_TMP (nothing touches app/), which the stored references
+# record, and its own scale knobs. Call stack_env in a subshell.
 
 RESOLVER_TMP="${RESOLVER_TMP:-$RA_HOME/tests/resolver/.tmp}"
 
-# Golden-parity stacks (both Nick's launcher and the resolver). Stack numbers are the plan's.
+# The stacks with a stored reference in golden/. Stack numbers are the plan's.
 STACKS="core iw qs2 iw-qs2 iw-qs3-dm iw-qs3-dm-gpu dm"
 
 stack_components() {
@@ -36,8 +36,6 @@ stack_env() {
   local d="$RESOLVER_TMP/$1"
   mkdir -p "$d"
   export HDB_DIR="$d/hdb" TPLOG_DIR="$d/tplogs" PROCESS_LOG_DIR="$d/proclogs" IDB_DIR="$d/idb"
-  export RA_TOPOLOGY_FILE="$d/.topology"
-  rm -f "$RA_TOPOLOGY_FILE"
   unset RA_SCALE VECTOR_HDB_COUNT CUVS_HDB_COUNT
   case $1 in
     qs2|iw-qs2)    export RA_SCALE=2 ;;

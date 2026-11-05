@@ -202,7 +202,6 @@ Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` 
 | `MCP_LOG_LEVEL` | `INFO` | mcp |
 | `MCP_SERVER_NAME` | `KDBX_MCP_Server` | mcp |
 | `MCP_TOON_OUTPUT` | `1` | mcp |
-| `MCP_AUTOSTART` | `1` | mcp |
 | `MCP_UV` | `uv` | mcp |
 | `EMBED_DEVICE` | `cpu` | mcp |
 | `QR_PORT` | `5018` | query-scaling |

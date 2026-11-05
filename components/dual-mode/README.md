@@ -55,8 +55,8 @@ them one at a time; attach query-scaling for concurrency and capability routing.
 | `RA_EXT_GW` | `src/gw-ext.q` | search API, `.kxgw.addTarget` for the search targets, heavy columns |
 | `RA_EXT_BATCH` | `src/batch-ext.q` | `.batch.cellParsers` for the vectors role |
 | `RA_EXT_QP_i` / `RA_EXT_QR` | `src/qp-ext.q`, `src/qr-ext.q` | (with query-scaling) worker executors and `vectorCapable` routing rule |
-| `core_args HDB` | `scripts/hooks.sh` | `-buildIndex 1 -vectorWriter 1`; with query-scaling the first `VECTOR_HDB_COUNT` worker HDBs, HDB_0 the writer |
-| `verify` | `scripts/hooks.sh` | waits for a vector-capable HDB (or worker) |
+| HDB args | `component.q` (`.comp.extend`) | `-buildIndex 1 -vectorWriter 1`; with query-scaling the first `VECTOR_HDB_COUNT` worker HDBs, HDB_0 the writer |
+| `ready` | `component.q` (`.comp.extend`) | the HDB (or, with query-scaling, the QR) is ready once a vector-capable HDB (or worker) is |
 
 Requires `query-api` and `batch-ingest` (resolved automatically).
 
@@ -78,7 +78,7 @@ over-fetches `n*n_overfetch` when a post-search `where` is present, renames `__d
 `distance`, drops the vector unless `includeVector`, applies the filter and truncates to `n`.
 `.api.searchTokens` does the same with BM25 scores. With query-scaling the targets route only
 to workers advertising `vectorCapable`. How a search that names no table or index is handled
-is a deployment setting, `SEARCH_PARAM_MODE` (`component.env`, read once by `gw-ext.q` into
+is a deployment setting, `SEARCH_PARAM_MODE` (`component.q`, read once by `gw-ext.q` into
 `.api.searchParamMode`): `permissive` (the default) has `.api.searchVec` and
 `.api.searchTokens` default `table` to the vectors role (`.catalog.roles`vectors`) and
 `.api.searchVec` default `index` to `hnsw0`, so a client that only has a vector gets the one
