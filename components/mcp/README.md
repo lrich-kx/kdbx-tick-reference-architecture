@@ -171,7 +171,9 @@ MCP_TEST_URL=http://127.0.0.1:8000/mcp .venv/bin/python mcp-tests/test_client.py
 - It is not a q process: on the bash runner the watchdog does not restart it (`mcp.sh status`
   / a process supervisor does), and it needs `uv`. Compose restarts it on failure; on
   Kubernetes its Deployment does.
-- TLS on Compose and Helm: `KDBX_DB_TLS` follows `TLS_MODE`, but no CA certificate is mounted.
+- TLS on Helm: `k8s/mcp.yaml` mounts the CA from an optional `kx-tls-ca` Secret, but the chart gives the q
+  pods no certificates, so TLS on Helm is not run. On Compose, `compose.sh` copies the stack's
+  `SSL_*` files into `.run/tls/`, which every q container and the server see (`TLS=1 compose-live.sh`).
 - PyKX in licensed mode: the server host needs the KDB-X licence visible (`QLIC`).
 - TOON output is compact but positional; set `MCP_TOON_OUTPUT=0` for clients that parse JSON.
 
@@ -182,6 +184,7 @@ python3 components/mcp/tests/run_e2e.py                   # core + query-api + m
 python3 components/mcp/tests/run_e2e.py --with-dual-mode  # + batch-ingest + dual-mode: search tools present
 bash components/mcp/tests/compose-live.sh                 # Compose: compose.sh up, /health, tools/list, a kdbx_query call, down
 bash components/mcp/tests/compose-live.sh -c dual-mode    # + mcp-search: the DUKES corpus loaded, a kdbx_search_content call
+TLS=1 bash components/mcp/tests/compose-live.sh           # TLS_MODE=1 (or TLS=2): certificates for every service, the server verifies the GW
 bash tests/resolver/helm-live.sh mcp                      # Helm on k3d: k8s/mcp.yaml beside the chart, a kdbx_query call
 ```
 

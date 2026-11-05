@@ -145,6 +145,11 @@ Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` 
 | `QUERY_TIMEOUT` | `60` | core |
 | `REALTIME_PERSIST` | `1` | core |
 | `TLS_MODE` | `0` | core |
+| `TLS_HOST` |  | core |
+| `SSL_CERT_FILE` |  | core |
+| `SSL_KEY_FILE` |  | core |
+| `SSL_CA_CERT_FILE` |  | core |
+| `SSL_VERIFY_SERVER` |  | core |
 | `METRICS_ENABLED` | `0` | core |
 | `NO_PERSIST` | `` {[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"1";""]} `` | core |
 | `RELOAD_CONCURRENCY` | `2` | batch-ingest |

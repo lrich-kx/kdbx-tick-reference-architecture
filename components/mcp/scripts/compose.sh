@@ -15,7 +15,15 @@
 # The server's image is kdbx-ra:mcp, or kdbx-ra:mcp-search when dual-mode is in the stack (the search tools
 # need torch and sentence-transformers); MCP_IMAGE overrides it. The settings are the resolved stack's, so -e
 # sets MCP_PORT, MCP_HOST (the host address it is published on, 127.0.0.1 by default) or EMBED_* exactly as
-# it does for the bash runner. TLS: KDBX_DB_TLS follows TLS_MODE, but no certificates are mounted.
+# it does for the bash runner.
+#
+# TLS: with TLS_MODE not 0, SSL_CERT_FILE, SSL_KEY_FILE and SSL_CA_CERT_FILE (host paths, from the environment or
+# -e; core/scripts/makeCerts.sh -n writes a set) are copied into .run/tls/, which every q container sees under
+# the mounted repo, and the stack resolves with those container paths, so each q process listens and dials with
+# them. The mcp service mounts the same directory and verifies the GW against the stack's CA
+# (KX_SSL_CA_CERT_FILE), with KDBX_DB_TLS=true. The server certificate must name every service a peer dials
+# (and localhost, for the readiness checks), or set SSL_VERIFY_SERVER=NO. The copies are for a local stack:
+# .run/ is gitignored, and the key is made readable by the containers' user.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RA_HOME="$(cd "$HERE/../.." && pwd)"
@@ -40,9 +48,17 @@ dc() { docker compose -f "$HERE/compose.yaml" "$@"; }
 render() {
   [ -x "$Q" ] || { echo "no q found (set Q=/path/to/q): the resolver runs on the host" >&2; return 1; }
   [ -f "$LIC" ] || { echo "no licence at $LIC (set KX_LICENSE_FILE)" >&2; return 1; }
-  rm -rf "$STACK"; mkdir -p "$STACK"
+  rm -rf "$STACK" "$RUN/tls"; mkdir -p "$STACK" "$RUN/tls"
   (
     if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
+    if [ "${TLS_MODE:-0}" != 0 ]; then   # the stack's certificates, where every container sees them
+      for k in SSL_CERT_FILE SSL_KEY_FILE SSL_CA_CERT_FILE; do
+        eval "f=\${$k:-}"
+        [ -f "$f" ] || { echo "TLS_MODE=$TLS_MODE needs $k (a file; core/scripts/makeCerts.sh -n writes a set): '$f'" >&2; exit 1; }
+        cp "$f" "$RUN/tls/$k.pem" && chmod 644 "$RUN/tls/$k.pem" || exit 1
+        export "$k=/opt/ra/components/mcp/.run/tls/$k.pem"
+      done
+    fi
     # Container settings, as tests/resolver/compose-live.sh: state in the data volume, logs to stdout
     export HDB_DIR=/data/hdb TPLOG_DIR=/data/tplogs PROCESS_LOG_DIR=/data/proclogs IDB_DIR=/data/idb LOG_STDOUT=1
     "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$STACK" -components "mcp${comps:+,$comps}" -hostMode service \
@@ -69,7 +85,10 @@ render() {
     echo "MCP_IMAGE='$image'"
     echo "GW_HOST='$gwhost'"
     echo "KX_LICENSE_FILE='$LIC'"
-    if [ "${S_TLS_MODE:-0}" != 0 ]; then echo "KDBX_DB_TLS='true'"; else echo "KDBX_DB_TLS='false'"; fi
+    # TLS: the server verifies the GW against the stack's CA, mounted from .run/tls (compose.yaml)
+    if [ "${S_TLS_MODE:-0}" != 0 ]; then echo "KDBX_DB_TLS='true'"; echo "KX_SSL_CA_CERT_FILE='/run/secrets/tls/SSL_CA_CERT_FILE.pem'"
+      echo "KX_SSL_VERIFY_SERVER='${S_SSL_VERIFY_SERVER:-YES}'"
+    else echo "KDBX_DB_TLS='false'"; echo "KX_SSL_CA_CERT_FILE=''"; echo "KX_SSL_VERIFY_SERVER='YES'"; fi
     for k in GW_PORT MCP_HOST MCP_PORT MCP_LOG_LEVEL MCP_SERVER_NAME MCP_TOON_OUTPUT EMBED_MODEL EMBED_DIMS EMBED_QUERY_PREFIX EMBED_DEVICE; do
       eval "v=\${S_$k-}"
       case $v in *"'"*) echo "ERROR: $k contains a single quote, which a Compose .env cannot carry: $v" >&2; return 1 ;; esac

@@ -40,8 +40,15 @@
 .comp.defaults[`FH_TIMER]:"60000";                                          // publish interval, ms
 .comp.defaults[`QUERY_TIMEOUT]:"60";                                        // -T on RDB and HDB, seconds
 .comp.defaults[`REALTIME_PERSIST]:"1";                                      // 0 = ephemeral: no tplog, no end-of-day save
-// Transport and observability (opt-in). TLS_HOST and SSL_*_FILE are read from the environment when set.
+// Transport and observability (opt-in). q and core/utils/tls.q read the TLS files from the environment; they are
+// settings so that the resolver carries them to every process on Compose and Helm too, where only settings reach
+// a container (core/scripts/makeCerts.sh writes a set; on Compose the paths must be ones the containers see).
 .comp.defaults[`TLS_MODE]:"0";                                              // 0 plaintext, 1 mixed, 2 TLS-only (-E); core/utils/tls.q
+.comp.defaults[`TLS_HOST]:"";                                               // pins every tcps:// target to one name (tls.q)
+.comp.defaults[`SSL_CERT_FILE]:"";                                          // this process's certificate, when it listens with TLS
+.comp.defaults[`SSL_KEY_FILE]:"";
+.comp.defaults[`SSL_CA_CERT_FILE]:"";                                       // the CA every TLS client verifies a server against
+.comp.defaults[`SSL_VERIFY_SERVER]:"";                                      // NO skips that check (q's default is YES)
 .comp.defaults[`METRICS_ENABLED]:"0";                                       // 1 serves /metrics /health /ready on every port
 // On (1) when REALTIME_PERSIST is 0: the TP and RDBs then take -noPersist 1. (TLS_MODE, when not 0, is -E on
 // every process; the resolver adds it.)

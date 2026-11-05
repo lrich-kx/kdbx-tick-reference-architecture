@@ -7,6 +7,9 @@
 # name), and the licence is the `kx-license` Secret (values.yaml licenseSecret). The values below are the
 # component's defaults (GW_PORT 5013, MCP_PORT 8000); keep them equal to the stack's settings if you change
 # those. The image is mcp.Dockerfile's `mcp` target (or `mcp-search` with dual-mode), pushed to your registry.
+# TLS (TLS_MODE on): put the stack's CA in a Secret, `kubectl create secret generic kx-tls-ca
+# --from-file=ca-cert.pem=<the stack's SSL_CA_CERT_FILE>`, and set KDBX_DB_TLS to "true"; the server then verifies
+# the GW's certificate, which must name `gw`, against it. The Secret is optional, so without TLS nothing changes.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,6 +32,7 @@ spec:
             - {name: KDBX_DB_HOST, value: gw}
             - {name: KDBX_DB_PORT, value: "5013"}
             - {name: KDBX_DB_TLS, value: "false"}
+            - {name: KX_SSL_CA_CERT_FILE, value: /run/secrets/tls/ca-cert.pem}   # read only when KDBX_DB_TLS is true
             - {name: KDBX_MCP_HOST, value: 0.0.0.0}
             - {name: KDBX_MCP_PORT, value: "8000"}
             - {name: KDBX_MCP_TRANSPORT, value: streamable-http}
@@ -48,9 +52,12 @@ spec:
             periodSeconds: 10
           volumeMounts:
             - {name: license, mountPath: /run/secrets/kx, readOnly: true}
+            - {name: tls-ca, mountPath: /run/secrets/tls, readOnly: true}
       volumes:
         - name: license
           secret: {secretName: kx-license}
+        - name: tls-ca
+          secret: {secretName: kx-tls-ca, optional: true}
 ---
 apiVersion: v1
 kind: Service

@@ -11,6 +11,11 @@
 # offline, from the Hugging Face cache that compose.yaml mounts), loaded as vectors (enrich-load.q), and the HDB
 # refreshed; then kdbx_search_content must return DUKES chunks. Needs uv, and the model pre-staged:
 #   components/dual-mode/scripts/prestage-models.sh
+#
+# TLS=1 (or 2) runs the stack with TLS_MODE=1 (mixed) or 2 (TLS only): a certificate set from
+# core/scripts/makeCerts.sh, valid for every service name of the resolved stack and localhost, goes to compose.sh
+# through an env file (SSL_CERT_FILE, SSL_KEY_FILE, SSL_CA_CERT_FILE), so every q process listens and dials with
+# it and the server verifies the GW against the stack's CA. The server must then report tls=True.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 C="$HERE/../scripts/compose.sh"
 URL="http://127.0.0.1:${MCP_PORT:-8000}/mcp"
@@ -19,8 +24,23 @@ check() { if [ "$1" = 0 ]; then echo "  [PASS] $2"; else echo "  [FAIL] $2"; fai
 export FH_TIMER="${FH_TIMER:-1000}"
 
 bash "$C" down >/dev/null 2>&1
+if [ "${TLS:-0}" != 0 ]; then   # certificates for every service the stack resolves to, and an env file naming them
+  RA_HOME="$(cd "$HERE/../../.." && pwd)"; Q="${Q:-$(command -v q || echo "$HOME/.kx/bin/q")}"
+  T="$HERE/../.run/certs"; rm -rf "$T"; mkdir -p "$T/resolve"
+  comps=""; [ "${1:-}" = -c ] && comps=",$2"
+  "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$T/resolve" -components "mcp$comps" -hostMode service < /dev/null > /dev/null 2>&1
+  names=$(python3 -c "import json,sys;print(','.join([i['svc'] for i in json.load(open(sys.argv[1]))['instances']]+['localhost']))" "$T/resolve/stack.json")
+  bash "$RA_HOME/core/scripts/makeCerts.sh" -o "$T" -n "$names" > "$T/makeCerts.log" 2>&1; check $? "certificates for $names"
+  printf 'TLS_MODE=%s\nSSL_CERT_FILE=%s\nSSL_KEY_FILE=%s\nSSL_CA_CERT_FILE=%s\n' "$TLS" \
+    "$T/server-cert.pem" "$T/server-private-key.pem" "$T/ca-cert.pem" > "$T/tls.env"
+  set -- "$@" -e "$T/tls.env"
+fi
 echo "── compose.sh up $* ──"
 bash "$C" up "$@"; check $? "docker compose up --wait: the q stack and the mcp service"
+if [ "${TLS:-0}" != 0 ]; then
+  docker compose -f "$HERE/../compose.yaml" logs mcp 2>/dev/null | grep -q "connectivity check with 'tls=True': SUCCESS"
+  check $? "TLS_MODE=$TLS: the server reached the GW over TLS, verifying it against the stack's CA"
+fi
 
 MCP_URL="$URL"; . "$HERE/mcp-lib.sh"
 mcp_probe

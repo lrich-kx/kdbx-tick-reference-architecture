@@ -23,6 +23,9 @@ services:
       KDBX_DB_HOST: ${GW_HOST:-gw}
       KDBX_DB_PORT: ${GW_PORT:-5013}
       KDBX_DB_TLS: ${KDBX_DB_TLS:-false}
+      # with TLS_MODE on, the stack's CA (compose.sh copies it into .run/tls, mounted below)
+      KX_SSL_CA_CERT_FILE: ${KX_SSL_CA_CERT_FILE:-}
+      KX_SSL_VERIFY_SERVER: ${KX_SSL_VERIFY_SERVER:-}
       # Inside the container the server listens on every interface; MCP_HOST is where the host publishes it
       KDBX_MCP_HOST: 0.0.0.0
       KDBX_MCP_PORT: ${MCP_PORT:-8000}
@@ -38,6 +41,8 @@ services:
       - "${MCP_HOST:-127.0.0.1}:${MCP_PORT:-8000}:${MCP_PORT:-8000}"
     volumes:
       - ${KX_LICENSE_FILE:-${HOME}/.kx/kc.lic}:/run/secrets/kx/kc.lic:ro
+      # the stack's TLS files (empty unless TLS_MODE is on): the server reads only the CA
+      - ./.run/tls:/run/secrets/tls:ro
       # the embedding model, cached offline by components/dual-mode/scripts/prestage-models.sh (search tools only)
       - ${HF_CACHE:-${HOME}/.cache/huggingface}:/opt/hf-cache:ro
     depends_on:
