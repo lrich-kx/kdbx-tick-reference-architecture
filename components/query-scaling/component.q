@@ -13,8 +13,9 @@
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
 // A QR the GW dials, RA_SCALE worker triplets (RDB_i follower, HDB_i, QP_i) on consecutive ports from
 // PARALLEL_PORT_RANGE_START, and REST_GW_COUNT REST adapters. Peers are found by what they provide, and a
-// worker's own partner by `pair`. Each worker HDB registers with the leader RDB (-eodPort), as the QP does
-// with the QR, so the leader reloads it at EOD however many workers there are.
+// worker's own partner by `pair`. Each worker HDB registers with the TP (-tpPort), as the QP does with the QR,
+// so whichever RDB owns the EOD save (the leader, or the follower tp-ext.q promotes) reloads every HDB however
+// many workers there are, and adding a worker changes no running instance's command line.
 // The REST adapters share one port (SO_REUSEPORT) and are the stack's REST front door, so they are public;
 // the core GW drops its own listener (-noRest 1) when there are any (REST_GW_COUNT not 0).
 
@@ -33,7 +34,7 @@
   (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";.res.when[`NO_PERSIST;("-noPersist";"1")]);
     enlist `$"rdb-replica"; `internal; `RA_SCALE; ());
-  // Maps the shared HDB root (registering with the leader RDB, which reloads it at EOD) and serves its own QP.
+  // Maps the shared HDB root (registering with the TP, so the EOD owner reloads it) and serves its own QP.
   (`HDB_N; "core/src/hdb.q"; (`PARALLEL_PORT_RANGE_START;3;1);
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
     `$("hdb-store";"hdb-replica"); `internal; `RA_SCALE; ());
@@ -43,10 +44,10 @@
   (`REST_GW_N; "components/query-scaling/src/rest-gw.q"; "rp,$REST_PORT"; ("-analyticsDir";"$ANALYTIC_DIR");
     enlist `$"rest-adapter"; `public; `REST_GW_COUNT; ()));
 
-// HDB_i starts after the end-of-day owner it registers with. The GW dials the QR at load, so it waits for it.
+// HDB_i starts after the TP it registers with. The GW dials the QR at load, so it waits for it.
 .comp.needs:flip `role`arg`provides`optional`pair`wait!flip (
   (`RDB_N;     "-tpPort";  `tickerplant;    0b; 0b; 1b);
-  (`HDB_N;     "-eodPort"; `$"eod-owner";   0b; 0b; 1b);
+  (`HDB_N;     "-tpPort";  `tickerplant;    0b; 0b; 1b);
   (`QP_N;      "-qrPort";  `router;         0b; 0b; 1b);
   (`QP_N;      "-gwPort";  `gateway;        0b; 0b; 1b);
   (`QP_N;      "-rdbPort"; `$"rdb-replica"; 0b; 1b; 1b);

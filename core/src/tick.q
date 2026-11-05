@@ -112,6 +112,7 @@ if[not system"t";system"t 1000";
         .metrics.g[`tp_subscribers;        "Distinct subscriber handles across all tables (.u.w).";
             count distinct raze {x[;0]} each value .u.w];
         .metrics.g[`tp_rdb_connections;    "RDBs registered (.u.RDB_CONNECTIONS).";count .u.RDB_CONNECTIONS];
+        .metrics.g[`tp_hdbs_registered;    "HDBs registered (.u.hdbs), each reloaded after the end-of-day save.";count .u.hdbs];
         .metrics.g[`tp_persist_enabled;    "1 unless launched with -noPersist 1.";not NO_PERSIST];
         $[0=count .u.RDB_CONNECTIONS; 0#.metrics.i.schema;
             raze .metrics.gl[`tp_rdb_connection_alive;"Per-peer RDB connection alive flag."]'[rdbLbl; exec alive from .u.RDB_CONNECTIONS]]

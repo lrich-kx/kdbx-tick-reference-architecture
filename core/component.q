@@ -3,7 +3,7 @@
 // Each need names WHAT it needs (the tickerplant, the rdb, the end-of-day owner), never which instance: the
 // resolver fills it from whatever the stack provides, so a component never edits these rows. A peer that can
 // join while the stack runs registers itself instead of being a need (RESOLVER.md): every HDB registers with
-// the end-of-day owner, so the owner's command line names no HDB.
+// the tickerplant, so no command line names an HDB, and whichever RDB owns the end-of-day save reloads them all.
 .comp.name:`core;
 .comp.core:"1.0.0";
 
@@ -54,7 +54,7 @@
     enlist `tickerplant; enlist `TPLOG_DIR; `internal);
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"leader";.res.when[`NO_PERSIST;("-noPersist";"1")]);
-    `$("rdb";"eod-owner"); enlist `HDB_DIR; `internal);
+    enlist `rdb; enlist `HDB_DIR; `internal);
   (`HDB; "core/src/hdb.q"; `HDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
     `$("hdb";"hdb-store"); `symbol$(); `internal);
@@ -68,11 +68,12 @@
     ("-analyticsDir";"$ANALYTIC_DIR");
     enlist `gateway; `symbol$(); `public));
 
-// The leader RDB owns the end-of-day save (provides eod-owner) and reloads every HDB that registered with it.
-// An HDB starts after the owner, so it registers at once; it re-registers by itself if the owner restarts.
+// The leader RDB owns the end-of-day save, and then reloads every HDB registered with the TP (.u.hdbs), as a
+// follower the TP promotes does. An HDB starts after the TP, so it registers at once; it registers again by
+// itself if the TP restarts.
 .comp.needs:flip `role`arg`provides`many`wait!flip (
   (`RDB; "-tpPort";  `tickerplant;   0b; 1b);
-  (`HDB; "-eodPort"; `$"eod-owner";  0b; 1b);
+  (`HDB; "-tpPort";  `tickerplant;   0b; 1b);
   (`FH;  "-tpPort";  `tickerplant;   0b; 1b);
   (`RTE; "-tpPort";  `tickerplant;   0b; 1b);
   (`GW;  "-rdbPort"; `rdb;           0b; 1b);

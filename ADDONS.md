@@ -232,13 +232,14 @@ when non-empty. `-show settings` prints `setting value source` (`env`, a compone
 
 A need fills a command line once, so it can't name an instance added later. Anything that can join a running
 stack registers itself with the process that must know about it, over a connection it opens and keeps:
-- **HDBs with the end-of-day owner.** Core's RDB provides `eod-owner` (intraday-writedown's replacement RDB
-  does too). Core's `HDB` and query-scaling's `HDB_N` need it as `-eodPort` (with `wait`), and `hdb.q` sends
-  `.rdb.registerHdb[`procName`port!…]` at start-up, retrying briefly and then on its housekeeping timer,
-  which is also how it registers again after the owner restarts. The owner keeps `.rdb.hdbs`, keyed by
-  that connection; a closed connection leaves it. `.rdb.reloadHdbs[]` reloads every registered HDB, and the
-  default `.rdb.eod` calls it after the save. A component that replaces the RDB provides `eod-owner`, and its
-  own `.rdb.eod` calls `.rdb.reloadHdbs[]`; another HDB role adds an `-eodPort` need.
+- **HDBs with the TP.** Core's `HDB` and query-scaling's `HDB_N` need the `tickerplant` as `-tpPort` (with
+  `wait`), and `hdb.q` sends `.u.registerHdb[`procName`host`port!…]` at start-up, retrying briefly and then
+  on its housekeeping timer, which is also how it registers again after the TP restarts. `host` is the HDB's
+  service name when it was given `-*Host` flags (Compose, Helm), else `localhost`. The TP keeps `.u.hdbs`,
+  keyed by that connection; a closed connection leaves it. Whichever RDB owns the end-of-day save (the leader,
+  intraday-writedown's replacement, or a follower the TP promoted) calls `.rdb.reloadHdbs[]` after it, which
+  reads `.u.hdbList[]` from the TP and reloads each HDB; doc-ingest reads the same list. A component that
+  replaces the RDB calls `.rdb.reloadHdbs[]` from its own `.rdb.eod`; another HDB role adds a `-tpPort` need.
 - **QPs with the QR.** `qp.q` sends `.qr.register` once it has its database peers, and again when it
   reconnects or its capabilities change; the QR keys `WORKERS` by the connection.
 

@@ -5,6 +5,6 @@
 .comp.roles:flip `name`script`port`args`provides`replace!flip enlist
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"leader";.res.when[`NO_PERSIST;("-noPersist";"1")]);
-    `$("rdb";"eod-owner"); 1b);
+    enlist `rdb; 1b);
 .comp.needs:flip `role`arg`provides`many`wait!flip enlist
   (`RDB; "-tpPort";  `tickerplant;  0b; 1b);

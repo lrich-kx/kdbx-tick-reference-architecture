@@ -84,7 +84,7 @@ r0:hopen `$"::",string rdbPort 0; r1:hopen `$"::",string rdbPort 1;
 .t.check["RDB_0 (follower) holds today's rows"; {0<x}; r0 "count energy"];
 .t.check["RDB_1 (follower) holds today's rows"; {0<x}; r1 "count energy"];
 .t.check["followers are not leaders"; {not any x}; (r0 "MAIN_FLAG"; r1 "MAIN_FLAG")];
-.t.check["every HDB registered itself with the leader RDB for EOD reloads"; {(asc x)~`HDB`HDB_0`HDB_1}; (hopen `$"::",string LEADER_PORT) "exec procName from .rdb.hdbs"];
+.t.check["every HDB registered itself with the TP for EOD reloads"; {(asc x)~`HDB`HDB_0`HDB_1}; tph "exec procName from .u.hdbs"];
 hclose each (r0;r1);
 .t.check["REST adapter answers /energy/rdb with 200"; {x~"200"}; .t.http"/energy/rdb"];
 .t.check["REST adapter answers /energy/meta with 200"; {x~"200"}; .t.http"/energy/meta"];
@@ -143,7 +143,13 @@ system "pkill -9 -f 'procName RDB$' ; sleep 0.5; true";
 promoted:first exec procName from (select from 0!tph ".u.RDB_CONNECTIONS" where alive) where leader;
 ph:hopen `$"::",string rdbPort "J"$-1#string promoted;
 .t.check["promoted follower has MAIN_FLAG set"; {x}; ph "MAIN_FLAG"];
-hclose ph;
+// the promoted follower owns the next end of day, and reloads every HDB registered with the TP
+fhh "system\"t 1000\""; .t.waitFor[{0<ph "count energy"}; 10]; fhh "system\"t 0\";neg[TP_H][];TP_H \"::\""; system "sleep 0.5";
+hdbs:{hopen `$"::",string x} each ("I"$getenv`HDB_PORT),hdbPort 0 1;
+parts0:{x "count .Q.pv"} each hdbs;
+tph ".u.endofday[]";
+.t.check["after an EOD owned by the promoted follower, every HDB (HDB, HDB_0, HDB_1) loaded the new partition"; {x}; .t.waitFor[{[h;p;x] all p<{x "count .Q.pv"} each h}[hdbs;parts0]; 10]];
+hclose ph; hclose each hdbs;
 .t.restart"RDB"; system "sleep 2";
 .t.check["restarted leader re-registers (note: promoted follower keeps MAIN_FLAG; see README)"; {`RDB in exec procName from x}; select from 0!tph ".u.RDB_CONNECTIONS" where alive];
 

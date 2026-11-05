@@ -209,8 +209,9 @@ are registered over IPC at runtime (`h (`.rte.addEnrichment; `myEnrich; `weather
 
 At midnight (or on `.u.endofday[]`) the TP rotates its log and broadcasts `.u.end`. The leader
 RDB saves the catalog's persisted tables as a date partition under `HDB_DIR`, clears memory,
-and tells every HDB that registered with it to reload: each HDB registers itself with the end-of-day owner
-(`-eodPort`) when it starts, and again if the RDB restarts, so an HDB added later is reloaded too. A table that is empty at
+and tells every HDB registered with the TP to reload: each HDB registers itself with the TP (`-tpPort`,
+`.u.registerHdb`) when it starts, and again if the TP restarts, so an HDB added later is reloaded too, by
+whichever RDB owns the save. A table that is empty at
 end of day is written only if its partition does not already exist, so a partition written by
 another loader is never truncated. With `REALTIME_PERSIST=0` nothing is written.
 
@@ -261,8 +262,8 @@ Components attach only through these; none of them requires editing a core file.
 | all | `.timer.funcs[`name]` | Timer functions, each protected |
 | all | `.hooks.pc[`name]:{[h] …}` | Named `.z.pc` chain |
 | all | `.metrics.collectors[`name]` | Prometheus collectors |
-| TP | `.u.hooks.sub`, `.u.broadcast[fn;args;handles]`, `.u.RDB_CONNECTIONS` / `.u.regRDB` | Post-subscription hooks, generic relay, leader/follower registry |
-| RDB | `-role`, `.rdb.eod`, `.rdb.hooks.eod`, `.rdb.hooks.afterReplay`, `.rdb.registerHdb`, `.rdb.reloadHdbs` | Role flag, replaceable end-of-day action, hooks, the HDBs that registered for the EOD reload |
+| TP | `.u.hooks.sub`, `.u.broadcast[fn;args;handles]`, `.u.RDB_CONNECTIONS` / `.u.regRDB`, `.u.hdbs` / `.u.registerHdb` / `.u.hdbList` | Post-subscription hooks, generic relay, leader/follower registry, the HDBs to reload at EOD |
+| RDB | `-role`, `.rdb.eod`, `.rdb.hooks.eod`, `.rdb.hooks.afterReplay`, `.rdb.reloadHdbs` | Role flag, replaceable end-of-day action, hooks, reload every HDB registered with the TP |
 | HDB | `.hdb.reload` / `.hdb.refresh`, `.hdb.hooks.afterLoad`, `.hdb.capabilities`, `.hdb.indexList`, `.hdb.tmo.disarm/restore` | Reload hooks, capability flags, index advertisement, long-operation timeout handling |
 | GW | `.kxgw.addTier`, `.kxgw.dispatch`, `.kxgw.targets`, `-noRest` | Tiers, replaceable dispatch strategy, extra targets, REST off-switch |
 | catalog | `.catalog.addTier`, `.catalog.roles`, `.catalog.validators` | Tier and role registration, component rules |

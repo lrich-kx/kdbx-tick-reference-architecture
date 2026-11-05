@@ -7,7 +7,7 @@
 #
 # The stack starts at RA_SCALE=2, scales to 3 and back to 1. A client queries the GW (rdb and hdb tiers) every
 # 200 ms throughout and must see no failure. After each step: the running instances are the resolved stack, the
-# QR has one alive worker per QP, and the leader RDB has every HDB registered (core's and each worker's). At 3, an
+# QR has one alive worker per QP, and the TP has every HDB registered (core's and each worker's). At 3, an
 # end of day reaches HDB_2, the HDB that joined the running stack.
 #
 # Usage: bash tests/resolver/scale-live.sh bash|compose|helm [stack]     stack defaults to iw-qs2
@@ -83,11 +83,11 @@ case $TARGET in
 esac
 
 # ---- the checks after each step ------------------------------------------------------------------------------
-# what the leader RDB and the QR know, asked from inside their own instance
+# what the TP and the QR know, asked from inside their own instance
 # (one line, never an error: an error would leave q reading stdin)
 ask() { printf '@[{h:hopen (`::%s;2000); r:h"%s"; -1 $[0>type r; string r; " " sv string asc r]}; ::; {-1 "error: ",x}]; exit 0\n' \
   "$(portof "$1")" "$2" | qin "$1" | tail -1; }
-expect_n() {   # N: QP_0..QP_{N-1} alive at the QR, HDB plus HDB_0..HDB_{N-1} registered with the leader
+expect_n() {   # N: QP_0..QP_{N-1} alive at the QR, HDB plus HDB_0..HDB_{N-1} registered with the TP
   local n=$1 i qps="" hdbs="HDB" got w
   for ((i=0; i<n; i++)); do qps="${qps:+$qps }QP_$i"; hdbs="$hdbs HDB_$i"; done
   # the running set first: Helm deletes a scaled-away pod asynchronously, so wait for it to settle
@@ -95,8 +95,8 @@ expect_n() {   # N: QP_0..QP_{N-1} alive at the QR, HDB plus HDB_0..HDB_{N-1} re
   got=$(running); [ "$got" = "$(want)" ]; check $? "RA_SCALE=$n: running = the resolved stack ($got)"
   i=0; until [ "$(ask qr 'exec procName from WORKERS where alive')" = "$qps" ] || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
   w=$(ask qr 'exec procName from WORKERS where alive'); [ "$w" = "$qps" ]; check $? "RA_SCALE=$n: the QR's alive workers are $w"
-  i=0; until [ "$(ask rdb 'exec procName from .rdb.hdbs')" = "$hdbs" ] || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
-  w=$(ask rdb 'exec procName from .rdb.hdbs'); [ "$w" = "$hdbs" ]; check $? "RA_SCALE=$n: the leader RDB's registered HDBs are $w"
+  i=0; until [ "$(ask tp 'exec procName from .u.hdbs')" = "$hdbs" ] || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
+  w=$(ask tp 'exec procName from .u.hdbs'); [ "$w" = "$hdbs" ]; check $? "RA_SCALE=$n: the TP's registered HDBs are $w"
 }
 
 # EOD after scaling up: HDB_2, which joined the running stack, reloads the day as the core HDB does

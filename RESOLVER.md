@@ -48,9 +48,16 @@ at a glance. Tables are what a q developer expects:
 A need is filled once, when the stack resolves, so it is for a dependency that is fixed for the stack's
 life: the tickerplant, the gateway, a worker's own partner. **Anything that can join while the stack runs
 registers itself** with the process that has to know about it: each QP with the QR (`.qr.register`), each
-HDB with the end-of-day owner (`-eodPort`, `.rdb.registerHdb`). The newcomer needs the process it registers
+HDB with the tickerplant (`-tpPort`, `.u.registerHdb`). The newcomer needs the process it registers
 with, which is fixed; that process's command line names no newcomer, so adding an instance changes and
 restarts nothing that is running.
+
+The HDBs register with the TP rather than with the end-of-day owner because the owner is not fixed: the TP
+promotes a follower when the leader goes, and the followers are scaled. Making each HDB need every RDB that
+could own the save (`-eodPort`, `many`) puts the scaled followers on every HDB's command line, so scaling
+`RA_SCALE` restarted every HDB; on the bash runner that dropped the only worker for a few seconds (23 of 132
+queries failed in `scale-live.sh`). The TP is fixed, it drives every end of day and it chooses the owner, so
+the owner, whichever it is, reads the one list from it.
 
 One mechanism, not two. The leader RDB used to need every `hdb-store` as well, so the HDBs present at
 start-up came from its command line and later ones from a script. Registration alone is robust where that
@@ -58,9 +65,9 @@ mattered:
 - **Start-up.** An HDB starts after the owner (`wait`), and a q process listens only once its script has
   loaded, so the first registration succeeds at once; a few quick retries cover a target that orders by
   start rather than by port.
-- **The owner restarting.** A registration is keyed by the connection the HDB opened. When the owner
-  restarts, every HDB sees that connection close and registers again on its housekeeping timer (every 5 s),
-  long before an end of day.
+- **The TP restarting.** A registration is keyed by the connection the HDB opened. When the TP restarts,
+  every HDB sees that connection close and registers again on its housekeeping timer (every 5 s), long
+  before an end of day. The owner itself keeps no list, so an owner restarting loses nothing.
 - **An instance stopping.** Its connection closes, and it leaves the list.
 
 ## What was retired, and why
@@ -100,8 +107,6 @@ These are limits of the q application or of the model's scope:
   recreates them all. Elastic registration with the GW is out of scope.
 - **doc-ingest's INGEST still needs every `hdb-store`**, so it refreshes only the HDBs present when the stack
   resolved; it should take registrations as the end-of-day owner does.
-- **A promoted follower reloads no HDB.** The HDBs register with the leader RDB; if it stays down over an
-  end of day, the follower the TP promoted saves the day but reloads nothing until the leader is back.
 - **Not started by the stack:** the MCP server (not q; `mcp.sh start` on the bash runner, its own
   `compose.yaml` including the rendered project on Compose, `k8s/mcp.yaml` beside the chart) and the batch loader
   (`batch-load.sh`, run on demand).

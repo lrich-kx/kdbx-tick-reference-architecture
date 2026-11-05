@@ -1,6 +1,6 @@
 TP		q$RA_HOME/core/src/tick.q-p5010-schemaDir$RA_HOME/samples/schemas-tplogDir$RA_HOME/tests/resolver/.tmp/core/tplogs-s0-procNameTP
 RDB		q$RA_HOME/core/src/rdb.q-p5011-T60-tplogDir$RA_HOME/tests/resolver/.tmp/core/tplogs-hdbDir$RA_HOME/tests/resolver/.tmp/core/hdb-schemaDir$RA_HOME/samples/schemas-tpPort5010-roleleader-s0-procNameRDB
-HDB		q$RA_HOME/core/src/hdb.q-p5012-T60-hdbDir$RA_HOME/tests/resolver/.tmp/core/hdb-schemaDir$RA_HOME/samples/schemas-eodPort5011-s0-procNameHDB
+HDB		q$RA_HOME/core/src/hdb.q-p5012-T60-hdbDir$RA_HOME/tests/resolver/.tmp/core/hdb-schemaDir$RA_HOME/samples/schemas-tpPort5010-s0-procNameHDB
 FH		q$RA_HOME/core/src/fh.q-p5014-tpPort5010-fhDir$RA_HOME/samples/data/fh-analytics-fhTimer60000-s0-procNameFH
 RTE		q$RA_HOME/core/src/rte.q-p5016-tpPort5010-schemaDir$RA_HOME/samples/schemas-enrichFile$RA_HOME/samples/enrichments/enrich-sample.q-s0-procNameRTE
 GW		q$RA_HOME/core/src/gw.q-p5013-rdbPort5011-hdbPort5012-analyticsDir$RA_HOME/samples/analytics-s0-procNameGW

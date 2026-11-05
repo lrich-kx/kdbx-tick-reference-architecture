@@ -7,6 +7,7 @@
 //   .u.broadcast        send (fn,args) to a list of handles — the generic relay
 //   .u.RDB_CONNECTIONS  leader/follower registry maintained by .u.regRDB (RDB connect) and
 //                       marked dead on close; the failover ACTION is a component's hook
+//   .u.hdbs             every HDB, registered by itself (.u.registerHdb); .u.hdbList[] reads it
 //   .hooks.pc           the process-wide close chain (core/utils/hooks.q)
 
 \d .u
@@ -32,6 +33,26 @@ RDB_CONNECTIONS:([handle:`int$()];procName:`$();alive:`boolean$();leader:`boolea
 // @param pn      {string|symbol}  Process name
 // @param leader  {boolean}        1b for the writedown leader
 regRDB:{[pn;leader] `.u.RDB_CONNECTIONS upsert (.z.w; `$$[10h=abs type pn; pn; string pn]; 1b; leader)};
+
+// @desc HDB registry — one row per HDB, keyed by the connection it opened to register (hdb.q,
+// -tpPort). The TP is fixed for the stack's life, so every HDB registers here, whenever it
+// starts, and whichever RDB owns the end-of-day save (the leader, or the follower the TP
+// promoted) reads this one list, as doc-ingest does after a write. A closed connection leaves it.
+hdbs:([handle:`int$()] procName:`$(); host:(); port:`long$());
+
+// @desc Called async by an HDB: add it (procName, the host and port it is reached on). Idempotent.
+//
+// @param cfg     {dict}      `procName`host`port
+registerHdb:{[cfg]
+    pn:cfg`procName; pn:$[-11h=type pn; pn; `$pn];
+    `.u.hdbs upsert (.z.w; pn; (),cfg`host; `long$cfg`port);
+    .log.info[("HDB registered: %s at %s:%d (%d registered)"; string pn; cfg`host; `long$cfg`port; count hdbs)];
+ };
+
+// @desc The registered HDBs, for whatever must reach them all (the end-of-day owner, doc-ingest)
+//
+// @return        {table}     procName, host (string), port
+hdbList:{[] select procName, host, port from 0!hdbs};
 
 // @desc Send `(fn; args...)` asynchronously to every handle in `hs` (no-op when empty)
 //
@@ -74,3 +95,6 @@ end:{(neg union/[w[;;0]])@\:(`.u.end;x)};
 
 // Subscriber disconnects auto-clean across every table; a closing RDB is marked dead.
 .hooks.pc[`uSubscribers]:{[h] .u.del[;h] each .u.t; if[h in key .u.RDB_CONNECTIONS; .u.RDB_CONNECTIONS[h;`alive]:0b]};
+// A closed connection takes its HDB off the registry (it stopped, or will register again)
+.hooks.pc[`uHdbs]:{[h] if[h in key .u.hdbs;
+    .log.warn[("HDB %s left the registry"; string .u.hdbs[h;`procName])]; delete from `.u.hdbs where handle=h]};

@@ -30,6 +30,11 @@
 // CLI -*Host lookup with localhost fallback: .cli.host`tpHost reads -tpHost or "localhost".
 .cli.host:{[name] $[name in key CLI_ARGS; first CLI_ARGS[name]; "localhost"]};
 
+// The host a peer reaches this process on, for a process that registers itself (hdb.q): its
+// service name when the resolver gave it -*Host flags (Compose and Helm, hostMode service: the
+// procName lower-cased, _ -> -, as resolve.q's .res.svc names it), else localhost (the bash runner).
+.cli.selfHost:{[] $[any (key CLI_ARGS) like "*Host"; ssr[lower .ra.procName; "_"; "-"]; "localhost"]};
+
 // Parallel-list version for callers that take a list of peer ports (the leader RDB's
 // -hdbPort list). Returns the supplied host list, else n copies of "localhost".
 .cli.hostList:{[name;n] $[name in key CLI_ARGS; CLI_ARGS[name]; n#enlist "localhost"]};

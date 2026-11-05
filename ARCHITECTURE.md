@@ -90,7 +90,7 @@ file by the component it will belong to.
 | Query router | `src/qr.q` | `WORKERS` registry keyed by handle, FIFO `QUEUE`, `MAX_PER_WORKER=1`, `MAX_QUEUE_DEPTH` backpressure, round-robin over eligible workers, `.qr.canServe[target;vc;cc]` capability routing, `.qr.complete` drains the queue, 60 s inflight reset, `.qr.dequeue` on timeout or cancel. |
 | Deferred-sync gateway | `src/gw.q` | `REQUESTS` table, `-30!` suspend/resume, `.kxgw.query/.kxgw.callback/.kxgw.cancel`, `REQ_TIMEOUT` sweep, fail-all-inflight on QR loss, QR reconnect timer, `.kxgw.targets` allowlist. |
 | Query processor | `src/qp.q` | Registers with QR, opens its paired RDB and HDB, executes `` `rdb/`hdb `` or fans out `` `both `` via `.db.execAsync` + `.qp.collectResult`, callbacks to GW with `.qp.sendResult`, 5 s capability re-probe and re-register. |
-| Read replicas | `src/r.q` follower role (`RDB_N`), `src/hdb.q` data-only (`HDB_N`) | Followers register as non-leader in `.u.RDB_CONNECTIONS`; every HDB registers itself with the leader (`-eodPort`, `.rdb.registerHdb`), which sends `\l .` to each registered HDB at EOD, so a worker added at runtime is reloaded too. |
+| Read replicas | `src/r.q` follower role (`RDB_N`), `src/hdb.q` data-only (`HDB_N`) | Followers register as non-leader in `.u.RDB_CONNECTIONS`; every HDB registers itself with the TP (`-tpPort`, `.u.registerHdb`), and the RDB that owns EOD (the leader, or the follower the TP promoted) sends `\l .` to each registered HDB, so a worker added at runtime is reloaded too. |
 | REST adapter pool | `src/rest-gw.q`, `samples/analytics/*.q` | N processes on `-p rp,PORT` (SO_REUSEPORT), kx.rest, each endpoint calls `.restgw.query` → GW sync IPC. Same `.endpoints` registration format as tick's GW. |
 | Scripts | `scripts/scale.sh` (triplets and REST_GWs up/down/to/status), `restart.sh` (triplet names), `monitor.sh` (topology from `-m`), `utils/wait-ready.q` | Port scheme `PARALLEL_PORT_RANGE_START + 3i (+1, +2)`. |
 | Tests | `tests/api-test.q` (72 checks), `tests/load-test.sh`, `tests/client.q`, `tests/rest-test.q` | |
@@ -376,8 +376,8 @@ streaming path.
 
 Processes added: `QR`, `QP_N`, `RDB_N` (follower), `HDB_N` (data-only), `REST_GW_N`.
 Core processes extended: `GW` (dispatch strategy replaced by deferred-sync through QR),
-`RDB` (leader reloads every registered HDB at EOD; `.rdb.registerHdb`), `TP` (leader
-failover action in `.u.RDB_CONNECTIONS`).
+`TP` (leader failover action in `.u.RDB_CONNECTIONS`: promotes a follower; every HDB registers in
+`.u.hdbs`, which the EOD owner reloads).
 
 Mechanics: as inventoried in §3.2. The REST adapter pool replaces the core GW's
 in-process kx.rest listener: when this component is attached the GW stops serving HTTP

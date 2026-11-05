@@ -14,7 +14,7 @@
 // The core RDB becomes the writedown RDB (a replacement); an IDB serves the flushed int-partitions; a
 // CHAINED_RDB takes over providing `rdb, so the GW's -rdbPort finds it with no rewiring. Nothing here names
 // another component's instance: the IDB and the TP are found by what they provide, and the HDBs register with
-// whatever provides eod-owner.
+// the TP, so this RDB's EOD reloads them (.rdb.reloadHdbs) as core's does.
 
 // Settings. IDB_DIR holds the int-partitions
 // (<IDB_DIR>/today/<i>/<table>/) and the flush watermark; FLUSH_INTV_MIN is the flush cadence in minutes, and
@@ -28,12 +28,12 @@
   (`IDB; "components/intraday-writedown/src/idb.q"; `IDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-idbDir";"$IDB_DIR";"-schemaDir";"$SCHEMA_DIR");
     enlist `idb; `symbol$(); 0b);
-  // The same contract plus the flush arguments. It no longer serves queries (provides only eod-owner, so the
-  // HDBs register with it) and is the one writer of both the HDB (EOD save) and the IDB staging directory.
+  // The same contract plus the flush arguments. It no longer serves queries (provides nothing, so the GW's
+  // -rdbPort finds CHAINED_RDB) and is the one writer of both the HDB (EOD save) and the IDB staging directory.
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
      "-role";"writedown";.res.when[`NO_PERSIST;("-noPersist";"1")];"-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");
-    enlist `$"eod-owner"; `HDB_DIR`IDB_DIR; 1b);
+    `symbol$(); `HDB_DIR`IDB_DIR; 1b);
   // Serves `rdb from the TP stream and the IDB watermark. It reloads nothing: the writedown RDB owns EOD.
   (`CHAINED_RDB; "core/src/rdb.q"; `CHAINED_RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-tplogDir";"$TPLOG_DIR";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";

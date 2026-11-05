@@ -3,7 +3,9 @@
 // The core TP already keeps .u.RDB_CONNECTIONS (every RDB with its declared leader flag) and
 // marks a closing RDB dead. With read replicas attached there is always another RDB holding
 // today's data, so when the leader's connection closes the TP promotes the first alive
-// follower by flipping its MAIN_FLAG over IPC: it will own the end-of-day save.
+// follower by flipping its MAIN_FLAG over IPC: it will own the end-of-day save. Only a follower
+// (-role follower) is a candidate: every HDB registers with the followers too (they provide
+// eod-owner), and another RDB on the TP, such as intraday-writedown's CHAINED_RDB, holds none.
 //
 // Runs after the core's own close hook (which clears `alive`), so the dead leader is never a
 // candidate. A later restart of the original leader registers it as a leader again; two
@@ -16,7 +18,8 @@
     .log.warn[("Leader RDB [%s] disconnected — looking for a follower to promote"; string row`procName)];
     .u.RDB_CONNECTIONS[h;`leader]:0b;
     cands:exec handle from .u.RDB_CONNECTIONS where alive, not handle=h;
-    if[0=count cands; .log.error["No alive RDB to promote — end-of-day has no owner until an RDB reconnects"]; :()];
+    cands:cands where `follower=@[;".rdb.role";`]each cands;
+    if[0=count cands; .log.error["No alive follower RDB to promote — end-of-day has no owner until an RDB reconnects"]; :()];
     newH:first cands;
     r:@[{[h] h (set;`MAIN_FLAG;1b); 1b}; newH; {.log.error["Failed to promote follower: ",x]; 0b}];
     if[r;
