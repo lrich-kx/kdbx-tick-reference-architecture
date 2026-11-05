@@ -52,6 +52,7 @@ take their defaults.
 | `scale` | The setting holding the instance count, for a role named `…_N` |
 | `writes` | Settings naming directories this role writes. Two instances writing one directory is refused |
 | `mounts`, `ready`, `env` | Deployment: files made available (`SRC[=DEST][:rw]`), a readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), process environment (`` `NAME!"value" ``) |
+| `image` | The container image, as a setting (`"$PYKX_IMAGE"`), when the instance needs more than q. Default: the renderer's `-image` |
 | `replace` | `1b` replaces an earlier role of the same name, needs included |
 
 | `.comp.needs` | |
@@ -70,7 +71,7 @@ take their defaults.
 | `load` | q files loaded into the instance after its script, in order |
 | `args`, `env` | Added to the instance's arguments and environment |
 | `when` | A setting name: the row applies only when that setting is set and not `0` |
-| `mounts`, `ready`, `expose`, `resources`, `placement` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
+| `mounts`, `ready`, `expose`, `resources`, `placement`, `image` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
 
 **Settings.** `.comp.defaults` is a dictionary of setting names to string defaults (`$VAR` expands one
 already known). A default may be a niladic function that reads settings with `.res.env`, computed once all
@@ -120,6 +121,8 @@ copying each of those sources to the same path, and renders with `-image <it> -f
 FROM kdbx-ra:app
 COPY --chown=kx:kx . /abs/path/of/my-addon/
 ```
+
+**Images.** An instance needing more than q sets `image`: `app-pykx` or `app-cuvs`, or for KX Dashboards an `app-dashboards` it builds.
 
 ## Worked example: a probe
 
@@ -188,7 +191,7 @@ fills needs, binds extensions, validates and writes its outputs. It starts nothi
 4. `RA_SCALE`, `S_FLAG` (0) and `RA_COMPONENTS` (the stack's components, core excluded).
 5. Computed defaults, in component order then key order: unless the environment set the name, the
    function's string replaces any earlier default. Examples: core's `NO_PERSIST`, dual-mode's
-   `DM_VECTOR_HDBS`, gpu's `CUVS_LIB_DIR` and `GPU_DESIGNATED_HDBS`.
+   `DM_VECTOR_HDBS`, gpu's `GPU_DESIGNATED_HDBS` and `GPU_LD_LIBRARY_PATH`.
 
 Every declared name is a runtime setting, written with its value to `stack.env` and `stack.json`'s `env`
 when non-empty. `-show settings` prints `setting value source` (`env`, a component, `-scale`, `resolver`).
@@ -198,7 +201,8 @@ when non-empty. `-show settings` prints `setting value source` (`env`, a compone
 - **Roles.** A duplicate name without `replace`, or a `replace` with nothing to replace, is refused. A
   replacement keeps the original's position; the needs earlier components declared for it are dropped,
   their extensions stay. A literal port token's port is the digits after its last comma; `rp,` ports are
-  exempt from the duplicate-port check. `resources` and `placement` exist only on extension rows.
+  exempt from the duplicate-port check. `resources` and `placement` exist only on extension rows. `image` is a
+  string, `$VAR` expanded in `stack.json` (a symbol `` `S `` means `"$S"`); empty means the renderer's `-image`.
 - **Needs** match every other instance that provides the symbol, in stack order. A flag an extension's
   file reads is a `.comp.needs` row on the role it extends (intraday-writedown's `-idbPort` on the GW).
 - **Extensions.** `` `HDB_N `` covers every `HDB_i`; a `"$SETTING"` role holds names separated by spaces
@@ -254,12 +258,27 @@ for each.
 | Target | Output |
 |---|---|
 | Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `down`, `env`) |
-| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from `stack.env` and ENV; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) ``; the repo, licence and data volume |
-| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; readiness from `ready`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from `stack.env` and ENV; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) ``; `image` from the instance's, else `-image`; the repo, licence and data volume |
+| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; readiness from `ready`; each Deployment's image from the instance's, else `-image`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
 
 Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
 Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). Helm's
 data volume is one PVC: `ReadWriteOnce` holds while every pod is on one node.
+
+Per-instance images are the Dockerfile's other targets, each a kdbx-docker standard image (pinned rocky9
+tags) with the `app` layout on top: the core's two modules, `/data` owned by kx, the repo at `/opt/ra`
+(which Compose's mount shadows, so one image serves both targets). The bash runner ignores `image`.
+
+| Target | `FROM` | Setting (default) | Used by |
+|---|---|---|---|
+| `app-pykx` | `kdbx-pykx:5.0.20260723-pykx4.0-python3.12-rocky9-r1` | `PYKX_IMAGE` (`kdbx-ra:app-pykx`) | doc-ingest's INGEST |
+| `app-cuvs` | `kdbx-q-cuvs:5.0.20260723-cuvs1.0.0-cuda13-rocky9-r1`, amd64 only | `GPU_IMAGE` (`kdbx-ra:app-cuvs`) | gpu's designated HDBs |
+
+kdbx-docker's README documents no `kdbx-q-cuvs` tag: that one follows its build script, and is not yet on
+`portal.dl.kx.com`. There is no `app-dashboards` target, since `kdbx-q-dashboards` is not on the portal
+either: an add-on that runs Dashboards builds one `FROM` it with the same layout and sets `image` to it.
+With `-filesInImage 1`, an instance on its own image gets no ConfigMaps either, so that image must hold the
+add-on's files too.
 
 ### Tests
 

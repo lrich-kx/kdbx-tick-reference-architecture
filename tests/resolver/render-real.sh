@@ -8,6 +8,9 @@
 #   iw-qs3-dm-gpu + dual-mode and gpu on 3 workers (GPU resources, per-process env)
 #   auth          iw-qs2 + the kx-auth add-on (an extension of the GW: mounts, healthcheck, loopback)
 #   gpurte        iw-qs2 + the GPU runtime and a GPU RTE
+#   di            doc-ingest, with fixtures/ingest-owns-hdb stepping around its HDB_DIR writer conflict
+# then checks each instance's image on both targets: the designated HDB on GPU_IMAGE, INGEST on PYKX_IMAGE, the
+# rest on -image.
 #
 # Usage: bash tests/resolver/render-real.sh
 
@@ -34,8 +37,35 @@ for m in $MODES; do
   resolve "iw-qs3-dm-gpu-$m" iw-qs3-dm-gpu "$m"                             || exit 1
   resolve "auth-$m" iw-qs2 "$m" "$FIX/kx-auth-envoy"                        || exit 1
   resolve "gpurte-$m" iw-qs2 "$m" "$FIX/gpu-runtime" "$FIX/gpu-rte"         || exit 1
-  dirs="$dirs $HERE/out/render/iw-$m $HERE/out/render/iw-qs2-$m $HERE/out/render/iw-qs3-dm-gpu-$m $HERE/out/render/auth-$m $HERE/out/render/gpurte-$m"
+  resolve "di-$m" di "$m" "$FIX/ingest-owns-hdb"                            || exit 1
+  dirs="$dirs $HERE/out/render/iw-$m $HERE/out/render/iw-qs2-$m $HERE/out/render/iw-qs3-dm-gpu-$m $HERE/out/render/auth-$m $HERE/out/render/gpurte-$m $HERE/out/render/di-$m"
 done
 echo "resolved:$(for d in $dirs; do printf ' %s' "$(basename "$d")"; done)"
 # shellcheck disable=SC2086
-bash "$HERE/render-check.sh" $dirs
+bash "$HERE/render-check.sh" $dirs || exit 1
+
+# image per instance: Compose's service image and Helm's Deployment image, against what the contract says
+fails=0
+for c in "iw-qs3-dm-gpu-service HDB_0=kdbx-ra:app-cuvs" "di-service INGEST=kdbx-ra:app-pykx"; do
+  set -- $c; d="$HERE/out/render/$1"; o="$d/img"; rm -rf "$o"; mkdir -p "$o/helm"
+  "$Q" "$RA_HOME/core/scripts/render.q" -in "$d" -target compose -out "$o" -image kdbx-ra:dev < /dev/null >/dev/null &&
+  "$Q" "$RA_HOME/core/scripts/render.q" -in "$d" -target helm -out "$o/helm" -image kdbx-ra:app < /dev/null >/dev/null &&
+  helm template x "$RA_HOME/core/scripts/render/helm" -f "$o/helm/values.json" > "$o/helm/manifests.yaml" &&
+  python3 - "$o" "$2" <<'EOF'
+import sys, yaml
+o, (name, want) = sys.argv[1], sys.argv[2].split("=")
+svc = name.lower().replace("_", "-")
+comp = {k: v["image"] for k, v in yaml.safe_load(open(o + "/compose.yaml"))["services"].items()}
+helm = {m["metadata"]["name"]: m["spec"]["template"]["spec"]["containers"][0]["image"]
+        for m in yaml.safe_load_all(open(o + "/helm/manifests.yaml")) if m and m["kind"] == "Deployment"}
+ok = True
+for target, imgs, default in (("compose", comp, "kdbx-ra:dev"), ("helm", helm, "kdbx-ra:app")):
+    other = sorted({v for k, v in imgs.items() if k != svc})
+    good = imgs.get(svc) == want and other == [default]
+    ok &= good
+    print(("  ok    " if good else "  FAIL  ") + "%s: %s on %s, the other %d on %s" % (target, svc, imgs.get(svc), len(imgs) - 1, ", ".join(other)))
+sys.exit(0 if ok else 1)
+EOF
+  [ $? -eq 0 ] || fails=$((fails+1))
+done
+[ $fails -eq 0 ] && echo "PASS  image per instance" || { echo "FAIL  image per instance"; exit 1; }

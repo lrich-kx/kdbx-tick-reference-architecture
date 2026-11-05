@@ -101,6 +101,8 @@ w=$(show iw-qs3-dm INDEX_PER_HDB=1 | grep -c -- '-vectorWriter 1'); [ "$w" = 2 ]
 w=$(show iw-qs3-dm RA_SCALE=0 | grep '^HDB ' | grep -c -- '-buildIndex 1 -vectorWriter 1'); [ "$w" = 1 ]; check $? "RA_SCALE=0: the core HDB holds the index"
 w=$(show iw-qs3-dm REALTIME_PERSIST=0 | grep -c -- '-noPersist 1 '); [ "$w" = 6 ]; check $? "REALTIME_PERSIST=0: the TP and the five RDBs take -noPersist 1 ($w)"
 ! show iw-qs3-dm | grep -q -- '-noPersist'; check $? "REALTIME_PERSIST=1 (the default): no -noPersist"
+g=$(stack_env iw-qs3-dm-gpu; GPU_IMAGE=registry.example/ra:app-cuvs-7 "$Q" "$RA_HOME/core/scripts/resolve.q" -show -components "$(stack_components iw-qs3-dm-gpu)" < /dev/null)
+[ "$(echo "$g" | grep -c 'registry.example/ra:app-cuvs-7')" = 1 ] && echo "$g" | grep -q '^HDB_0 .*registry.example/ra:app-cuvs-7'; check $? "GPU_IMAGE pins the designated HDB's image, and only its (-show)"
 w=$(show iw-qs3-dm TLS_MODE=2 | grep -c -- ' -E 2 -procName '); [ "$w" = 19 ]; check $? "TLS_MODE=2: every instance takes -E 2 ($w)"
 ! show iw-qs3-dm | grep -q -- ' -E '; check $? "TLS_MODE=0 (the default): no -E"
 ( stack_env core; SCHEMA_DIR="/tmp/a b" "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$HERE/out/nosplit" < /dev/null ) &&

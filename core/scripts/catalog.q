@@ -38,11 +38,11 @@
      "`tests/resolver/catalog.sh` fails when this file is out of date.";"");
   l,:("## Components";""),.cat.comps[],enlist "";
   l,:("## Roles (`.comp.roles`)";"";"A role named `X_N` with a `scale` setting runs `X_0`, `X_1`, …";""),
-    .cat.table[.res.R;`comp`name`script`port`args`provides`expose`scale`writes`mounts`ready`env`replace],enlist "";
+    .cat.table[.res.R;`comp`name`script`port`args`provides`expose`scale`writes`mounts`ready`env`image`replace],enlist "";
   l,:("## Needs (`.comp.needs`)";""),.cat.table[.res.N;`comp`role`arg`provides`many`optional`pair`wait],enlist "";
   l,:("## Capabilities";"";"Every name a role provides or a need asks for. Reuse one before inventing another.";""),.cat.vocab[],enlist "";
   l,:("## Extensions (`.comp.extend`)";"";"What components add to roles they don't own, in load order.";""),
-    .cat.table[.res.X;`comp`role`load`args`env`when`mounts`ready`expose`resources`placement],enlist "";
+    .cat.table[.res.X;`comp`role`load`args`env`when`mounts`ready`expose`resources`placement`image],enlist "";
   l,:("## Settings";"";"Every name a `.comp.defaults` declares, with its default as written (`$RA_HOME` is the repo). A function is computed after every plain default; the environment overrides either.";""),.cat.settings[];
   (hsym `$f) 0: l;
   -1 "catalogue: ",f};

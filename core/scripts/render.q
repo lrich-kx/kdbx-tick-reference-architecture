@@ -26,9 +26,9 @@ strs:{$[0=count x;();10h=type x;enlist x;str each x]};
 // The resolver leaves $RA_HOME symbolic; it becomes -raHome, where the target puts the repo
 rh:{ssr[ssr[x;"${RA_HOME}";raHome];"$RA_HOME";raHome]};
 envd:{$[99h=type x;(string key x)!rh each str each value x;()!()]};
-norm:{[r] `name`svc`port`after`env`cmd`expose`ready`mounts!(
+norm:{[r] `name`svc`port`after`env`cmd`expose`ready`mounts`image!(
   str r`name; str g[r;`svc;ssr[lower str r`name;"_";"-"]]; $[(::)~p:g[r;`port;::];0N;"j"$p]; strs g[r;`after;()]; envd g[r;`env;()!()];
-  rh each strs g[r;`cmd;()]; str g[r;`expose;"internal"]; strs g[r;`ready;()]; rh each strs g[r;`mounts;()])};
+  rh each strs g[r;`cmd;()]; str g[r;`expose;"internal"]; strs g[r;`ready;()]; rh each strs g[r;`mounts;()]; str g[r;`image;image])};   // an instance's own image, else -image
 svcs:norm each rows;
 senv:envd doc`env;                                    // stack-level settings; an instance's own env wins
 extras:strs g[doc;`extras;()];                        // -extra add-on directories, as absolute host paths
@@ -52,7 +52,7 @@ healthy:{[n] 0<count healthOf svcs (svcs`name)?n};
 portsOf:{[r] p:string r`port; $[null r`port;();"public"~r`expose;("    ports:";"      - ",jq p,":",p);
   "loopback"~r`expose;("    ports:";"      - ",jq "127.0.0.1:",p,":",p);()]};
 composeSvc:{[r]
-  l:("  ",(r`svc),":";"    image: ",jq image;"    init: true";"    restart: on-failure";"    working_dir: ",jq raHome);
+  l:("  ",(r`svc),":";"    image: ",jq r`image;"    init: true";"    restart: on-failure";"    working_dir: ",jq raHome);
   if[count r`cmd;l,:enlist "    command: [",(", " sv jq each dollar each r`cmd),"]"];
   e:(enlist["TZ"]!enlist "UTC"),senv,r`env;
   l,:(enlist "    environment:"),{"      ",(jq x),": ",jq dollar y}'[key e;value e];

@@ -50,14 +50,15 @@
   .res.src[`SCHEMA_DIR]:`$"+" sv string (.res.src`SCHEMA_DIR),c};
 
 // ---- components: each component.q is plain tables -------------------------------------------------------
-// The columns of each table and their defaults. An extension's mounts, ready, expose, resources and
-// placement override the role row's (a role has no resources or placement of its own); unset is empty.
+// The columns of each table and their defaults. An extension's mounts, ready, expose, resources, placement
+// and image override the role row's (a role has no resources or placement of its own); unset is empty.
 .res.COLS:`roles`needs`extend!(
-  `name`script`port`args`provides`expose`scale`writes`mounts`ready`env`replace!
-    (`;"";`;();`symbol$();`internal;`;`symbol$();();();();0b);
+  `name`script`port`args`provides`expose`scale`writes`mounts`ready`env`image`replace!
+    (`;"";`;();`symbol$();`internal;`;`symbol$();();();();"";0b);
   `role`arg`provides`many`optional`pair`wait!(`;"";`;0b;0b;0b;1b);
-  `role`load`args`env`when`mounts`ready`expose`resources`placement!(`;();();();`;();();`;();()));
-.res.OV:`mounts`ready`expose`resources`placement;
+  `role`load`args`env`when`mounts`ready`expose`resources`placement`image!(`;();();();`;();();`;();();""));
+.res.OV:`mounts`ready`expose`resources`placement`image;
+.res.img:{$[-11h=type x;$[null x;"";"$",string x];.res.s x]};            // an image: "$SETTING", or `SETTING
 .res.EXPOSE:`internal`loopback`public;
 .res.when:{[c;t] `tag`cond`tokens!(`when;c;.res.strs t)};               // a conditional argument: c is a setting name
 .res.fn:{$[.res.isfn x;1b;(t:type x) in 0 98 99h;any .res.fn each $[t=0h;x;t=99h;value x;value flip x];0b]};  // a lambda, at any depth
@@ -80,9 +81,9 @@
       " holds a lambda; contracts are data, so compute the value in a .comp.defaults function and name that setting (when, .res.when[`SETTING;..], or \"$SETTING\")"];
   t:update comp:c, row:til n from t;
   // `load is a q keyword, so the cells are normalised with @ rather than q-sql
-  f:$[k=`roles;`script`provides`writes`mounts`args!(.res.s;.res.syms;.res.syms;.res.strs;.res.litems);
+  f:$[k=`roles;`script`provides`writes`mounts`args`image!(.res.s;.res.syms;.res.syms;.res.strs;.res.litems;.res.img);
     k=`needs;(enlist `arg)!enlist .res.s;
-    `load`mounts`args`when!(.res.strs;.res.strs;.res.litems;{$[10h=type x;`$x;x]})];
+    `load`mounts`args`when`image!(.res.strs;.res.strs;.res.litems;{$[10h=type x;`$x;x]};.res.img)];
   {[t;c;f] @[t;c;f each]}/[t;key f;value f]};
 
 .res.TABS:`roles`needs`extend!3#enlist ();
@@ -309,11 +310,11 @@
   T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`provides`writes!
     (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;
      .res.I`provides;.res.R[`writes] .res.I`r);
-  T:(T,(.res.OV except `expose)!ov 0 1 3 4)@\:ord;
+  T:(T,(.res.OV except `expose)!ov 0 1 3 4 5)@\:ord;
   .res.T:T;
   if[show_;system "c 2000 2000"; $[(enlist "settings")~a`show;
     [ks:.res.decl,`RA_SCALE`S_FLAG`RA_COMPONENTS; show flip `setting`value`source!(ks;`$.res.env each ks;{$[null s:.res.src x;$[count .res.g x;`env;`resolver];s]} each ks)];
-    show `name`role`port`expose`from`load`cmd#update cmd:" " sv' cmd from flip T]];
+    show `name`role`port`expose`image`from`load`cmd#update cmd:" " sv' cmd, image:`$.res.xp each image from flip T]];
   if[not `out in key a;:(::)];
   od:first a`out; US:.res.US;
   system "mkdir -p \"",od,"\"";
@@ -334,7 +335,7 @@
   js:{[T;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!
       (r`name;r`role;$[count r`port;"J"$r`port;0N];r`token;.res.svc r`name;r`expose;r`from;r`load;r`wait;r`env;r`cmd);
     if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
-    p:`provides`writes`mounts`ready`resources`placement; p:p where 0<count each r p;
+    p:`provides`writes`mounts`ready`resources`placement`image; p:p where 0<count each r p;
     .j.j d,p!.res.xpv each r p}[T] each til count T`name;
   top:"{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
     ",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";

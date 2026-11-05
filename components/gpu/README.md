@@ -62,7 +62,7 @@ when dense-search throughput or build time on the CPU is the bottleneck; not bef
 | `RA_EXT_GW` (after dual-mode's) | `src/api-ext.q` | `.api.searchTargetFor` (index name → `searchVecGpu`), `.api.validateSearchParams`, `.kxgw.addTarget[`searchVecGpu]` |
 | `RA_EXT_QR` / `RA_EXT_QP_i` | `src/qr-ext.q`, `src/qp-ext.q` | (query-scaling) `.qr.targetRequires[`searchVecGpu]:`vectorCapable`cuvsCapable`; the worker executor |
 | designated HDB args | `component.q` (`.comp.extend`) | `-cuvsServe 1` on the core HDB, or on the first `CUVS_HDB_COUNT` vector worker HDBs |
-| designated HDB env | `component.q` (`.comp.extend` `env`) | `LD_LIBRARY_PATH=<libcuvs dir>` (`GPU_LD_LIBRARY_PATH`, computed from `CUVS_LIB_DIR`) and the `OMP_*` settings for those processes only |
+| designated HDB env | `component.q` (`.comp.extend` `env`) | `LD_LIBRARY_PATH=<libcuvs dir>` (`GPU_LD_LIBRARY_PATH`, from `CUVS_LIB_PATH`, bash runner only) and the `OMP_*` settings for those processes only |
 
 Requires `dual-mode` (resolved automatically):
 
@@ -80,16 +80,17 @@ The reference comparison found these undocumented; they are what makes `cagra0` 
    processes and images never carry them: `mod/kx/gpu.li64.so` (the `kx.gpu` module, a bare
    file beside `mod/kx/ai`, about 28 MB for the 2.8 ada build) and `mod/kx/cuvs` (the `kx.cuvs` module) together
    with the `lib/` directory of the Miniforge/conda environment its installer creates
-   (`libcuvs.so`, `libcuvs_c.so`, RAFT/RMM/CUDA runtime libraries). A GPU image is built `FROM` the
-   RA's app image with these added (ADDONS.md shows the pattern). On bare metal, the module's own `install_deps.sh` produces the conda env;
-   note its location in `CUVS_LIB_PATH`.
+   (`libcuvs.so`, `libcuvs_c.so`, RAFT/RMM/CUDA runtime libraries). In a container, the designated
+   HDBs run `GPU_IMAGE`, the RA's `app-cuvs` target, built `FROM` kdbx-docker's `kdbx-q-cuvs`, which
+   carries `kx.cuvs` and the cuVS runtime on its library path, so nothing is set. On bare metal, the
+   module's own `install_deps.sh` produces the conda env; set `CUVS_LIB_PATH` to its `lib/`. The
+   resolver no longer probes for it: it runs on the host, so a probed path was wrong in a container.
 2. **`LD_LIBRARY_PATH` is scoped to one process.** `kx.cuvs` needs the conda `lib/` on
    `LD_LIBRARY_PATH`, but that directory also ships `libtinfo`/`libncurses`/`libssl` that shadow
    the system ones and break `clear`, `top` and TLS for every process that inherits it. So the
    env never exports `LD_LIBRARY_PATH`; it sets `CUVS_LIB_PATH` (a directory) and the gpu
    component's extension row sets the variable for the designated HDB's `q` only (an `env` of
-   `$GPU_LD_LIBRARY_PATH`). One-off tools use `cuvs_run q …`. The GPU container does the same with
-   `exec env LD_LIBRARY_PATH=… q …`.
+   `$GPU_LD_LIBRARY_PATH`, when `CUVS_LIB_PATH` is set). One-off tools use `cuvs_run q …`.
 3. **VRAM is per serving process.** Every HDB that serves `cagra0` holds its own copy of the
    graph (and cuVS's working set) on `CUVS_GPU_ID`, which is environment-global. `CUVS_HDB_COUNT`
    therefore defaults to 1; raise it only with one GPU per designated server (or a

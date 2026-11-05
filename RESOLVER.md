@@ -55,7 +55,7 @@ at a glance. Tables are what a q developer expects:
 | `set`, `produces`, groups and their `count` lambda | Override columns, `writes`, a `scale` column with `_N` and `pair` | Fewer forms, each checked |
 | The prepare step, its script and its Kubernetes Job | Processes that set themselves up | No step that must run first on every target |
 | `command` and `external` roles (Envoy, Keycloak), jobs and cron | q roles only; an add-on brings its own Compose file | The RA models what it runs |
-| The systemd and supervisord renderers, and per-instance image baking | Compose and Helm; ConfigMaps for add-on files | No targets nobody runs |
+| The systemd and supervisord renderers, and per-instance image baking | Compose and Helm; ConfigMaps for add-on files; an `image` column naming one of a few prebuilt standard images | No targets nobody runs, and no image built per instance |
 | Bash-style word-splitting of a `$VAR` token | A token is one argument | The command line is what the row says |
 
 ## Evidence

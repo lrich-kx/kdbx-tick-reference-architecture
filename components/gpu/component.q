@@ -22,8 +22,11 @@
 .comp.defaults[`CUVS_HDB_COUNT]:"1";
 // The persisted CAGRA artifact: a sibling of HDB_DIR, never inside it (the HDB's \l parses any stray file)
 .comp.defaults[`CAGRA_INDEX_HOME]:{[] d:.res.env`HDB_DIR; d:$["/"~last d;-1_d;d]; ((last where d="/")#d),"/cagra"};
-// The directory holding libcuvs.so, never an exported LD_LIBRARY_PATH: only the designated HDBs get it.
-// Empty = probe the usual Miniforge locations (CUVS_LIB_DIR below).
+// The designated HDBs' image: the RA's app-cuvs target (core/scripts/render/docker), FROM kdbx-q-cuvs, which
+// carries kx.cuvs and the cuVS runtime on its library path. Pin a registry tag here for a cluster.
+.comp.defaults[`GPU_IMAGE]:"kdbx-ra:app-cuvs";
+// Bash runner only: the directory holding libcuvs.so (a Miniforge lib/), never an exported LD_LIBRARY_PATH:
+// only the designated HDBs get it. Empty (and in a container, whose image has it) = add nothing.
 .comp.defaults[`CUVS_LIB_PATH]:"";
 .comp.defaults[`CUVS_GPU_ID]:"0";
 .comp.defaults[`CUVS_INDEX_NAME]:"cagra0";           // the selectable index name
@@ -38,12 +41,6 @@
 .comp.defaults[`CUVS_OMP_PLACES]:"cores";
 .comp.defaults[`CUVS_OMP_PROC_BIND]:"spread";
 // Search-time settings (CUVS_SEARCH_ITOPK_SIZE, CUVS_SEARCH_ALGO, ...) are read by src/hdb-gpu-ext.q when set.
-// libcuvs: CUVS_LIB_PATH wins (even without libcuvs.so in it); else the first usual location holding it; else "".
-.comp.defaults[`CUVS_LIB_DIR]:{[]
-  if[count p:.res.env`CUVS_LIB_PATH; :p];
-  h:.res.env`HOME;
-  c:(h,"/miniforge3/lib";"/opt/conda/lib";"/opt/miniforge3/lib";"/opt/kx/cuvs-libs";h,"/.kx/mod/kx/cuvs/lib");
-  f:c where {0<=@[hcount;`$":",x,"/libcuvs.so";-1]} each c; $[count f;first f;""]};
 
 // The designated HDBs' names, space-separated (dual-mode's DM_SCALED and DM_VECTOR_HDBS are computed first)
 .comp.defaults[`GPU_DESIGNATED_HDBS]:{[]
@@ -51,18 +48,20 @@
   c:.res.env`CUVS_HDB_COUNT; n:$[count c;0^"J"$c;1];
   " " sv n sublist {x where 0<count each x} " " vs .res.env`DM_VECTOR_HDBS};
 // The designated HDBs' LD_LIBRARY_PATH: libcuvs first, then the caller's (bash: $d${LD_LIBRARY_PATH:+:...})
-.comp.defaults[`GPU_LD_LIBRARY_PATH]:{[] d:.res.env`CUVS_LIB_DIR; e:.res.env`LD_LIBRARY_PATH; $[count d;d,$[count e;":",e;""];""]};
+.comp.defaults[`GPU_LD_LIBRARY_PATH]:{[] d:.res.env`CUVS_LIB_PATH; e:.res.env`LD_LIBRARY_PATH; $[count d;d,$[count e;":",e;""];""]};
 
 // hdb-gpu-ext.q on every HDB stays inert unless -buildIndex 1, -cuvsServe 1 and CUVS_ENABLE=1 all hold.
-// The designated HDBs get -cuvsServe 1, OpenMP pinning, one GPU on a GPU node, and (when found) the libcuvs path.
-.comp.extend:flip `role`load`args`env`when`resources`placement!flip (
-  (`GW;        enlist "components/gpu/src/api-ext.q";     (); (); `; (); ());
-  (`QR;        enlist "components/gpu/src/qr-ext.q";      (); (); `; (); ());
-  (`QP_N;      enlist "components/gpu/src/qp-ext.q";      (); (); `; (); ());
-  (`HDB`HDB_N; enlist "components/gpu/src/hdb-gpu-ext.q"; (); (); `; (); ());
+// The designated HDBs get -cuvsServe 1, OpenMP pinning, one GPU on a GPU node, the cuVS image, and (bash runner,
+// when set) the libcuvs path.
+.comp.extend:flip `role`load`args`env`when`resources`placement`image!flip (
+  (`GW;        enlist "components/gpu/src/api-ext.q";     (); (); `; (); (); "");
+  (`QR;        enlist "components/gpu/src/qr-ext.q";      (); (); `; (); (); "");
+  (`QP_N;      enlist "components/gpu/src/qp-ext.q";      (); (); `; (); (); "");
+  (`HDB`HDB_N; enlist "components/gpu/src/hdb-gpu-ext.q"; (); (); `; (); (); "");
   ("$GPU_DESIGNATED_HDBS"; (); ("-cuvsServe";"1");
     `OMP_NUM_THREADS`OMP_PLACES`OMP_PROC_BIND!("$CUVS_OMP_THREADS";"$CUVS_OMP_PLACES";"$CUVS_OMP_PROC_BIND");
     `;
     (enlist `limits)!enlist (enlist `$"nvidia.com/gpu")!enlist 1;
-    (enlist `nodeSelector)!enlist (enlist `accelerator)!enlist "nvidia");
-  ("$GPU_DESIGNATED_HDBS"; (); (); (enlist `LD_LIBRARY_PATH)!enlist "$GPU_LD_LIBRARY_PATH"; `CUVS_LIB_DIR; (); ()));
+    (enlist `nodeSelector)!enlist (enlist `accelerator)!enlist "nvidia";
+    "$GPU_IMAGE");
+  ("$GPU_DESIGNATED_HDBS"; (); (); (enlist `LD_LIBRARY_PATH)!enlist "$GPU_LD_LIBRARY_PATH"; `CUVS_LIB_PATH; (); (); ""));
