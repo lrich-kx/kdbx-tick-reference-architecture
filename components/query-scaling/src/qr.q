@@ -24,6 +24,11 @@ WORKERS:([handle:`int$()] port:`int$(); procName:`$(); rdbPort:`int$(); hdbPort:
 // @desc FIFO request queue — holds requests when every eligible worker is busy
 QUEUE:([] reqID:`guid$(); gwHandle:`int$(); query:(); target:`$(); ts:`timestamp$());
 
+// @desc Requests a worker is executing, so a request whose worker goes away (scaled down, or
+// died) goes back on the queue instead of waiting out the GW's timeout. A query is kept enlisted, so
+// a first char-atom query ("1") can't make the column a char vector that refuses a parse tree (QUEUE too).
+INFLIGHT:([reqID:`guid$()] worker:`int$(); gwHandle:`int$(); query:(); target:`$(); ts:`timestamp$());
+
 // @desc Max concurrent requests per worker. 1 = strict FIFO (no TCP-buffer queuing on the worker)
 MAX_PER_WORKER:1;
 
@@ -52,6 +57,26 @@ MAX_QUEUE_DEPTH:100^"J"$getenv`MAX_QUEUE_DEPTH;
     if[.z.w in exec handle from WORKERS; if[WORKERS[.z.w;`alive]; inf:WORKERS[.z.w;`inflight]]];
     `WORKERS upsert (.z.w; `int$cfg`port; cfg`procName; `int$cfg`rdbPort; `int$cfg`hdbPort; caps; 1b; inf);
     .log.info[("QP registered: %s on port %d (caps: %s)"; string cfg`procName; `long$cfg`port; $[count caps; " " sv string caps; "none"])];
+    .qr.i.drain[];
+ };
+
+// @desc Send one request to worker w and track it until the worker completes it
+.qr.i.send:{[w;reqID;gwH;query;target;ts]
+    WORKERS[w;`inflight]:WORKERS[w;`inflight]+1;
+    `INFLIGHT upsert (reqID; w; gwH; enlist query; target; ts);
+    .log.info[("Dispatching reqID [%s] to worker [%s]";string reqID;string WORKERS[w;`procName])];
+    neg[w] (`.qp.execute; reqID; query; target);
+ };
+
+// @desc Hand queued requests, oldest first, to idle eligible workers; the rest stay queued
+.qr.i.drain:{[]
+    k:0;
+    while[k<count QUEUE;
+        r:QUEUE k; w:.qr.selectWorker r`target;
+        $[(w~(::)) or null w; k+:1;
+          [delete from `QUEUE where i=k;
+           .log.info[("Dequeuing reqID [%s], remaining queue: %d";string r`reqID;count QUEUE)];
+           .qr.i.send[w; r`reqID; r`gwHandle; first r`query; r`target; r`ts]]]];
  };
 
 // @desc Select an idle eligible worker via round-robin. (::) = none eligible, 0N = all busy.
@@ -92,34 +117,23 @@ MAX_QUEUE_DEPTH:100^"J"$getenv`MAX_QUEUE_DEPTH;
             neg[.z.w] (`.kxgw.callback; reqID; `error`msg!("Server busy, queue full";""));
             :()
         ];
-        `QUEUE insert (reqID; .z.w; query; target; .z.P);
+        `QUEUE insert (reqID; .z.w; enlist query; target; .z.P);
         .log.info[("Queued reqID [%s], queue depth: %d";string reqID;count QUEUE)];
         :()
     ];
-    WORKERS[w;`inflight]:WORKERS[w;`inflight]+1;
-    .log.info[("Dispatching reqID [%s] to worker [%s]";string reqID;string WORKERS[w;`procName])];
-    neg[w] (`.qp.execute; reqID; query; target);
+    .qr.i.send[w; reqID; .z.w; query; target; .z.P];
  };
 
-// @desc Completion — called async by a QP after a request. Decrements in-flight and dispatches
-// the oldest queued request this worker is eligible for.
-.qr.complete:{[reqID]
+// @desc Completion — called async by a QP after a request. Decrements in-flight and hands the
+// oldest queued request an idle eligible worker can serve to it.
+.qr.complete:{[rid]
     if[not .z.w in exec handle from WORKERS;
         .log.warn[("Complete from unknown handle [%s]";string .z.w)];
         :()
     ];
     WORKERS[.z.w;`inflight]:0i|WORKERS[.z.w;`inflight]-1;
-    if[count QUEUE;
-        elig:where .qr.canServe[;WORKERS[.z.w;`caps]] each QUEUE`target;
-        if[count elig;
-            pos:first elig;
-            nxt:QUEUE[pos];
-            delete from `QUEUE where i=pos;
-            WORKERS[.z.w;`inflight]:WORKERS[.z.w;`inflight]+1;
-            .log.info[("Dequeuing reqID [%s] to worker [%s], remaining queue: %d";string nxt`reqID;string WORKERS[.z.w;`procName];count QUEUE)];
-            neg[.z.w] (`.qp.execute; nxt`reqID; nxt`query; nxt`target);
-        ];
-    ];
+    delete from `INFLIGHT where reqID=rid;
+    .qr.i.drain[];
  };
 
 // @desc Safety net — when the queue is empty, no worker can legitimately have work in flight
@@ -136,6 +150,7 @@ MAX_QUEUE_DEPTH:100^"J"$getenv`MAX_QUEUE_DEPTH;
 .qr.dequeue:{[reqIDs]
     n:count QUEUE;
     QUEUE::delete from QUEUE where reqID in reqIDs;
+    INFLIGHT::delete from INFLIGHT where reqID in reqIDs;
     removed:n - count QUEUE;
     if[removed > 0; .log.info[("Dequeued %d timed-out/cancelled request(s), remaining queue: %d";removed;count QUEUE)]];
  };
@@ -143,12 +158,19 @@ MAX_QUEUE_DEPTH:100^"J"$getenv`MAX_QUEUE_DEPTH;
 // @desc Worker summary for readiness probes: alive workers and their capabilities
 .qr.workers:{[] select procName, caps, inflight from WORKERS where alive};
 
-// @desc Liveness — a closing worker is dead and has nothing in flight
+// @desc Liveness — a closing worker is dead and has nothing in flight. What it was executing
+// goes back to the front of the queue, for another worker.
 .hooks.pc[`qrWorkers]:{[h]
     if[h in exec handle from WORKERS;
         .log.warn[("Lost connection to QP: %s";string WORKERS[h;`procName])];
         WORKERS[h;`alive]:0b;
         WORKERS[h;`inflight]:0i;
+        lost:select from INFLIGHT where worker=h;
+        if[count lost;
+            .log.warn[("Re-queueing %d request(s) the lost worker was executing";count lost)];
+            delete from `INFLIGHT where worker=h;
+            QUEUE::(select reqID, gwHandle, query, target, ts from 0!lost),QUEUE;
+            .qr.i.drain[]];
     ];
  };
 

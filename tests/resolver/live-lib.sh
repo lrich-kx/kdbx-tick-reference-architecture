@@ -4,11 +4,12 @@
 fails=0
 check() { if [ "$1" = 0 ]; then echo "  ok    $2"; else echo "  FAIL  $2"; fails=$((fails+1)); fi; }
 
-# live_resolve STACK OUT EXTRAS — service host mode, container settings
+# live_resolve STACK OUT EXTRAS — service host mode, container settings (LIVE_SCALE, when set, is the RA_SCALE)
 live_resolve() {
   local stack="$1" out="$2" extras="$3"
   (
     stack_env "$stack"
+    [ -n "${LIVE_SCALE:-}" ] && export RA_SCALE="$LIVE_SCALE"
     # Container settings: state in the data volume, logs to stdout for `logs`, a quick feed
     export HDB_DIR=/data/hdb TPLOG_DIR=/data/tplogs PROCESS_LOG_DIR=/data/proclogs IDB_DIR=/data/idb
     export LOG_STDOUT=1 FH_TIMER="${FH_TIMER:-5000}"

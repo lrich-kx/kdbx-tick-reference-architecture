@@ -3,12 +3,16 @@
 #
 #   stack.sh up|down|status|print|env [-c components] [-m scale] [-e envfile] [-x extra-component-dirs]
 #   stack.sh restart <NAME> [-e envfile]
+#   stack.sh scale <SETTING>=<n> [--dry-run] [-e envfile]
 #
 #   up       resolve, install the stack in $PROCESS_LOG_DIR/.stack, start every instance not already running
 #            (after the ports it waits for), wait for every port, then report as status does
 #   down     stop the installed stack's instances, last first, and leave the watchdog pause flag (monitor.sh)
 #   status   [OK]/[DEAD] per installed instance; exits with the number dead
 #   restart  stop and start one installed instance
+#   scale    re-resolve the installed stack with SETTING=n (RA_SCALE, REST_GW_COUNT, ...), then stop the instances it
+#            no longer has, restart those whose row changed, and start the new ones; --dry-run prints that and stops.
+#            Running processes learn of new peers by registration (an HDB with the leader RDB, a QP with the QR)
 #   print    what these options resolve to: NAME PORT AFTER, then env and cmd
 #   env      `export K=V` lines for the installed stack's settings (or, with -c/-m/-x or none installed, for
 #            what these options resolve to), for the scripts that run beside a stack: eval "$(stack.sh env)"
@@ -23,8 +27,9 @@ export RA_CORE="${RA_CORE:-$(dirname "$SELF_DIR")}"
 export RA_HOME="${RA_HOME:-$(dirname "$RA_CORE")}"
 US=$'\x1f'; TAB=$'\t'
 action=${1:-}; [ $# -gt 0 ] && shift
-target=""; if [ "$action" = restart ]; then target=${1:-}; [ $# -gt 0 ] && shift; fi
-comps=""; extra=""; envfile=""; scale=""; fresh=""
+target=""; case $action in restart|scale) target=${1:-}; [ $# -gt 0 ] && shift ;; esac
+comps=""; extra=""; envfile=""; scale=""; fresh=""; dry=""
+ORIG_ENV=$(export -p)   # the caller's environment, before any settings file: scale re-resolves from it
 abs() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
 while [ $# -gt 0 ]; do
   case $1 in
@@ -32,11 +37,18 @@ while [ $# -gt 0 ]; do
     -m) scale=$2; fresh=1; shift 2 ;;
     -e) [ -f "$2" ] || { echo "Config file not found: $2" >&2; exit 1; }; envfile=$(abs "$2"); shift 2 ;;
     -x) for d in ${2//,/ }; do d=$(cd "$d" && pwd) || exit 1; extra="${extra:+$extra,}$d"; done; fresh=1; shift 2 ;;
+    --dry-run) dry=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
-usage="Usage: stack.sh up|down|status|print|env [-c comps] [-m scale] [-e envfile] [-x dirs] | stack.sh restart NAME [-e envfile]"
-case $action in up|down|status|print|env) ;; restart) [ -n "$target" ] || { echo "$usage" >&2; exit 2; } ;; *) echo "$usage" >&2; exit 2 ;; esac
+usage="Usage: stack.sh up|down|status|print|env [-c comps] [-m scale] [-e envfile] [-x dirs] | stack.sh restart NAME [-e envfile] | stack.sh scale SETTING=n [--dry-run] [-e envfile]"
+case $action in
+  up|down|status|print|env) ;;
+  restart) [ -n "$target" ] || { echo "$usage" >&2; exit 2; } ;;
+  scale) case $target in [A-Za-z_]*=*) v=${target#*=}; case $v in ''|*[!0-9]*) echo "$usage" >&2; exit 2 ;; esac ;;
+           *) echo "$usage" >&2; exit 2 ;; esac ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
 
 cd "$RA_HOME" || { echo "Cannot cd to RA_HOME=$RA_HOME" >&2; exit 1; }
 expand_home() { printf '%s' "${1//\$\{RA_HOME\}/$RA_HOME}" | sed "s|\\\$RA_HOME|$RA_HOME|g"; }
@@ -66,6 +78,12 @@ if [ "$action" = up ] || { [ "$action" != print ] && [ ! -f "$STACK_DIR/stack.ts
   }
 fi
 { [ "$action" = print ] || { [ "$action" = env ] && { [ -n "$fresh" ] || [ ! -f "$STACK_DIR/stack.tsv" ]; }; }; } && STACK_DIR="$NEW"
+# the stack acted on supplies the settings its processes start with
+[ -f "$STACK_DIR/stack.env" ] && load_env "$STACK_DIR/stack.env"
+# up records what it was given, so scale re-resolves the same stack: comps=, extra=, scale=, envfile=, set=K=V
+if [ "$action" = up ]; then
+  printf 'comps=%s\nextra=%s\nscale=%s\nenvfile=%s\n' "$comps" "$extra" "$scale" "$envfile" > "$STACK_DIR/stack.args"
+fi
 
 # Row fields -> F_* globals (TAB split without read, which would collapse empty columns).
 read_row() {
@@ -85,6 +103,13 @@ while IFS= read -r line || [ -n "$line" ]; do
   ROWS+=("$line")
 done < "$STACK_DIR/stack.tsv"
 row_of() { local l; for l in "${ROWS[@]}"; do case $l in "$1$TAB"*) read_row "$l"; return 0 ;; esac; done; return 1; }
+read_rows() {   # FILE -> RROWS
+  local line; RROWS=()
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in ''|NAME"$TAB"*|'#'*) continue ;; esac
+    RROWS+=("$line")
+  done < "$1"
+}
 
 # A process is this stack's NAME when it is q, run by this user from this checkout, with -procName NAME and
 # -p PORT: another stack of the same checkout on other ports, or a stray q named TP, is never touched.
@@ -195,6 +220,63 @@ case $action in
     exit 0 ;;
 
   status) status; exit $? ;;
+
+  scale)
+    [ -f "$STACK_DIR/stack.args" ] || { echo "No stack installed under $STACK_DIR (or it predates scale): run stack.sh up first" >&2; exit 1; }
+    k=${target%%=*}; v=${target#*=}
+    a_comps=""; a_extra=""; a_scale=""; a_env=""; sets=()
+    while IFS= read -r l; do
+      case $l in comps=*) a_comps=${l#comps=} ;; extra=*) a_extra=${l#extra=} ;; scale=*) a_scale=${l#scale=} ;;
+                 envfile=*) a_env=${l#envfile=} ;; set=*) case ${l#set=} in "$k="*) ;; *) sets+=("${l#set=}") ;; esac ;; esac
+    done < "$STACK_DIR/stack.args"
+    if [ "$k" = RA_SCALE ]; then was=${a_scale:-${RA_SCALE:-1}}; a_scale=$v; else was=${!k}; sets+=("$k=$v"); fi
+    # Re-resolve as up did: the caller's environment, the settings file, the earlier scale overrides, then this one.
+    # The installed settings are unset first, so a computed default (DM_VECTOR_HDBS, say) is computed again.
+    SC="$(mktemp -d)"; trap 'rm -rf "$NEW" "$SC"' EXIT
+    ( while IFS= read -r line; do case $line in *=*) unset "${line%%=*}" ;; esac; done < "$STACK_DIR/stack.env"
+      eval "$ORIG_ENV" 2>/dev/null
+      if [ -n "$a_env" ]; then set -a; . "$a_env"; set +a; fi
+      for s in ${sets[@]+"${sets[@]}"}; do export "$s"; done
+      q "$RA_CORE/scripts/resolve.q" -out "$SC" -components "$a_comps" -hostMode local \
+        ${a_scale:+-scale "$a_scale"} ${a_extra:+-extra "$a_extra"} < /dev/null ) || { echo "resolve failed" >&2; exit 1; }
+    read_rows "$SC/stack.tsv"; NROWS=(${RROWS[@]+"${RROWS[@]}"})
+    names() { local l; for l in "$@"; do printf '%s\n' "${l%%"$TAB"*}"; done; }
+    in_list() { local n=$1 l; shift; for l in "$@"; do [ "${l%%"$TAB"*}" = "$n" ] && { printf '%s' "$l"; return 0; }; done; return 1; }
+    body() { local r=$1; r=${r#*"$TAB"}; r=${r#*"$TAB"}; r=${r#*"$TAB"}; printf '%s' "$r"; }   # ENV and CMD
+    stop_n=(); start_n=(); chg_n=()
+    for l in "${ROWS[@]}"; do n=${l%%"$TAB"*}; in_list "$n" ${NROWS[@]+"${NROWS[@]}"} >/dev/null || stop_n=("$n" ${stop_n[@]+"${stop_n[@]}"}); done
+    for l in ${NROWS[@]+"${NROWS[@]}"}; do
+      n=${l%%"$TAB"*}
+      if o=$(in_list "$n" "${ROWS[@]}"); then [ "$(body "$o")" = "$(body "$l")" ] || chg_n+=("$n"); else start_n+=("$n"); fi
+    done
+    printf '  scale %s: %s -> %s\n' "$k" "${was:-unset}" "$v"
+    printf '  stop     %s\n' "${stop_n[*]:--}"
+    printf '  restart  %s\n' "${chg_n[*]:--}"
+    printf '  start    %s\n' "${start_n[*]:--}"
+    if [ -n "$dry" ]; then
+      for n in ${chg_n[@]+"${chg_n[@]}"} ${start_n[@]+"${start_n[@]}"}; do
+        read_row "$(in_list "$n" "${NROWS[@]}")"; printf '    %-12s %-6s %s\n' "$F_NAME" "$F_PORT" "${F_CMD//$US/ }"
+      done
+      exit 0
+    fi
+    # install the new stack first, so status, monitor.sh and restart follow it from here on
+    cp "$SC"/stack.* "$STACK_DIR/"
+    { printf 'comps=%s\nextra=%s\nscale=%s\nenvfile=%s\n' "$a_comps" "$a_extra" "$a_scale" "$a_env"
+      for s in ${sets[@]+"${sets[@]}"}; do printf 'set=%s\n' "$s"; done; } > "$STACK_DIR/stack.args"
+    load_env "$STACK_DIR/stack.env"
+    for n in ${stop_n[@]+"${stop_n[@]}"}; do read_row "$(in_list "$n" "${ROWS[@]}")"; stop_one "$F_NAME" "$(port_digits "$F_PORT")"; done
+    ROWS=(${NROWS[@]+"${NROWS[@]}"})
+    for n in ${chg_n[@]+"${chg_n[@]}"}; do row_of "$n"; stop_one "$F_NAME" "$(port_digits "$F_PORT")"; done
+    for l in "${ROWS[@]}"; do   # start order
+      n=${l%%"$TAB"*}
+      case " ${chg_n[*]} ${start_n[*]} " in *" $n "*) read_row "$l"; start_row || exit 1 ;; esac
+    done
+    for n in ${chg_n[@]+"${chg_n[@]}"} ${start_n[@]+"${start_n[@]}"}; do
+      row_of "$n"; p=$(port_digits "$F_PORT") || continue
+      i=0; while [ "$i" -lt 60 ] && alive_one "$F_NAME" "$p" && ! wait_port "$p" 1; do i=$((i+1)); done
+    done
+    sleep 1
+    status || { echo "Some processes failed to start. See $PROCESS_LOG_DIR/startup.log" >&2; exit 1; } ;;
 
   restart)
     row_of "$target" || { echo "Unknown instance: $target (this stack has: $(for l in "${ROWS[@]}"; do printf '%s ' "${l%%"$TAB"*}"; done))" >&2; exit 1; }

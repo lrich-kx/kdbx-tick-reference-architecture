@@ -105,7 +105,9 @@ the component and row at fault and what to change. Core is always included; `-ex
 after every `-components` entry. Run `-show` without your add-on first: it lists the role names, flags and
 exposures you can extend.
 
-**Where things run.** `loopback` means 127.0.0.1 on Compose, and cluster-internal on Helm; on the bash
+**Scaling a running stack.** `stack.sh scale RA_SCALE=4` re-resolves and applies; on Compose and Helm, re-render and apply (see [Scaling](#scaling-a-running-stack)).
+
+**Where things run. `loopback` means 127.0.0.1 on Compose, and cluster-internal on Helm; on the bash
 runner a process binds whatever its script binds. A component's directory is made available, at the same
 path, to every instance that refers to it, so don't list it in `mounts`. A file outside it (a policy file
 kept elsewhere, say) needs a `mounts` entry.
@@ -273,7 +275,7 @@ for each.
 
 | Target | Output |
 |---|---|
-| Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `down`, `env`) |
+| Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`) |
 | `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from `stack.env` and ENV; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) ``; `image` from the instance's, else `-image`; the repo, licence and data volume |
 | `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; readiness from `ready`; each Deployment's image from the instance's, else `-image`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
 
@@ -295,6 +297,24 @@ kdbx-docker's README documents no `kdbx-q-cuvs` tag: that one follows its build 
 either: an add-on that runs Dashboards builds one `FROM` it with the same layout and sets `image` to it.
 With `-filesInImage 1`, an instance on its own image gets no ConfigMaps either, so that image must hold the
 add-on's files too.
+
+### Scaling a running stack
+
+Scaling is re-resolve and apply, for any scaled role (`RA_SCALE` for query-scaling's workers, `REST_GW_COUNT`
+for its REST adapters, or an add-on's own setting). Running processes learn of new peers by registration, so
+nothing that keeps running is restarted unless its own row changed.
+
+| Target | Scale |
+|---|---|
+| Bash runner | `stack.sh scale RA_SCALE=4 [-e file]`: re-resolves the installed stack (the options `up` was given, recorded in its `stack.args`, plus earlier `scale` values) with the new value, installs it, stops the instances it no longer has (last started first), restarts those whose `stack.tsv` row changed, and starts the new ones in start order. `--dry-run` prints those three lists, and each started instance's command line, and changes nothing |
+| Compose | Resolve with the new value, render, `docker compose up -d --remove-orphans`: Compose starts the new services, removes the old ones and recreates any whose definition changed |
+| Helm | Resolve with the new value, render, `helm upgrade <release> core/scripts/render/helm -f values.json`: Deployments added and deleted, unchanged pods left running |
+
+A setting a computed default reads (dual-mode's `DM_VECTOR_HDBS` reads `RA_SCALE`) is in every service's
+environment on Compose and Helm, so a change to it recreates every service there; the bash runner restarts
+only instances whose own row changed. When a worker goes away, the QR puts the request it was executing back
+on its queue for another worker. `tests/resolver/scale-live.sh bash|compose|helm` scales iw-qs2 from 2 to 3
+and back to 1 under a query load and checks the registrations and an end of day.
 
 ### Tests
 

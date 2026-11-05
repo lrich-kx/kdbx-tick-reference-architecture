@@ -95,7 +95,9 @@ These are limits of the q application or of the model's scope:
 - **No shard routing in the GW, and `qp.q` takes one `-gwPort`.**
 - **`components/gpu` bundles the GPU runtime with the CAGRA index**; the `gpu-runtime` fixture shows the
   split.
-- **Scaling is static:** change `RA_SCALE` and restart. Elastic registration with the GW is out of scope.
+- **Scaling re-resolves the whole stack.** `stack.sh scale` and a re-render apply the difference, but a
+  setting that a computed default reads changes every service's environment on Compose and Helm, so it
+  recreates them all. Elastic registration with the GW is out of scope.
 - **doc-ingest's INGEST still needs every `hdb-store`**, so it refreshes only the HDBs present when the stack
   resolved; it should take registrations as the end-of-day owner does.
 - **A promoted follower reloads no HDB.** The HDBs register with the leader RDB; if it stays down over an
