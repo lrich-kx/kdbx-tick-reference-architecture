@@ -1,2 +1,4 @@
-/ probe-gw.q — loaded into the GW after its script and the RA's GW extensions
+// @kind extension
+// @name tests/resolver/fixtures/probe/probe-gw.q
+// @fileoverview Adds .probe.ping to the gateway, which answers `pong.
 .probe.ping:{[] `pong};

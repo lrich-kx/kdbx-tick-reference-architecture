@@ -114,7 +114,8 @@ python3 - "$RA_HOME/ADDONS.md" "$FIX/probe" <<'EOF'
 import os, re, sys
 md = open(sys.argv[1]).read(); md = md[md.index("## Worked example"):]; md = md[:md.find("\n## ")]
 blocks = re.findall(r"```q\n(.*?)```", md, re.S)
-names = [b.split("\n")[0].split()[1] for b in blocks]
+# a block's file is its first line's second word (/ component.q), or the last part of its qdoc @name
+names = [(re.findall(r"^// @name \S*?([^/\s]+)$", b, re.M) or [b.split("\n")[0].split()[1]])[0] for b in blocks]
 f = sorted(names) == sorted(os.listdir(sys.argv[2])) and all(open(os.path.join(sys.argv[2], n)).read() == b for n, b in zip(names, blocks))
 print(("  ok    " if f else "  FAIL  ") + "the manual's " + ", ".join(names) + " are the fixture's files, byte for byte")
 sys.exit(0 if f else 1)

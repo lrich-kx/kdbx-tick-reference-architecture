@@ -1,3 +1,9 @@
+// @kind extension
+// @name tests/resolver/fixtures/kx-auth-envoy/auth-ext.q
+// @fileoverview A stub of the kx-auth Envoy-gateway demo's gateway extension, which adds authentication
+// and authorisation to the gateway. It does nothing: the fixture exercises the resolver's extension
+// contract.
+
 / STUB of the real kx-auth envoy-gateway demo's GW extension. The real one, in the GW process, after the RA's
 / gateway has loaded its analytics and set its handlers:
 /   - loads kx.auth and kx.rbac and configures the grant store;
