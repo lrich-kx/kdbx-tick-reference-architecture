@@ -301,8 +301,10 @@ reading no `needs.q`, for the catalog step and the qdoc lint.
 ### Needs from the source
 
 `core/scripts/catalog.sh [-check] [add-on-dir ...]` is the catalog step. It saves the contract, then
-`core/scripts/generate.q` reads the qdoc header of every role's script and extension file with `kx.ax`'s
-parser (`core/scripts/qdoc.q`) and writes the needs they declare to `needs.q` beside each `component.q`:
+`core/scripts/generate.q` reads the qdoc header of every role's script and extension file with a qdoc parser
+(`core/scripts/qdoc.q`: `kx.qdocparser` when it is on the module path, else `kx.ax`; `RA_QDOC=qdocparser` or
+`RA_QDOC=ax` forces one, and the catalog step prints which it used) and writes the needs they declare to
+`needs.q` beside each `component.q`:
 `.comp.needs`, the table the resolver reads, and `.comp.needsFrom`, the files it came from with an md5 of
 each one's header. A component whose files declare no `@needs` has none. With no directory it covers every
 component in the repo; with directories, those add-ons. `-check` writes nothing and fails when anything
@@ -335,7 +337,8 @@ machine. `tests/resolver/catalog.sh` fails when any card is stale.
 ### Script qdoc
 
 Each role's script, and each extension file, says what it is in a qdoc header: the comment block it starts
-with. The wiring stays in the contract, so a header has no usage line and doesn't say who connects to whom.
+with, followed by a blank line (a block directly above a definition documents that definition). The wiring
+stays in the contract, so a header has no usage line and doesn't say who connects to whom.
 
 | Tag | |
 |---|---|
@@ -348,7 +351,7 @@ with. The wiring stays in the contract, so a header has no usage line and doesn'
 | `@see` | A file in the repo, or a q name |
 
 An extension point gets standard qdoc on its definition (`@kind function` or `data`, `@name`, `@fileoverview`,
-`@param`, `@returns`) and `@category extension-point`. `core/scripts/doclint.q` parses the comments with `kx.ax`'s
+`@param`, `@returns`) and `@category extension-point`. `core/scripts/doclint.q` parses the comments with the same
 qdoc parser, at catalog time only, and checks every component, and every test fixture: every flag their rows pass
 to a role, through its args, needs or extension rows, has an `@param` in the role's script or one of its
 extension files; every `@param` flag is read by its file (a `-<tier>Port` or `-<tier>Host` may be read by a name

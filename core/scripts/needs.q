@@ -1,9 +1,9 @@
 // core/scripts/needs.q — a component's needs, read from the @needs in its scripts' and extension files' qdoc.
 //
-// Plain q with no parser of its own: the functions that read comments take one, `blocks`, a function from a
-// comment block (one string) to its tag table (`lines`tagType, one row per tag, in order), as kx.ax's
-// lib.genTagBlocks returns. Loaded by:
-//   - core/scripts/generate.q, at catalog time, with kx.ax's parser (core/scripts/qdoc.q): .needs.build, then
+// Plain q with no parser of its own: the functions that read comments take one, `header`, a function from a
+// file's path to its header's tag table (`lines`tagType, one row per tag, in order; () for none), as
+// core/scripts/qdoc.q's .qd.header returns with either parser. Loaded by:
+//   - core/scripts/generate.q, at catalog time, with the parser core/scripts/qdoc.q chooses: .needs.build, then
 //     .needs.render, writes each component's generated needs.q;
 //   - core/scripts/doclint.q, the same way, to lint the @needs;
 //   - core/scripts/resolve.q, which never parses: it loads a component's needs.q and checks it is current
@@ -40,10 +40,12 @@
   r:.needs.one[ty;v] each where ty=`$"@needs";
   ((.needs.empty),$[count k:where not (::)~/:r[;0];r[k;0];()];r[where 0<count each r[;1];1])};
 .needs.empty:([] arg:(); provides:`symbol$(); many:`boolean$(); optional:`boolean$(); pair:`boolean$(); wait:`boolean$());
-// one file -> `needs`errors`hash`mentions; the parser runs only on a header that mentions @needs
-.needs.ofFile:{[blocks;f]
+// one file -> `needs`errors`hash`mentions; the parser runs only on a file whose header mentions @needs
+.needs.ofFile:{[header;f]
   h:.needs.header .needs.lines f; m:.needs.mentions h;
-  r:$[m;.needs.fromTags blocks "\n" sv h;(.needs.empty;())];
+  t:$[m;header f;()];
+  r:$[not m;(.needs.empty;());98h=type t;.needs.fromTags t;
+    (.needs.empty;enlist "its leading comment declares @needs, but the parser reads no header there: a block directly above a definition documents that definition, so put a blank line after the header")];
   `needs`errors`hash`mentions!(r 0;r 1;.needs.hash h;m)};
 
 // ---- one component ---------------------------------------------------------------------------------------------
@@ -66,8 +68,8 @@
   s:r,x; if[0=count s;:([] role:`symbol$(); file:(); ok:`boolean$(); why:())]; s where 0<count each s`file};
 // the needs a component's files declare -> `needs (role arg provides many optional pair wait file), `from
 // (file hash: each file a need came from, with its header's hash) and `errors (each a file's path and a problem)
-.needs.build:{[blocks;home;dir;S]
-  fs:distinct S`file; P:fs!.needs.ofFile[blocks] each fs;
+.needs.build:{[header;home;dir;S]
+  fs:distinct S`file; P:fs!.needs.ofFile[header] each fs;
   rc:.needs.rec[home;dir];
   e:raze {[f;p] {[f;m] (f;m)}[f] each p`errors}'[fs;value P];
   n:raze {[P;rc;s] p:P s`file; $[s[`ok]&count p`needs;update role:s`role, file:(count p`needs)#enlist rc s`file from p`needs;()]}[P;rc] each S;

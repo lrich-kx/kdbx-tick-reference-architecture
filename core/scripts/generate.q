@@ -4,7 +4,7 @@
 //   q core/scripts/generate.q -contract <dir>/contract -what cards -stacks <dir> [-roots s,...] [-extras 1] [-check 1]
 //
 // Reads the tables resolve.q -contract <dir> saves and parses the qdoc header of every role script and extension
-// file with kx.ax's parser (core/scripts/qdoc.q). -what needs writes, beside each component's component.q, the
+// file with the parser core/scripts/qdoc.q chooses (kx.qdocparser, else kx.ax). -what needs writes, beside each component's component.q, the
 // needs.q the resolver loads (core/scripts/needs.q); a component whose files declare no @needs gets none, and an
 // old one is removed. -what cards writes each component's CARD.md and, in the repo, stacks/<s>.md for each root
 // stack and CATALOG.md (core/scripts/cards.q), from the stacks core/scripts/catalog.sh resolved into -stacks:
@@ -30,7 +30,7 @@ system "l ",.gen.home,"/core/scripts/cards.q";
 
 // a component's needs, from the source -> (needs with comp; .needs.build's result)
 .gen.build:{[home;R;X;D;cmp]
-  b:.needs.build[.qd.block;home;D cmp;.needs.srcs[home;select from R where comp=cmp;select from X where comp=cmp]];
+  b:.needs.build[.qd.header;home;D cmp;.needs.srcs[home;select from R where comp=cmp;select from X where comp=cmp]];
   (update comp:cmp from b`needs;b)};
 
 .gen.main:{[]

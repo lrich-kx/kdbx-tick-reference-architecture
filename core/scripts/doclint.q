@@ -3,8 +3,8 @@
 //   q core/scripts/doclint.q -contract <dir>/contract [-components c,...]
 //
 // Runs at catalog time only (tests/resolver/catalog.sh), on the tables resolve.q -contract <dir> saves; the
-// resolver never loads it, so only this script needs kx.ax. It reads comments with kx.ax's qdoc parser, as aimeta
-// does, with @capability and @needs registered in its tagmap (core/scripts/qdoc.q). It checks structure, not
+// resolver never loads it, so only the catalog step needs a qdoc parser. It reads comments with the one
+// core/scripts/qdoc.q chooses (kx.qdocparser when it is on the module path, else kx.ax). It checks structure, not
 // prose, for the roles and extension rows of the components named (-components; default, every component in the
 // contract):
 //   0. each of their scripts and extension files has a header: a leading comment block with @kind script or
@@ -27,7 +27,7 @@
 // so neither needs an @param. Exits 0, or 1 after printing "doclint: <file>: <problem>" for each problem.
 
 .lint.here:{[] f:string .z.f; if[not "/"=first f;f:(first system "pwd"),"/",f]; (last where f="/")#f}[];
-system "l ",.lint.here,"/qdoc.q";                                          // kx.ax's parser, as QD and .qd.*
+system "l ",.lint.here,"/qdoc.q";                                          // the qdoc parser, as .qd.*
 system "l ",.lint.here,"/needs.q";                                         // the @needs reader the catalog step uses
 
 .lint.errs:();
@@ -36,21 +36,15 @@ system "l ",.lint.here,"/needs.q";                                         // th
 
 // ---- reading a file ------------------------------------------------------------------------------------------------
 .lint.isComment:{[l] l:trim l; (0<count l)&"/"=first l};
-.lint.blocks:.qd.blocks;                                                   // contents -> one tag table each
 // a tag's values, one string per occurrence, its lines joined
 .lint.vals:{[t;tag] if[not 98h=type t;:()]; k:`$"@",tag; {" " sv trim each $[10h=type x;enlist x;x]} each exec lines from t where tagType=k};
 .lint.has:{[l;s] any l~\:s};                                                // string s is an item of list l
 .lint.isHeader:{[t] any .lint.has[.lint.first each .lint.vals[t;"kind"]] each ("script";"extension")};
 .lint.first:{[s] first " " vs trim s};                                       // a tag value's first word
-// the header: the comment lines the file starts with, parsed on their own. qdoc attaches a block to the next
-// definition, and drops it when the next statement defines nothing, so the header is read by position.
-.lint.header:{[L] h:L til sum mins .lint.isComment each L; $[count h;first .lint.blocks enlist "\n" sv h;()]};
-// every other documented item: qdoc's artifacts, each with its tag table (header-like blocks left out)
-.lint.items:{[f;L]
-  files:([] name:enlist `$last "/" vs f; kind:enlist `file; content:enlist "\n" sv L);
-  e:@[{QD[`pre;`file;`toArtifacts] QD[`lib;`build;`artifacts] x};files;{[f;e] .lint.err[f;"qdoc could not parse it: ",e]; ()}[f]];
-  if[0=count e;:()];
-  t:.lint.blocks e`content;
+// every other documented item, each with its tag table (header-like blocks left out: kx.ax returns the header
+// as an item too when the file also has @kind function or data items)
+.lint.items:{[f;p]
+  t:@[.qd.items;p;{[f;e] .lint.err[f;"qdoc could not parse it: ",e]; ()}[f]];
   t where {not .lint.isHeader x} each t};
 .lint.code:{[L] L where not .lint.isComment each L};
 .lint.readsArgs:{[C] any {any (x ss "CLI_ARGS"),(x ss ".cli."),x ss ".Q.opt"} each C};
@@ -64,7 +58,7 @@ system "l ",.lint.here,"/needs.q";                                         // th
   if[(`$f) in key .lint.F;:.lint.F`$f];
   p:.lint.abs f;
   r:$[()~key hsym `$p;`ok`header`items`code!(0b;();();());
-    [L:read0 hsym `$p; `ok`header`items`code!(1b;.lint.header L;.lint.items[f;L];.lint.code L)]];
+    [L:read0 hsym `$p; `ok`header`items`code!(1b;.qd.header p;.lint.items[f;p];.lint.code L)]];
   .lint.F[`$f]:r; r};
 .lint.abs:{[f] $["/"=first f;f;.lint.home,"/",f]};
 .lint.rel:{[f] f:ssr[f;"$RA_HOME/";""]; h:.lint.home,"/"; $[h~(count h)#f;(count h)_f;f]};
@@ -96,7 +90,7 @@ system "l ",.lint.here,"/needs.q";                                         // th
   .lint.R:c`roles; .lint.X:c`extend;
   .lint.D:$[`dirs in key c;c`dirs;(`symbol$())!()];
   // the needs, read from the sources as the catalog step reads them (a contract saved with -contract has none)
-  .lint.N:raze {[x] b:.needs.build[.qd.block;.lint.home;.lint.D x;.needs.srcs[.lint.home;select from .lint.R where comp=x;select from .lint.X where comp=x]];
+  .lint.N:raze {[x] b:.needs.build[.qd.header;.lint.home;.lint.D x;.needs.srcs[.lint.home;select from .lint.R where comp=x;select from .lint.X where comp=x]];
     .lint.ne[x]:b`errors; update comp:x from b`needs} each key .lint.D;
   conv:$[`components in key a;`$"," vs first a`components;distinct (key .lint.D),(.lint.R`comp),(.lint.N`comp),.lint.X`comp];
   R:select from .lint.R where comp in conv; N:select from .lint.N where comp in conv; X:select from .lint.X where comp in conv;
@@ -106,7 +100,7 @@ system "l ",.lint.here,"/needs.q";                                         // th
   {[f] p:.lint.parse f;
     if[not p`ok; :.lint.err[f;"file not found"]];
     h:p`header;
-    if[()~h; :.lint.err[f;"no qdoc header: start the file with a comment block holding @kind script (or extension) and @name"]];
+    if[()~h; :.lint.err[f;"no qdoc header: start the file with a comment block holding @kind script (or extension) and @name, and a blank line after it"]];
     if[not .lint.isHeader h; .lint.err[f;"the header has no @kind script or @kind extension"]];
     if[not "/"=first f; if[not (enlist f)~.lint.first each .lint.vals[h;"name"]; .lint.err[f;"the header's @name is not ",f]]]} each files;
 
@@ -153,7 +147,7 @@ system "l ",.lint.here,"/needs.q";                                         // th
   .lint.readme each rd;
 
   if[count .lint.errs; -2 each "doclint: ",/:distinct .lint.errs; exit 1];
-  -1 "PASS doclint: ",(string count files)," files of ",(", " sv string conv),", ",(string count caps)," capabilities, ",(string count rd)," READMEs";
+  -1 "PASS doclint (",(string .qd.parser),"): ",(string count files)," files of ",(", " sv string conv),", ",(string count caps)," capabilities, ",(string count rd)," READMEs";
   exit 0};
 
 // a component's README: its first ## heading is .lint.H, whose section holds the .lint.B bullets in order

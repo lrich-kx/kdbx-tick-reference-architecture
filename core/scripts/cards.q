@@ -1,8 +1,8 @@
 // core/scripts/cards.q — the cards, written for agents: CARD.md beside each component's component.q, one card per
 // root stack (stacks/<stack>.md) with its capability map, and CATALOG.md, their index.
 //
-// Loaded by core/scripts/generate.q after qdoc.q and needs.q, which sets .card.C (the contract), .card.home (the
-// repo), .card.N (every component's needs, from the source), .card.S (the resolved stacks, by name, each the
+// Loaded by core/scripts/generate.q after qdoc.q (the parser, .qd.header) and needs.q, which sets .card.C (the
+// contract), .card.home (the repo), .card.N (every component's needs, from the source), .card.S (the resolved stacks, by name, each the
 // parsed stack.json or an `error string) and .card.roots (the root stacks, in order). A card says only what
 // the sources say: the README's ## In a stack section, each role's script qdoc (@fileoverview, @param, @needs),
 // its contract row, the command line it resolves to, each capability's @capability, and the settings with the
@@ -24,9 +24,9 @@
 // a file's header -> `over (its @fileoverview) `params (flag; type; meaning; what it needs)
 .card.F:(`symbol$())!();
 .card.file:{[f] if[(`$f) in key .card.F;:.card.F`$f];
-  h:.needs.header .needs.lines f;
-  r:$[0=count h;`over`params!("";());
-    [t:.qd.block "\n" sv h; ty:t`tagType; v:.needs.val each t`lines; nd:first .needs.fromTags t;
+  t:.qd.header f;
+  r:$[not 98h=type t;`over`params!("";());
+    [ty:t`tagType; v:.needs.val each t`lines; nd:first .needs.fromTags t;
      `over`params!(" " sv trim each v where ty=`$"@fileoverview";.card.param[nd] each v where ty=`$"@param")]];
   .card.F[`$f]:r; r};
 .card.param:{[nd;l] w:.needs.words l; ty:$[(1<count w)&"{"~first w 1;w 1;""];
@@ -35,11 +35,15 @@
 .card.need:{[n] m:("optional";"every provider";"its own, by index (pair)";"no wait") where (n`optional;n`many;n`pair;not n`wait);
   (.card.c string n`provides),$[count m;" (",(", " sv m),")";""]};
 .card.params:{[ps] $[count ps;.card.table[("Flag";"Type";"Meaning";"Needs")] {(.card.c x 0;x 1;x 2;x 3)} each ps;()]};
-// a capability's meaning: the @capability in a file of a role that provides it
+// a capability's meaning: the @capability in the header of a file of a role that provides it, as the parser reads
+// the tag (the resolver, which loads no parser, reads it with .needs.capability)
 .card.meaning:{[k] R:.card.C`roles; X:.card.C`extend; nm:exec name from R where k in/: provides;
   fs:(.needs.abs[.card.home] each exec script from R where k in/: provides),
     raze {.needs.abs[.card.home] each x} each (X`load) where {[nm;r] $[10h=type r;0b;any ((),r) in nm]}[nm] each X`role;
-  m:raze {[k;f] .needs.capability[k] .needs.header .needs.lines f}[k] each distinct fs where 0<count each fs; $[count m;first m;""]};
+  m:raze {[k;f] .card.capability[k] .qd.header f}[k] each distinct fs where 0<count each fs; $[count m;first m;""]};
+// a header's @capability <k> values: the text after the name
+.card.capability:{[k;t] if[not 98h=type t;:()]; v:.needs.val each exec lines from t where tagType=`$"@capability";
+  {" " sv 1_.needs.words x} each v where {[k;v] (string k)~first .needs.words v}[k] each v};
 // the README's ## In a stack section, its lines
 .card.inStack:{[c] L:.needs.lines (.card.dir c),"/README.md"; h:where L like "## *";
   i:first where L[h]~\:"## In a stack"; if[null i;:()];

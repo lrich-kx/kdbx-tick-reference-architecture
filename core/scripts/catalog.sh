@@ -8,7 +8,9 @@
 # for those add-ons only (as the resolver's -extra takes them): each one's needs.q and CARD.md beside its
 # component.q. Run it after editing a component.q, a README's opening or a script's qdoc; the resolver refuses a
 # needs.q whose sources have changed. -check writes nothing and exits 1 when anything is out of date.
-# CARDS=0 skips the cards. Needs kx.ax (the qdoc parser); the resolver does not.
+# CARDS=0 skips the cards. Needs a qdoc parser, which the resolver does not: kx.qdocparser when it is on the
+# module path (QPATH), else kx.ax; RA_QDOC=qdocparser|ax forces one (core/scripts/qdoc.q). It is chosen once,
+# printed, and exported, so every step of the run uses the same one.
 #
 # The command lines on the cards come from resolving each root stack (tests/resolver/stacks.sh: STACKS, with
 # their scale) and each component on its own, in a clean environment, so they are the same on every machine.
@@ -16,6 +18,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RA_HOME="$(cd "$SELF_DIR/../.." && pwd)"
 Q="${Q:-$HOME/.kx/bin/q}"
 check=0; [ "${1:-}" = -check ] && { check=1; shift; }
+RA_QDOC=$("$Q" "$SELF_DIR/qdoc.q" -which < /dev/null) || exit 1; export RA_QDOC
+echo "catalog: qdoc parser kx.$RA_QDOC"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 x=""; for d in "$@"; do x="$x${x:+,}$(cd "$d" && pwd)" || exit 1; done
 clean() { env -i HOME="$HOME" PATH="$PATH" ${QHOME:+QHOME="$QHOME"} ${QLIC:+QLIC="$QLIC"} "$@"; }

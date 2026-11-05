@@ -67,7 +67,7 @@ and it can't drift from the code that reads the flag. There is no contract overr
 needs a flag wired differently uses another script or an extension.
 
 The resolver doesn't parse qdoc. The catalog step (`core/scripts/catalog.sh`) parses the headers with
-`kx.ax`'s parser and writes `needs.q`, the table the resolver always read, with an md5 of each header it came
+`kx.qdocparser` (or `kx.ax`, when that isn't on the module path) and writes `needs.q`, the table the resolver always read, with an md5 of each header it came
 from; the resolver refuses a stale one. Wiring changes show in review as a diff of `needs.q`. The reading is
 one function, `.needs.build` in `core/scripts/needs.q`, given the parser as an argument, so the resolver can
 call it itself once a plain-q parser is fast enough, and the generated file goes.
