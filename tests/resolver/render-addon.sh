@@ -23,7 +23,7 @@ check() { if [ "$1" = 0 ]; then echo "  ok    $2"; else echo "  FAIL  $2"; fails
 ( stack_env iw-qs2; stack_resolve "$OUT" iw-qs2 service "$FIX" >/dev/null 2>"$OUT.err" ); check $? "resolves (service)"
 "$Q" "$RA_HOME/core/scripts/render.q" -in "$OUT" -target compose -out "$OUT" -image kdbx-ra:dev < /dev/null >/dev/null 2>>"$OUT.err"
 check $? "renders for compose"
-RA_REPO="$RA_HOME" KX_LICENSE_FILE=/dev/null docker compose -f "$OUT/compose.yaml" config --format json > "$OUT/config.json" 2>>"$OUT.err"
+RA_REPO="$RA_HOME" QLIC=/tmp docker compose -f "$OUT/compose.yaml" config --format json > "$OUT/config.json" 2>>"$OUT.err"
 check $? "docker compose config accepts it"
 [ $fails = 0 ] || { sed 's/^/        /' "$OUT.err"; exit 1; }
 
@@ -45,7 +45,7 @@ f += ok("healthcheck.q" in " ".join(c["gw"].get("healthcheck", {}).get("test", [
 f += ok(ports("gw") == [("127.0.0.1", "5013")], "expose `loopback publishes the GW on 127.0.0.1 only: " + str(ports("gw")))
 pub = sorted(s for s in c if c[s].get("ports"))
 f += ok(pub == ["gw", "rest-gw-0"], "nothing else is published beyond the REST adapters: " + ",".join(pub))
-f += ok(all(t in vols(x) for x in ("gw", "tp") for t in ("/opt/ra", "/run/secrets/kx/kc.lic", "/data")) and c["gw"].get("working_dir") == "/opt/ra"
+f += ok(all(t in vols(x) for x in ("gw", "tp") for t in ("/opt/ra", "/run/secrets/kx", "/data")) and c["gw"].get("working_dir") == "/opt/ra"
         and "prepare" not in c, "q instances keep the repo, licence and data mounts and working_dir; there is no prepare service")
 f += ok(fix not in vols("tp") and "/opt/kx/mod/kx/auth" not in vols("rdb"), "instances the add-on doesn't touch get none of its mounts")
 sys.exit(f)

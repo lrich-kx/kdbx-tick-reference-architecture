@@ -3,7 +3,7 @@
 # The RA renders q processes only, so this component runs its Python server the way an add-on runs a proxy
 # (ADDONS.md, "Other processes"): this file adds the `mcp` service and includes the rendered project, so both
 # share one network and the server reaches the GW by its service name. scripts/compose.sh render resolves and
-# renders the stack into .run/stack/ (with its .env: RA_REPO, KX_LICENSE_FILE) and writes .env here, which this
+# renders the stack into .run/stack/ (with its .env: RA_REPO, QLIC) and writes .env here, which this
 # file interpolates: the resolved stack's own settings (GW_PORT, MCP_*, EMBED_*), so the server and the stack
 # cannot drift. Then:
 #   docker compose -f components/mcp/compose.yaml up -d --wait
@@ -40,7 +40,7 @@ services:
     ports:
       - "${MCP_HOST:-127.0.0.1}:${MCP_PORT:-8000}:${MCP_PORT:-8000}"
     volumes:
-      - ${KX_LICENSE_FILE:-${HOME}/.kx/kc.lic}:/run/secrets/kx/kc.lic:ro
+      - ${QLIC:-${HOME}/.kx}:/run/secrets/kx:ro
       # the stack's TLS files (empty unless TLS_MODE is on): the server reads only the CA
       - ./.run/tls:/run/secrets/tls:ro
       # the embedding model, cached offline by components/dual-mode/scripts/prestage-models.sh (search tools only)

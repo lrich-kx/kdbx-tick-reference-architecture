@@ -5,7 +5,7 @@
 #
 #   render  resolve core + mcp (+ -c components, -x add-on dirs) for containers, render it into
 #           components/mcp/.run/stack/, and write the two .env files the Compose files interpolate:
-#           .run/stack/.env (RA_REPO, KX_LICENSE_FILE, for the rendered file) and components/mcp/.env (the
+#           .run/stack/.env (RA_REPO, QLIC, for the rendered file) and components/mcp/.env (the
 #           resolved stack's GW_PORT, MCP_*, EMBED_*, for compose.yaml's mcp service). After it, plain
 #           `docker compose -f components/mcp/compose.yaml up -d --wait` runs the whole thing.
 #   up      render, build the images (RA_IMAGE from core/scripts/render/docker, MCP_IMAGE from
@@ -31,7 +31,7 @@ Q="${Q:-$(command -v q || echo "$HOME/.kx/bin/q")}"
 RUN="$HERE/.run"
 STACK="$RUN/stack"
 RA_IMAGE="${RA_IMAGE:-kdbx-ra:dev}"
-LIC="${KX_LICENSE_FILE:-$HOME/.kx/kc.lic}"
+LIC="${QLIC:-$HOME/.kx}"   # the licence directory, mounted at the images' QLIC (/run/secrets/kx), as kdbx-docker does
 
 action=${1:-}; [ $# -gt 0 ] && shift
 comps=""; extra=""; envfile=""
@@ -47,7 +47,7 @@ dc() { docker compose -f "$HERE/compose.yaml" "$@"; }
 
 render() {
   [ -x "$Q" ] || { echo "no q found (set Q=/path/to/q): the resolver runs on the host" >&2; return 1; }
-  [ -f "$LIC" ] || { echo "no licence at $LIC (set KX_LICENSE_FILE)" >&2; return 1; }
+  [ -f "$LIC/kc.lic" ] || [ -f "$LIC/k4.lic" ] || { echo "no kc.lic or k4.lic in $LIC (set QLIC to the licence directory)" >&2; return 1; }
   rm -rf "$STACK" "$RUN/tls"; mkdir -p "$STACK" "$RUN/tls"
   (
     if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
@@ -67,7 +67,7 @@ render() {
       < /dev/null >> "$RUN/resolve.log" 2>&1
   ) || { echo "the stack did not resolve or render:" >&2; sed 's/^/  /' "$RUN/resolve.log" >&2; return 1; }
 
-  printf 'RA_REPO=%s\nKX_LICENSE_FILE=%s\n' "$RA_HOME" "$LIC" > "$STACK/.env"
+  printf 'RA_REPO=%s\nQLIC=%s\n' "$RA_HOME" "$LIC" > "$STACK/.env"
 
   # The resolved settings, as the containers see them ($RA_HOME is /opt/ra there)
   local line k v gwhost image
@@ -84,7 +84,7 @@ render() {
     echo "# written by components/mcp/scripts/compose.sh render from .run/stack/stack.env -- do not edit"
     echo "MCP_IMAGE='$image'"
     echo "GW_HOST='$gwhost'"
-    echo "KX_LICENSE_FILE='$LIC'"
+    echo "QLIC='$LIC'"
     # TLS: the server verifies the GW against the stack's CA, mounted from .run/tls (compose.yaml)
     if [ "${S_TLS_MODE:-0}" != 0 ]; then echo "KDBX_DB_TLS='true'"; echo "KX_SSL_CA_CERT_FILE='/run/secrets/tls/SSL_CA_CERT_FILE.pem'"
       echo "KX_SSL_VERIFY_SERVER='${S_SSL_VERIFY_SERVER:-YES}'"

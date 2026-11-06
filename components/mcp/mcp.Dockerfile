@@ -7,7 +7,7 @@
 # mcp        the structured tools (kdbx_query, kdbx_meta, kdbx_run_q_sql_query): the server's base dependencies
 #            from uv.lock, on the image's own Python 3.12 and PyKX (which matches the image's KDB-X, so the lock's
 #            pykx is left out). The image keeps kdbx-docker's licence convention: QLIC=/run/secrets/kx, where the
-#            rendered stack mounts kc.lic.
+#            rendered stack mounts the licence directory.
 # mcp-search adds the `search` extra (torch, sentence-transformers, transformers), for a stack with dual-mode.
 #            torch comes from TORCH_INDEX, the CPU wheels by default: the lock's Linux torch pulls the CUDA
 #            toolkit (several GB). Set TORCH_INDEX=https://download.pytorch.org/whl/cu130 for EMBED_DEVICE=cuda.

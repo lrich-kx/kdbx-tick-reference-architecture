@@ -1,13 +1,14 @@
 # Defaults only. `helm install x <chart> -f values.json` layers render.q's values.json on top: its `instances`
 # (one row per process), `env` (the stack's settings; a pod gets only those its row's `settings` names) and
 # `configMaps` (an add-on's files) are the real inputs.
-image: portal.dl.kx.com/kdbx-q:5.0.20260723-rocky9-r1   # used when an instance row has no `image`; must contain
-                                                       # the repo at raHome (core/scripts/render/docker --target app)
+image: kdbx-ra:app       # used when an instance row has no `image`: the repo at raHome on a kdbx-docker image
+                         # (core/scripts/render/docker/Dockerfile --target app, which holds the base tags)
 imagePullPolicy: IfNotPresent
-raHome: /opt/ra          # in-container repo path; "$RA_HOME" in a row is rewritten to this
+raHome: /opt/ra          # in-container repo path: the pods' working directory (render.q has placed $RA_HOME here)
 dataDir: /data           # where the data volume is mounted
 fsGroup: 10001           # kx's gid in the KDB-X image: makes the data volume writable by the q processes
-licenseSecret: kx-license  # Secret holding kc.lic, mounted at /run/secrets/kx
+licenseSecret: kx-license  # Secret holding the licence (kc.lic or k4.lic), mounted as the directory /run/secrets/kx;
+                           # required: kubectl create secret generic kx-license --from-file=kc.lic=$HOME/.kx/kc.lic
 # One volume shared by every process (the RDB writes what the HDB maps). Set dataClaim to use an existing PVC;
 # otherwise the chart creates one. ReadWriteOnce only works when every pod lands on one node; a multi-node
 # cluster needs ReadWriteMany storage (NFS, EFS, Filestore, CephFS).

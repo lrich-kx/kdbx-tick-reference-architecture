@@ -47,7 +47,7 @@ case $TARGET in
     PROJECT="ra-scale"
     resolve() {   # N: the stack at RA_SCALE=N, rendered for the target
       LIVE_SCALE=$1 live_resolve "$STACK" "$OUT" "" || return 1
-      "$Q" core/scripts/render.q -in "$OUT" -target "$TARGET" -out "$OUT" -image "$IMAGE" -unitPrefix "$PROJECT" < /dev/null > /dev/null
+      "$Q" core/scripts/render.q -in "$OUT" -target "$TARGET" -out "$OUT" -image "$IMAGE" -project "$PROJECT" < /dev/null > /dev/null
     }
     want() { live_services "$OUT"; }
     portof() { case $1 in rdb) echo 5011 ;; qr) echo 5018 ;; tp) echo 5010 ;; hdb) echo 5012 ;; hdb-2) echo 5047 ;; esac; }
@@ -70,7 +70,7 @@ case $TARGET in
         --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait > /dev/null 2>&1 || { echo "cluster create failed"; exit 1; }
       k3d kubeconfig write "$CLUSTER" --output "$KUBECONFIG" > /dev/null
       k3d image import "$IMAGE" -c "$CLUSTER" > /dev/null 2>&1
-      kubectl create secret generic kx-license --from-file=kc.lic="${KX_LICENSE_FILE:-$HOME/.kx/kc.lic}" --dry-run=client -o yaml | kubectl apply -f - > /dev/null
+      kubectl create secret generic kx-license --from-file=kc.lic="${QLIC:-$HOME/.kx}/kc.lic" --dry-run=client -o yaml | kubectl apply -f - > /dev/null
       apply() { helm upgrade --install "$REL" core/scripts/render/helm -f "$OUT/values.json" --wait --timeout 5m > /dev/null 2>> "$W/apply.err"; }
       start() { resolve "$1" && apply && { kubectl port-forward svc/gw "$GWP:$GWP" > /dev/null 2>&1 & PF=$!; sleep 3; }; }
       scale() { resolve "$1" && apply; }

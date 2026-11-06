@@ -1,6 +1,6 @@
 {{- /* One Deployment (and Service, when it has a port) per instance row. */ -}}
 {{- range $i := .Values.instances }}
-{{- $svc := include "ra.svc" $i }}
+{{- $svc := $i.svc }}
 {{- $labels := dict "app.kubernetes.io/name" $svc "app.kubernetes.io/instance" $.Release.Name "app.kubernetes.io/managed-by" "kdbx-stack" }}
 ---
 apiVersion: apps/v1

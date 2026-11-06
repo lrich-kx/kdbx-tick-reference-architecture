@@ -152,7 +152,7 @@ kept elsewhere, say) needs a `mounts` entry.
 
 **Other processes.** The RA renders q processes only. An add-on that needs a proxy, an identity provider or
 anything else ships its own Compose file that `include`s the rendered project (`components/mcp/compose.yaml` is the in-repo example). The rendered `compose.yaml` reads `RA_REPO`
-and `KX_LICENSE_FILE` from a `.env` beside it. The same file can merge small overrides over a rendered
+and `QLIC`, the licence directory (default `~/.kx`, mounted at the images' `/run/secrets/kx`), from a `.env` beside it. The same file can merge small overrides over a rendered
 service, such as `user:` when a process must run as the host's uid; the RA itself sets no uid. On Helm, an add-on's own
 files reach pods as ConfigMaps (up to about 1 MB each): every `-extra` directory an instance refers to, at its
 own path, and every `mounts` source, at its destination, read-only. Files whose names start with `.` stay
@@ -415,18 +415,21 @@ for each.
 
 ### Renderers and runners
 
-`q core/scripts/render.q -in <dir> -target compose|helm -out <dir> [-image I] [-raHome /opt/ra]
-[-dataDir /data] [-filesInImage 1]` reads `stack.json` resolved with `-hostMode service`.
+`q core/scripts/render.q -in <dir> -target compose|helm -out <dir> [-project kdbx-tick] [-image I] [-raHome /opt/ra]
+[-dataDir /data] [-filesInImage 1]` reads `stack.json` resolved with `-hostMode service`. `-project` names the
+Compose project and the Helm release. `-image` is the image of every instance that names none: by default
+`kdbx-ra:dev` on Compose and `kdbx-ra:app` on Helm (below).
 
 | Target | Output |
 |---|---|
 | Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`) |
-| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, licence and data volume |
-| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, the licence directory (`${QLIC:-~/.kx}` at `/run/secrets/kx`, read-only, as kdbx-docker mounts it) and the data volume |
+| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`; the licence from the Secret `licenseSecret` (default `kx-license`), mounted as the directory `/run/secrets/kx` and required, so a pod without it waits rather than starting q unlicensed. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
 
 Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
-Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). Helm's
-data volume is one PVC: `ReadWriteOnce` holds while every pod is on one node.
+Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). The
+kdbx-docker base tags are the Dockerfile's `Q_IMAGE`, `PYKX_IMAGE` and `CUVS_IMAGE` arguments, and nowhere else.
+Helm's data volume is one PVC: `ReadWriteOnce` holds while every pod is on one node.
 
 **A local cluster** (k3d, as `tests/resolver/helm-live.sh` makes one; on macOS through colima):
 ```bash

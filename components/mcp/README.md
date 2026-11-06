@@ -98,7 +98,7 @@ docker compose -f components/mcp/compose.yaml up -d --wait
 ```
 
 `render` resolves core + mcp (+ `-c`, `-x`) for containers, renders it into `.run/stack/`
-with its `.env` (`RA_REPO`, `KX_LICENSE_FILE`), and writes `.env` beside `compose.yaml` with
+with its `.env` (`RA_REPO`, `QLIC`, the licence directory), and writes `.env` beside `compose.yaml` with
 the resolved settings the `mcp` service reads. The server is published on
 `MCP_HOST:MCP_PORT` (127.0.0.1:8000 by default) and listens on every interface inside its
 container. With dual-mode the image is `mcp-search`, and the model cache
@@ -115,7 +115,7 @@ names and two ports, and a chart would add a release to manage for no extra choi
 
 **Image.** `mcp.Dockerfile` builds on kdbx-docker's `kdbx-pykx` (the same pinned tag as the
 core Dockerfile's `app-pykx`): its Python 3.12 and PyKX match the KDB-X version, and it reads
-the licence at `QLIC=/run/secrets/kx`, where the stack mounts `kc.lic`. The `mcp` target
+the licence at `QLIC=/run/secrets/kx`, where the stack mounts the licence directory (`${QLIC:-~/.kx}`). The `mcp` target
 installs the server's locked base dependencies; `mcp-search` adds the `search` extra with
 CPU torch (`TORCH_INDEX` for CUDA wheels), since the lock's Linux torch pulls the CUDA toolkit.
 

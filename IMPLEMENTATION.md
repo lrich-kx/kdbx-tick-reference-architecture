@@ -452,8 +452,10 @@ base-image fix step 7 waits on.
 - `render.q -unitPrefix` becomes `-project` (the Compose project and the Helm release name), no alias.
 - The chart drops what `render.q` already did: the `ra.home` rewrite and the `ra.svc` fallback; `values.json`
   instances carry only the fields the chart reads.
-- The base image tags live in one file that `render.q` and the Dockerfile's build arguments both read; the
-  copies in `render.q` and `values.yaml` go.
+- The base image tags live in the Dockerfile's `Q_IMAGE`, `PYKX_IMAGE` and `CUVS_IMAGE` arguments only; the copies
+  in `render.q` and `values.yaml` go, and `-image` defaults to `kdbx-ra:dev` (Compose) and `kdbx-ra:app` (Helm).
+  (render.q needs a base tag again only in step 7, when Compose runs the kdbx-docker images directly; the shared
+  tag file comes then.)
 
 **2. Writers run the same code.**
 - Check first that `components/intraday-writedown/src/rdb-writedown.q` can switch on part-way through a day,
@@ -506,7 +508,7 @@ as a `curl` healthcheck (the q images have `/usr/bin/curl`); `placement` on Helm
 **7. Base images.** Once kdbx-docker's pykx image sets `PYKX_PYTHON_LIB_PATH` (q-first PyKX fails without it:
 `'libpython`) and every image, cuVS included, ships kx.log and printf: the Dockerfile's `modules` stage and the
 `app-pykx` PyKX variables go. Compose runs the kdbx-docker images directly (the repo mounted, as now), so its
-default `-image` is the base `kdbx-q` tag; Helm keeps an RA image per base image holding only the repo
+default `-image` is the base `kdbx-q` tag, kept in one file the Dockerfile's build arguments and `render.q` both read; Helm keeps an RA image per base image holding only the repo
 (`kdbx-ra:app`, `app-pykx`, `app-cuvs`), its default `-image` `kdbx-ra:app`.
 
 **Verification, every step:** `tests/resolver/run.sh`, `negative.sh` (a case per new refusal), `catalog.sh`,

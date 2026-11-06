@@ -28,7 +28,7 @@ docker build -q --target runtime -t "$IMAGE" -f "$RA_HOME/core/scripts/render/do
 
 echo "── resolve $STACK${EXTRAS:+ + $EXTRAS} for containers (service host mode) ──"
 live_resolve "$STACK" "$OUT" "$EXTRAS" || { echo "resolve failed"; exit 1; }
-"$Q" "$RA_HOME/core/scripts/render.q" -in "$OUT" -target compose -out "$OUT" -image "$IMAGE" -unitPrefix "$PROJECT" < /dev/null >/dev/null || { echo "render failed"; exit 1; }
+"$Q" "$RA_HOME/core/scripts/render.q" -in "$OUT" -target compose -out "$OUT" -image "$IMAGE" -project "$PROJECT" < /dev/null >/dev/null || { echo "render failed"; exit 1; }
 echo "  rendered $OUT/compose.yaml ($(grep -c '^  [a-z0-9-]*:$' "$OUT/compose.yaml") services)"
 
 dc() { RA_REPO="$RA_HOME" docker compose -p "$PROJECT" -f "$OUT/compose.yaml" "$@"; }

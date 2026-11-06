@@ -1,14 +1,5 @@
-{{/* Service name of an instance row: the resolver's `svc`, else lower-case with _ -> - */}}
-{{- define "ra.svc" -}}
-{{- .svc | default (.name | lower | replace "_" "-") -}}
-{{- end -}}
-
-{{/* Replace the $RA_HOME prefix in a string */}}
-{{- define "ra.home" -}}
-{{- .s | replace "${RA_HOME}" .root.Values.raHome | replace "$RA_HOME" .root.Values.raHome -}}
-{{- end -}}
-
-{{/* Pod spec for one instance row. args: root, inst */}}
+{{/* Pod spec for one instance row. args: root, inst. render.q has already placed $RA_HOME at raHome in every
+     value (cmd, env) and named each instance's Service (svc), so the chart only lays the row out. */}}
 {{- define "ra.podspec" -}}
 {{- $root := .root -}}
 {{- $i := .inst -}}
@@ -19,7 +10,7 @@
 {{- range $a := ($i.after | default list) }}
 {{- $d := get $by $a -}}
 {{- if and $d $d.port }}
-{{- $waits = append $waits (printf "%s:%d" (include "ra.svc" $d) (int $d.port)) }}
+{{- $waits = append $waits (printf "%s:%d" $d.svc (int $d.port)) }}
 {{- end }}
 {{- end -}}
 restartPolicy: Always
@@ -41,7 +32,7 @@ containers:
 {{- if $i.cmd }}
     command:
 {{- range $i.cmd }}
-      - {{ include "ra.home" (dict "s" (toString .) "root" $root) | quote }}
+      - {{ toString . | quote }}
 {{- end }}
 {{- end }}
     env:
@@ -50,12 +41,12 @@ containers:
 {{- range $k := ($i.settings | default list) }}
 {{- if and (hasKey $root.Values.env $k) (not (hasKey $own $k)) }}
       - name: {{ $k | quote }}
-        value: {{ include "ra.home" (dict "s" (toString (index $root.Values.env $k)) "root" $root) | quote }}
+        value: {{ toString (index $root.Values.env $k) | quote }}
 {{- end }}
 {{- end }}
 {{- range $k, $v := $own }}
       - name: {{ $k | quote }}
-        value: {{ include "ra.home" (dict "s" (toString $v) "root" $root) | quote }}
+        value: {{ toString $v | quote }}
 {{- end }}
 {{- if $i.port }}
     ports:
@@ -106,9 +97,9 @@ containers:
 {{- end }}
 volumes:
   - name: license
+    {{- /* required: a pod without it waits with a clear event, rather than starting q unlicensed */}}
     secret:
       secretName: {{ $root.Values.licenseSecret | quote }}
-      optional: true
   - name: data
     persistentVolumeClaim:
       claimName: {{ include "ra.dataClaim" $root | quote }}
