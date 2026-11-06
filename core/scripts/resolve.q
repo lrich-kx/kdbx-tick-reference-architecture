@@ -415,8 +415,8 @@
       (r`name;r`role;$[count r`port;"J"$r`port;0N];r`token;.res.svc r`name;r`expose;r`from;r`load;r`wait;r`env;r`cmd);
     if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
     if[count s:rv inter r`settings;d[`settings]:s];                      // the stack's settings it reads, in stack.env order
-    p:`provides`writes`reads`mounts`ready`resources`placement`image; p:p where 0<count each r p;
-    .j.j d,p!.res.xpv each r p}[T;rv] each til count T`name;
+    p:`provides`writes`reads`mounts`ready`resources`placement`image; v:.res.xpv each r p;
+    k:where 0<count each v; .j.j d,p[k]!v k}[T;rv] each til count T`name;   // after expansion: an unset image setting is no image
   top:"{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
     ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
   .res.wr[od,"/stack.json";enlist top];};

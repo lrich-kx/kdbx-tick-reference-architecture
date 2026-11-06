@@ -126,5 +126,13 @@ resolve addon-probe iw local "$FIX/probe" >/dev/null 2>>"$HERE/out/.err"; check 
 grep -q '^PROBE.*-gwPort.5013' "$HERE/out/addon-probe/stack.tsv" && grep '^GW' "$HERE/out/addon-probe/stack.tsv" | grep -q 'probe/probe-gw.q'
 check $? "PROBE gets -gwPort from the GW, and the GW loads probe-gw.q"
 
+echo "── an image setting that is empty means the renderer's -image ──"
+resolve addon-noimg core service "$FIX/empty-image" >/dev/null 2>>"$HERE/out/.err" &&
+  python3 -c 'import json,sys; r=[i for i in json.load(open(sys.argv[1]))["instances"] if i["name"]=="RTE"][0]; sys.exit("image" in r)' "$HERE/out/addon-noimg/stack.json"
+check $? "an empty EMPTY_IMAGE leaves RTE with no image in stack.json, not \"\""
+q "$RA_HOME/core/scripts/render.q" -in "$HERE/out/addon-noimg" -target compose -out "$HERE/out/addon-noimg/compose" -raHome /opt/ra -image base:img </dev/null >/dev/null 2>&1 &&
+  ! grep -q 'image: ""' "$HERE/out/addon-noimg/compose/compose.yaml"
+check $? "the Compose render writes no empty image"
+
 echo "---- addons: $([ $fails = 0 ] && echo PASS || echo "$fails failed")"
 [ $fails = 0 ]

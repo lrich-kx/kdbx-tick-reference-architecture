@@ -266,7 +266,8 @@ bash runner's processes inherit the whole `stack.env`, as the tools beside a sta
   replacement keeps the original's position; the needs earlier components declared for it are dropped,
   their extensions stay. A literal port token's port is the digits after its last comma; `rp,` ports are
   exempt from the duplicate-port check. `resources` and `placement` exist only on extension rows. `image` is a
-  string, `$VAR` expanded in `stack.json` (a symbol `` `S `` means `"$S"`); empty means the renderer's `-image`.
+  string, `$VAR` expanded in `stack.json` (a symbol `` `S `` means `"$S"`); empty, or a setting that is
+  empty, means the renderer's `-image`.
 - **Needs** match every other instance that provides the capability, in stack order. An extension file's
   `@needs` is a need of every role its row names (intraday-writedown's `-idbPort` on the GW). A row whose
   role is a `"$SETTING"`, or that has a `when`, may not load a file with `@needs`: a need has no condition.
