@@ -25,6 +25,9 @@ needs. You never edit the RA's files.
 | **Replacement** | A role that takes an existing role's place under its name | How a component changes a role's definition |
 | **Capability** | Something an instance can be relied on to do (`tickerplant`, `rdb`, `gateway`) | **Provided by roles, required by needs;** many roles may provide one. Internal between roles; external when an exposed instance offers it to clients. Instances may also announce capabilities at run time (QPs to the QR). Its meaning is written once, as an `@capability` in the qdoc of a script that provides it |
 | **Need** | A role's declaration that it requires a capability | Satisfied by the instances that provide it, one or many, whose ports fill one of the role's flags |
+| **Shared directory** | A directory that holds a stack's state, which outlives any one instance (the HDB root, the TP log, an index) | Named by a setting; has **writers** and **readers**. A deployment gives each one its own storage, at the same path in every instance that uses it |
+| **Writer** | An instance that may write a shared directory (the HDB root, the TP log) | Every writer of one directory runs the same code, and that code decides which of them writes when: the TP promotes one RDB to save the day. Anything that may write is a writer, even if it rarely does |
+| **Reader** | An instance that reads a shared directory and never writes it | Reads what the directory's writers write; a deployment lets it read only |
 
 **The file.** `component.q` sets `.comp.name` (shown in `-show`), `.comp.core` (the core version it was
 written against, `"1.0.0"`; a different major version is refused), and optionally `.comp.requires` (a

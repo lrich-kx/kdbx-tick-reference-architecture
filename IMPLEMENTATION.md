@@ -431,6 +431,90 @@ files `mkdocs.yml`, `requirements-docs.txt`, `scripts/gen-docs-symlinks.sh`,
 
 Can start as soon as Phase 1 has a `core/README.md`; grows one nav entry per component.
 
+---
+
+## Phase 12: deployment rendering
+
+A resolved stack rendered for Compose or Helm runs only with the settings the test harness exports, shares
+one read-write volume between every instance, and drops some deployment columns silently. This phase makes
+`resolve.q -hostMode service` plus `render.q` produce a stack that is correct as rendered, and keeps the
+patterns from the merged Compose projects (upstream PR #2), the licence-directory change (#3) and the
+single-node Helm charts (#4), expressed in the stack model's terms. Decided 2026-11-07, decision log rows
+of that date. Terms: **shared directory**, **writer** and **reader** (ADDONS.md, Terms).
+
+Out of scope: reorganising `components/deploy/` (its own task), and anything in kdbx-docker except the
+base-image fix step 7 waits on.
+
+**1. Small cleanups.**
+- Licence: Compose mounts the licence directory, `${QLIC:-${HOME}/.kx}:/run/secrets/kx:ro`, as kdbx-docker's
+  `main` does (q searches `kc.lic`, then `k4.lic`); `KX_LICENSE_FILE` goes. Helm's licence Secret is required
+  (no `optional: true`).
+- `render.q -unitPrefix` becomes `-project` (the Compose project and the Helm release name), no alias.
+- The chart drops what `render.q` already did: the `ra.home` rewrite and the `ra.svc` fallback; `values.json`
+  instances carry only the fields the chart reads.
+- The base image tags live in one file that `render.q` and the Dockerfile's build arguments both read; the
+  copies in `render.q` and `values.yaml` go.
+
+**2. Writers run the same code.**
+- Check first that `components/intraday-writedown/src/rdb-writedown.q` can switch on part-way through a day,
+  when the TP promotes a follower (`MAIN_FLAG` set remotely by query-scaling's `tp-ext.q`): flush from the
+  `.watermark` on disk, and merge the int-partitions at end of day. Fix it until it can.
+- intraday-writedown extends `RDB_N` with `rdb-writedown.q`, acting only while its instance owns the
+  end-of-day save, so a promoted follower in iw-qs2 saves the writedown way (today it saves the core way,
+  leaving the int-partitions in `IDB_DIR` unmerged).
+- Every role whose script may write a directory lists it in `writes`: query-scaling's `RDB_N` writes `HDB_DIR`.
+- The single-writer rule becomes **every writer of a directory runs the same code** (the same script and
+  extension files); the code decides which of them writes when. The refusal replaces "two instances writing
+  one directory". doc-ingest's INGEST with the RDB stays refused (RESOLVER.md, Known gaps).
+
+**3. Shared directories.**
+- A `reads` column beside `writes`, on roles and extension rows: the shared directories an instance reads and
+  never writes (the RDB and followers read `TPLOG_DIR`, whose path the TP sends them; HDBs read `HDB_DIR`).
+- Every shared directory is a setting ending `_DIR`; one that doesn't, in `writes` or `reads`, is refused.
+  dual-mode adds `AIU_DIR` (default `<dirname HDB_DIR>/aiu`, read by `hdb-ext.q` instead of the computed path);
+  gpu renames `CAGRA_INDEX_HOME` to `CAGRA_DIR`. Each declares its writers and readers.
+- A `reads` entry whose directory no instance in the stack writes is refused.
+
+**4. Container defaults.**
+- One `DATA_DIR` setting: `/data` with `-hostMode service`, `$RA_HOME/app` with `local`. `HDB_DIR`,
+  `TPLOG_DIR`, `IDB_DIR`, `AIU_DIR`, `CAGRA_DIR` default under it. In service mode `LOG_STDOUT=1` and
+  `LOG_FILE=0`: containers log to stdout only, and there is no log volume. `-show settings` shows them with
+  source `resolver`; the environment still overrides.
+- `render.q -dataDir` goes. The exports in `tests/resolver/live-lib.sh` and `components/mcp/scripts/compose.sh`
+  go.
+
+**5. Volumes in both renderers.**
+- One volume per shared directory, named from its setting (lower-case, `_DIR` dropped, `_` → `-`: `hdb`,
+  `tplog`, `idb`, `aiu`, `cagra`), mounted at the setting's path in every instance that writes or reads it,
+  read-write for writers and read-only for readers.
+- Compose: a one-shot service, on the stack's base image as root, makes each volume writable by `kx`
+  (uid 10001); every writer depends on it completing. (A new named volume at a path the image lacks comes up
+  `root:root 755`, tested 2026-11-07.)
+- Helm: one PVC per volume, `helm.sh/resource-policy: keep`; `volumeSize` with a per-volume override
+  (`volumes: {hdb: {size: 50Gi}}`), `storageClass`, a per-volume `existingClaim`. `strategy: Recreate` on every
+  Deployment whose instance writes a volume. Required pod affinity on `kubernetes.io/hostname`, so a release's
+  pods share one node, and every pod gets the union of the stack's `placement` (gpu then puts the stack on a
+  GPU node).
+
+**6. The deployment columns, per target.** ADDONS.md gets a matrix: for each column (`mounts`, `ready`,
+`expose`, `resources`, `placement`, `image`) its meaning on the bash runner, Compose and Helm, or "not
+applicable" where the target has no such concept. A renderer renders a column wherever its target has it:
+`resources` with a GPU on Compose as `gpus` (as kdbx-docker's examples do); `(`http;path)` readiness on Compose
+as a `curl` healthcheck (the q images have `/usr/bin/curl`); `placement` on Helm as a `nodeSelector`.
+`placement` on Compose is not applicable (one host).
+
+**7. Base images.** Once kdbx-docker's pykx image sets `PYKX_PYTHON_LIB_PATH` (q-first PyKX fails without it:
+`'libpython`) and every image, cuVS included, ships kx.log and printf: the Dockerfile's `modules` stage and the
+`app-pykx` PyKX variables go. Compose runs the kdbx-docker images directly (the repo mounted, as now), so its
+default `-image` is the base `kdbx-q` tag; Helm keeps an RA image per base image holding only the repo
+(`kdbx-ra:app`, `app-pykx`, `app-cuvs`), its default `-image` `kdbx-ra:app`.
+
+**Verification, every step:** `tests/resolver/run.sh`, `negative.sh` (a case per new refusal), `catalog.sh`,
+`addons.sh`, `render-check.sh`, `render-addon.sh`, `render-real.sh`; `compose-live.sh` on iw-qs2 with the probe
+add-on and on iw-qs3-dm; `helm-live.sh iw-qs2`. Step 2 adds a promotion case: stop the writedown RDB mid-day in
+iw-qs2 and check the promoted follower's end of day. Step 5 adds checks that each volume is read-only in its
+readers and that `helm upgrade` never runs two writer pods. The phase ends green on macOS and Linux.
+
 ## Known defects to fix during extraction (do not copy them)
 
 Full patch text: `DM/app/e2e-results-2026-10-12/PROPOSED-PATCHES.md` (also cached in the
@@ -478,6 +562,7 @@ assistant's memory as `dual-mode-proposed-patches`).
 | 8 doc-ingest, gpu, mcp | 7 | medium each; gpu needs hardware |
 | 9 deploy | 3–8 | medium |
 | 10 docs/diagrams | all | medium, ongoing (the composer can be built right after Phase 1, since it only needs the base diagram) |
+| 12 deployment rendering | the resolver (`stack-resolver`); step 7 on kdbx-docker | large: seven steps, each ending green on the resolver and live suites |
 
 Phases 3 and 4 are independent of each other and can proceed in parallel once Phase 2
 lands; so can 5 and 6.
@@ -504,8 +589,25 @@ lands; so can 5 and 6.
 | 2026-10-30 | CLAUDE.md trimmed: diagram style moves to the `kdb-arch-style` skill / `arch/STYLE.md` | CLAUDE.md |
 | 2026-10-30 | Data Intellect Modularisation Plan and `torqx-wdb` interop not pursued; `terraform validate` deferred | this file |
 | 2026-10-30 | Requirements-interview skill ("grill me" pattern) to precede construction, starting with the dual-mode search dependencies; later every component | .claude/skills/ |
+| 2026-11-07 | A container gets only the settings its files name with `@env`; `@env` carries no default (a setting's default is its `.comp.defaults` entry) | RESOLVER.md, Settings in the source |
+| 2026-11-07 | Anything that may write a directory is a writer; every writer of a directory runs the same code, which decides who writes when (replaces "one writer per directory") | Phase 12 step 2, ADDONS.md Terms |
+| 2026-11-07 | intraday-writedown extends query-scaling's `RDB_N` with `rdb-writedown.q`, so a promoted follower saves the writedown way | Phase 12 step 2 |
+| 2026-11-07 | One volume per shared directory, from `writes` and a new `reads`; every shared directory a `_DIR` setting; a reader needs a writer | Phase 12 steps 3, 5 |
+| 2026-11-07 | Container state paths come from the resolver (`-hostMode service`, one `DATA_DIR`); containers log to stdout only | Phase 12 step 4 |
+| 2026-11-07 | Helm: `Recreate` for writers, single-node pod affinity, PVC `keep`, the union of placements on every pod | Phase 12 step 5 |
+| 2026-11-07 | A renderer renders a column wherever its target has the concept; the matrix says "not applicable" otherwise | Phase 12 step 6 |
+| 2026-11-07 | Licence directory mounted (kdbx-docker's convention); base-image gaps fixed in kdbx-docker; RA images only for Helm | Phase 12 steps 1, 7 |
+| 2026-11-07 | `components/deploy/` reorganisation is its own task, outside Phase 12 | Phase 12 |
 
 ## Progress log
+
+### 2026-11-07 — `@env` landed; Phase 12 planned
+
+Each container now gets only the settings its files name with `@env` (c09f3d5, on `stack-resolver`): 858
+environment entries became 196 on iw-qs3-dm at scale 2, and scaling no longer changes a running service. A
+review of the deployment layer against upstream PRs #2–#4 produced Phase 12, decided in three rounds (decision
+log, 2026-11-07). Step 7 waits on a kdbx-docker change (pykx image: `PYKX_PYTHON_LIB_PATH`), in progress in
+its own session.
 
 ### 2026-10-30 — decisions taken; six-step path started (usage-capped session)
 
