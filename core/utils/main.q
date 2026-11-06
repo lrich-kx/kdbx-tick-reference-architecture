@@ -21,6 +21,10 @@
 // Paths: RA_HOME is the repository root (default: the launch directory, which the lifecycle
 // scripts guarantee is the project root); RA_CORE is $RA_HOME/core. Processes `cd` into the
 // HDB root later, so every path derived here is absolute.
+//
+// @env RA_HOME the repo root, the base of every path here
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env LOG_LEVEL the lowest level logged (trace, debug, info, warn, error, fatal), when -logLevel is absent
 
 CLI_ARGS:.Q.opt .z.x;
 

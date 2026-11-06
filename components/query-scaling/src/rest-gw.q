@@ -10,6 +10,8 @@
 // @needs gateway
 // @param [-gwHost] {string} the gateway's host; localhost when absent
 // @param -analyticsDir {string} the directory of REST analytics files (.q)
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
 // @capability rest-adapter serves the REST endpoints over HTTP, answering each through the gateway
 // @see .restgw.query
 // @see components/query-scaling/README.md

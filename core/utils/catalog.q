@@ -18,6 +18,8 @@
 //
 // `core/utils/catalog-gen.q -schemaDir <dir>` prints a catalog that places every table on
 // every tier (and marks *Raw tables as staging) for the simplest deployment.
+//
+// @env CATALOG_FILE the deployment catalog to load
 
 .catalog.tiers:`rdb`hdb;
 .catalog.roles:(`symbol$())!`symbol$();

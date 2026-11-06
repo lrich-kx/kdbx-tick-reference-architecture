@@ -28,9 +28,10 @@ system "l ",.gen.home,"/core/scripts/cards.q";
   -1 "generate: ",$[count want;"wrote ";"removed "],.gen.rel[.gen.home;f]};
 .gen.fix:{[dir] $[dir like "$RA_HOME*";"";" ",dir]};
 
-// a component's needs, from the source -> (needs with comp; .needs.build's result)
-.gen.build:{[home;R;X;D;cmp]
-  b:.needs.build[.qd.header;home;D cmp;.needs.srcs[home;select from R where comp=cmp;select from X where comp=cmp]];
+// a component's needs and settings, from the source -> (needs with comp; .needs.build's result)
+.gen.build:{[home;R;X;D;M;cmp]
+  m:M cmp; S:.needs.srcs[home;select from R where comp=cmp;select from X where comp=cmp];
+  b:.needs.build[.qd.header;home;D cmp;S,.needs.every[home;m`catalog;m`common]];
   (update comp:cmp from b`needs;b)};
 
 .gen.main:{[]
@@ -41,11 +42,11 @@ system "l ",.gen.home,"/core/scripts/cards.q";
   inRepo:{x like "$RA_HOME*"} each value D;
   ex:(enlist "1")~first a`extras;
   cs:(key D) where $[ex;not inRepo;inRepo];
-  B:.gen.build[home;R;X;D] each key D;
+  B:.gen.build[home;R;X;D;c`man] each key D;
   if[what=`needs;
     {[ck;home;D;B;cmp] b:(B (key D)?cmp) 1; dir:D cmp; d:.needs.expand[home;dir];
       if[count b`errors; .gen.errs,:{[home;e] (.gen.rel[home;e 0]),": ",e 1}[home] each b`errors; :()];
-      .gen.put[ck;d,"/needs.q";$[count b`needs;.needs.render[cmp;dir;{delete file from x} b`needs;b`from];()];.gen.fix dir]}[ck;home;D;B] each cs];
+      .gen.put[ck;d,"/needs.q";$[count[b`needs]|count b`env;.needs.render[cmp;dir;{delete file from x} b`needs;b`env;b`from];()];.gen.fix dir]}[ck;home;D;B] each cs];
   if[what=`cards;
     if[not `stacks in key a; -2 "generate: -what cards needs -stacks <dir>"; exit 1];
     sd:first a`stacks;

@@ -1,5 +1,6 @@
 # Defaults only. `helm install x <chart> -f values.json` layers render.q's values.json on top: its `instances`
-# (one row per process), `env` (stack-level settings) and `configMaps` (an add-on's files) are the real inputs.
+# (one row per process), `env` (the stack's settings; a pod gets only those its row's `settings` names) and
+# `configMaps` (an add-on's files) are the real inputs.
 image: portal.dl.kx.com/kdbx-q:5.0.20260723-rocky9-r1   # used when an instance row has no `image`; must contain
                                                        # the repo at raHome (core/scripts/render/docker --target app)
 imagePullPolicy: IfNotPresent

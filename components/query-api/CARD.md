@@ -21,3 +21,5 @@ Adds the structured query API to the gateway: .api.query, .api.qsql, .api.meta a
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
+
+Reads the settings `SCHEMA_DIR`.

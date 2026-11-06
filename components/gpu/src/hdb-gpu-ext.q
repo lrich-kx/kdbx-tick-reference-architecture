@@ -8,6 +8,16 @@
 // reports cuvsCapable. Every HDB lists the index once the shared artifact exists, so .api.listIndexes
 // answers the same on any worker.
 // @param [-cuvsServe] {long} 1: this HDB is a GPU server, which loads the graph and serves searches on it
+// @env CUVS_ENABLE 0 turns the GPU index off
+// @env CAGRA_INDEX_HOME the directory the CAGRA graphs are persisted in
+// @env CUVS_GPU_ID the GPU device to use
+// @env CUVS_INDEX_NAME the name a request selects the GPU index by
+// @env CUVS_BUILD_ALGO how the graph is built: IVF_PQ or nn_descent
+// @env CUVS_INS_BATCH the insert chunk: the first insert builds, the rest extend
+// @env CUVS_GRAPH_DEGREE the graph's degree; the library's default when 0
+// @env CUVS_INT_GRAPH_DEGREE the intermediate graph's degree; the library's default when 0
+// @env CUVS_NN_DESCENT_NITER nn_descent's iterations; the library's default when 0
+// @env EMBED_DIMS the dimension of the stored vectors
 // @see .hdb.searchBackends
 // @see components/gpu/README.md
 

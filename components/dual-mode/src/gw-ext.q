@@ -6,6 +6,7 @@
 // dispatch a search target goes to the hdb tier as (`.hdb.search;params); with query-scaling attached
 // it goes to a vector-capable worker. SEARCH_PARAM_MODE decides whether a missing table or index is
 // filled in (permissive) or rejected (strict).
+// @env SEARCH_PARAM_MODE how unknown search parameters are treated: permissive ignores them, strict refuses them
 // @see .api.searchVec
 // @see components/dual-mode/README.md
 

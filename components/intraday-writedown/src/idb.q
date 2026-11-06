@@ -8,6 +8,9 @@
 // @param -idbDir {string} the staging directory the writedown RDB flushes to
 // @param -hdbDir {string} the HDB root, whose sym file enumerates the int-partitions
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env SCHEMA_DIR the schema directories, when -schemaDir is absent
 // @capability idb serves queries on today's flushed rows, the int-partitions not yet merged into the
 // HDB, and reloads them on .idb.reload
 // @see .idb.reload

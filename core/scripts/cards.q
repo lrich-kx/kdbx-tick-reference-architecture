@@ -21,14 +21,16 @@
 .card.dir:{[c] .needs.expand[.card.home;.card.C[`dirs] c]};
 
 // ---- the sources -------------------------------------------------------------------------------------------------
-// a file's header -> `over (its @fileoverview) `params (flag; type; meaning; what it needs)
+// a file's header -> `over (its @fileoverview) `params (flag; type; meaning; what it needs) `env (its @env settings)
 .card.F:(`symbol$())!();
 .card.file:{[f] if[(`$f) in key .card.F;:.card.F`$f];
   t:.qd.header f;
-  r:$[not 98h=type t;`over`params!("";());
+  r:$[not 98h=type t;`over`params`env!("";();`symbol$());
     [ty:t`tagType; v:.needs.val each t`lines; nd:first .needs.fromTags t;
-     `over`params!(" " sv trim each v where ty=`$"@fileoverview";.card.param[nd] each v where ty=`$"@param")]];
+     `over`params`env!(" " sv trim each v where ty=`$"@fileoverview";.card.param[nd] each v where ty=`$"@param";first .needs.envOf t)]];
   .card.F[`$f]:r; r};
+// the line naming the settings a file reads, or none
+.card.env:{[p] $[count p`env;(("Reads the settings ",(.card.ss p`env),".");"");()]};
 .card.param:{[nd;l] w:.needs.words l; ty:$[(1<count w)&"{"~first w 1;w 1;""];
   n:select from nd where arg~\:(first w) except "[]";
   (first w;-1_1_ty;" " sv (1+0<count ty)_w;$[count n;.card.need first n;""])};
@@ -83,6 +85,9 @@
     $[count m`requires;"Requires ",.card.ss m`requires;""];$[count m`modules;"KDB-X modules ",.card.ss m`modules;""];
     $[count m`catalog;"loads ",(.card.cs m`catalog)," in every process";""];$[count m`schemas;"adds the schemas in ",.card.cs m`schemas;""]);
   if[count mf;t:"; " sv mf; t[0]:upper t 0; l,:(t,".";"")];
+  cm:$[`common in key m;m`common;()];
+  if[count cm; ce:distinct raze {(.card.file .needs.abs[.card.home;x])`env} each cm;
+    l,:(("Every process loads its common files, ",(.card.cs cm),$[count ce;", which read the settings ",.card.ss ce;""],".");"")];
   rs:.card.roots where .card.has[;c] each .card.roots;
   l,:($[count rs;"In the root stacks ",(.card.cs string rs),".";"In no root stack."];"");
   if[count is:.card.inStack c; l,:("## In a stack";""),is,enlist ""];
@@ -108,7 +113,8 @@
   $[k in key .card.seen;l,:(("Same script and flags as ",(.card.c string .card.seen k)," above.");"");
     [.card.seen[k]:r`name;
      if[count p`over; l,:$[(ow=c)|null ow;(p`over;"");(("The script is ",(string ow),"'s; its card describes it."),"";"")]];
-     if[count p`params; l,:(.card.params p`params),enlist ""]]];
+     if[count p`params; l,:(.card.params p`params),enlist ""];
+     l,:.card.env p]];
   i:first .card.inst[c;r`name] where 0<count each .card.inst[c;r`name];
   l,:$[count i;("In ",(.card.c string i 0),$[(string i 0) like "own:*";" (",(.card.sname i 0),")";""],", ",(.card.c (i 1)`name)," runs:";"";"```";" " sv (i 1)`cmd;"```";"");
     [e:.card.err c; $[count e;("It is in no root stack, and the stack of core, ",(string c)," and what it requires is refused: ",e;"");("It is in no resolved stack.";"")]]];
@@ -133,7 +139,7 @@
   if[10h=type x`role; st:first .card.stacks c;
     if[not null st; v:((.card.S st)`env) `$1_x`role; l,:(("In ",(.card.c string st),", ",(1_x`role)," is ",$[count v;.card.c v;"empty"],".");"")]];
   if[count ad; l,:(("; " sv ad),".";"")];
-  l,:raze {[c;f] p:.card.file f; $[count p`params;$[count p`over;(p`over;"");()],(.card.params p`params),enlist "";count p`over;(p`over;"");()]}[c] each fs;
+  l,:raze {[c;f] p:.card.file f; ($[count p`params;$[count p`over;(p`over;"");()],(.card.params p`params),enlist "";count p`over;(p`over;"");()]),.card.env p}[c] each fs;
   l};
 .card.settings:{[c;d] if[0=count d;:()];
   g:.card.groups c; seen:raze {x[;0]} each g[;1];

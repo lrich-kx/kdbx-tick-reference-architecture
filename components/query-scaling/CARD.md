@@ -20,6 +20,8 @@ Provides `router`.
 
 The query router. Workers (QPs) register with it (.qr.register), each with the capabilities its HDB reports; the gateway sends it every request asynchronously (.qr.dispatch). It hands each request to an idle worker that can serve the target, round-robin, queues it when every such worker is busy, up to MAX_QUEUE_DEPTH, and rejects it when none can serve it. A worker reports completion (.qr.complete), which hands it the next queued request; a request whose worker goes away is queued again. A component says which capabilities a target needs in .qr.targetRequires. Extension files load after the definitions and before the timer starts.
 
+Reads the settings `RA_HOME`, `RA_CORE`, `MAX_QUEUE_DEPTH`.
+
 In `qs2`, `QR` runs:
 
 ```
@@ -41,6 +43,8 @@ The script is core's; its card describes it.
 | `[-role]` | symbol | leader (the default) saves the day and reloads the HDBs; follower clears its memory at end of day unless the tickerplant promotes it; any other value is a component's, whose extension file reassigns .rdb.eod |  |
 | `[-noPersist]` | long | 1: no end-of-day save |  |
 
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
+
 In `qs2`, `RDB_0` runs:
 
 ```
@@ -59,6 +63,8 @@ The script is core's; its card describes it.
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
 | `[-tpPort]` | long | the tickerplant to register with for end-of-day reloads; the HDB registers again when that connection drops | `tickerplant` (optional) |
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
+
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
 
 In `qs2`, `HDB_0` runs:
 
@@ -85,6 +91,8 @@ The query worker. It holds one connection to a peer of each tier it is given a -
 | `[-idbPort]` | long | the IDB's port, when the stack has one; any other catalog tier's -<tier>Port is read the same way | `idb` (optional) |
 | `[-idbHost]` | string | the IDB's host; localhost when absent |  |
 
+Reads the settings `RA_HOME`, `RA_CORE`.
+
 In `qs2`, `QP_0` runs:
 
 ```
@@ -102,6 +110,8 @@ The REST adapter. It serves the REST endpoints the files in -analyticsDir define
 | `-gwPort` | long | the gateway's port | `gateway` |
 | `[-gwHost]` | string | the gateway's host; localhost when absent |  |
 | `-analyticsDir` | string | the directory of REST analytics files (.q) |  |
+
+Reads the settings `RA_HOME`, `RA_CORE`.
 
 In `qs2`, `REST_GW_0` runs:
 

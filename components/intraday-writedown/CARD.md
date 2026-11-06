@@ -26,6 +26,8 @@ The intraday database. It loads the int-partitions the writedown RDB has flushed
 | `-hdbDir` | string | the HDB root, whose sym file enumerates the int-partitions |  |
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
 
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
+
 In `iw`, `IDB` runs:
 
 ```
@@ -46,6 +48,8 @@ The script is core's; its card describes it.
 | `[-schemaDir]` | string | the schema directories, read only when the tickerplant is unreachable; SCHEMA_DIR when absent |  |
 | `[-role]` | symbol | leader (the default) saves the day and reloads the HDBs; follower clears its memory at end of day unless the tickerplant promotes it; any other value is a component's, whose extension file reassigns .rdb.eod |  |
 | `[-noPersist]` | long | 1: no end-of-day save |  |
+
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
 
 In `iw`, `RDB` runs:
 

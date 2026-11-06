@@ -9,6 +9,9 @@
 // files load after the definitions and before the timer starts.
 // @capability router accepts requests from the gateway and dispatches each to one registered worker
 // that can serve its target, queueing or rejecting it when none is free
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env MAX_QUEUE_DEPTH the requests the router queues when every worker is busy
 // @see .qr.dispatch
 // @see components/query-scaling/README.md
 

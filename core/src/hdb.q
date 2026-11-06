@@ -11,6 +11,9 @@
 // again when that connection drops
 // @needs tickerplant
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env SCHEMA_DIR the schema directories, when -schemaDir is absent
 // @capability hdb serves queries on the partitioned history, and reloads it on .hdb.reload or
 // .hdb.refresh
 // @capability hdb-replica serves queries on the partitioned history as hdb does, a copy of the same

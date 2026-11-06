@@ -10,6 +10,13 @@
 // @param [-buildIndex] {long} 1: build or load the indexes and serve searches
 // @param [-vectorWriter] {long} 1: this HDB builds and persists the shared index (with -buildIndex 1)
 // @param -hdbDir {string} the HDB root; the index directory is <dirname hdbDir>/aiu/<procName>
+// @env AIU_LIB the AI utilities library (ai_utilities.q) to load
+// @env EMBED_DIMS the dimension of the stored vectors
+// @env EMBED_METRIC the dense index's distance metric: CS (cosine), L2 or IP
+// @env EMBED_HNSW_M the HNSW graph's degree; the library's default when empty
+// @env EMBED_HNSW_EFC the HNSW build's candidate list size; the library's default when empty
+// @env EMBED_HNSW_EFSEARCH the HNSW search's candidate list size; the library's default when empty
+// @env INDEX_PER_HDB 1 gives each vector HDB its own index instead of a link to the writer's
 // @see .hdb.search
 // @see components/dual-mode/README.md
 

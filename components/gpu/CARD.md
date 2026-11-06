@@ -20,6 +20,8 @@ Added to other components' roles, in load order.
 
 Adds GPU routing to dual-mode's search API: a .api.searchVec request that names the CAGRA index (CUVS_INDEX_NAME, cagra0 by default) goes out as the searchVecGpu target, which reaches only the GPU servers, since only a -cuvsServe HDB holds the graph in VRAM. It also checks the optional `searchParams dictionary against CAGRA's search-parameter keys and enums.
 
+Reads the settings `CUVS_INDEX_NAME`.
+
 ### `QR`: `components/gpu/src/qr-ext.q`
 
 Adds the searchVecGpu target to the router: it goes only to workers whose HDB reports both vectorCapable and cuvsCapable, the HNSW indexes and the resident CAGRA graph. The designation, not the index name, decides who serves it, so the GPU holds one copy of the graph per serving HDB.
@@ -35,6 +37,8 @@ Adds a GPU CAGRA index (kx.cuvs) over the vectors table to the HDB, a second den
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
 | `[-cuvsServe]` | long | 1: this HDB is a GPU server, which loads the graph and serves searches on it |  |
+
+Reads the settings `CUVS_ENABLE`, `CAGRA_INDEX_HOME`, `CUVS_GPU_ID`, `CUVS_INDEX_NAME`, `CUVS_BUILD_ALGO`, `CUVS_INS_BATCH`, `CUVS_GRAPH_DEGREE`, `CUVS_INT_GRAPH_DEGREE`, `CUVS_NN_DESCENT_NITER`, `EMBED_DIMS`.
 
 ### the instances in `$GPU_DESIGNATED_HDBS`
 

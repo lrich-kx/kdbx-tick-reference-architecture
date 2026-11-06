@@ -22,6 +22,8 @@
 // -<tier>Port is read the same way
 // @needs idb
 // @param [-idbHost] {string} the IDB's host; localhost when absent
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
 // @see .qp.execute
 // @see components/query-scaling/README.md
 

@@ -26,11 +26,14 @@ strs:{$[0=count x;();10h=type x;enlist x;str each x]};
 // The resolver leaves $RA_HOME symbolic; it becomes -raHome, where the target puts the repo
 rh:{ssr[ssr[x;"${RA_HOME}";raHome];"$RA_HOME";raHome]};
 envd:{$[99h=type x;(string key x)!rh each str each value x;()!()]};
+senv:envd doc`env;                                    // the stack's settings, as stack.env holds them
+// An instance's environment: the stack settings it reads (its `settings, from the @env in its files), then its
+// own env (RA_EXT_*, its role's and extensions' env), which wins. No other setting reaches its container.
+envOf:{[r] s:strs g[r;`settings;()]; s:s where s in key senv; (s!senv s),envd g[r;`env;()!()]};
 norm:{[r] `name`svc`port`after`env`cmd`expose`ready`mounts`image!(
-  str r`name; str g[r;`svc;ssr[lower str r`name;"_";"-"]]; $[(::)~p:g[r;`port;::];0N;"j"$p]; strs g[r;`after;()]; envd g[r;`env;()!()];
+  str r`name; str g[r;`svc;ssr[lower str r`name;"_";"-"]]; $[(::)~p:g[r;`port;::];0N;"j"$p]; strs g[r;`after;()]; envOf r;
   rh each strs g[r;`cmd;()]; str g[r;`expose;"internal"]; strs g[r;`ready;()]; rh each strs g[r;`mounts;()]; str g[r;`image;image])};   // an instance's own image, else -image
 svcs:norm each rows;
-senv:envd doc`env;                                    // stack-level settings; an instance's own env wins
 extras:strs g[doc;`extras;()];                        // -extra add-on directories, as absolute host paths
 nameToSvc:(svcs`name)!svcs`svc;
 out:{(`$":",outDir,"/",x) 0: y};
@@ -56,7 +59,7 @@ portsOf:{[r] p:string r`port; $[null r`port;();"public"~r`expose;("    ports:";"
 composeSvc:{[r]
   l:("  ",(r`svc),":";"    image: ",jq r`image;"    init: true";"    restart: on-failure";"    working_dir: ",jq raHome);
   if[count r`cmd;l,:enlist "    command: [",(", " sv jq each dollar each r`cmd),"]"];
-  e:(enlist["TZ"]!enlist "UTC"),senv,r`env;
+  e:(enlist["TZ"]!enlist "UTC"),r`env;
   l,:(enlist "    environment:"),{"      ",(jq x),": ",jq dollar y}'[key e;value e];
   if[count d:distinct r`after;
     l,:(enlist "    depends_on:"),raze {("      ",(nameToSvc x),":";"        condition: ",$[healthy x;"service_healthy";"service_started"])} each d];
@@ -73,7 +76,7 @@ renderCompose:{
 
 // ---- helm ----------------------------------------------------------------------------------------------
 // The chart is generic (render/helm); what it gets is values.json: the stack's rows with $RA_HOME relocated, the
-// stack env, the image, and the ConfigMaps. The image carries the repo; an instance's own files reach its pod as
+// stack's settings, the image, and the ConfigMaps. The image carries the repo; an instance's own files reach its pod as
 // ConfigMaps at the paths the contract names: each -extra directory it refers to, at its own path, and each
 // `mounts SRC[=DEST] at DEST, read-only. One ConfigMap per source, shared, each file a binaryData key. A source
 // over a ConfigMap's 1 MB is refused: build an image FROM the app image instead (ADDONS.md).
@@ -96,7 +99,9 @@ srcsOf:{[r] x:{(x;x)} each extrasOf r; m:{2#mnt x} each r`mounts;
 volsOf:{[r] f:srcsOf r; {[r;i;f] c:cm[r;f 0]; v:`name`configMap`mountPath`items!("f",string i;c`name;f 1;c`items);
   $[c`file;v,enlist[`subPath]!enlist c[`items;0;`path];v]}[r]'[til count f;f]};
 renderHelm:{
-  rs:{[r;n] r[`cmd]:n`cmd; r[`env]:symk n`env; if[count v:$[inImage;();volsOf n];r[`files]:v]; r}'[rows;svcs];
+  // each value once: the stack's settings in `env, each instance's own env in its row, and the names of the
+  // settings it reads in its `settings, which the chart looks up (render/helm/templates/_helpers.tpl)
+  rs:{[r;n] r[`cmd]:n`cmd; r[`env]:symk envd g[r;`env;()!()]; if[count v:$[inImage;();volsOf n];r[`files]:v]; r}'[rows;svcs];
   out["values.json";enlist .j.j `image`raHome`dataDir`env`configMaps`instances!(image;raHome;dataDir;symk senv;cms;rs)];
   f:string .z.f; -1 "helm: helm install ",prefix," ",($[any f="/";(last where f="/")#f;"."]),"/render/helm -f ",outDir,"/values.json"};
 

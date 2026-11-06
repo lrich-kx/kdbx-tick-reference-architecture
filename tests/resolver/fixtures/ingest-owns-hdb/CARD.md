@@ -21,6 +21,8 @@ The script is core's; its card describes it.
 | `[-role]` | symbol | leader (the default) saves the day and reloads the HDBs; follower clears its memory at end of day unless the tickerplant promotes it; any other value is a component's, whose extension file reassigns .rdb.eod |  |
 | `[-noPersist]` | long | 1: no end-of-day save |  |
 
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
+
 In `own:ingest-owns-hdb` (core, ngest-owns-hdb and what it requires; no root stack has it), `RDB` runs:
 
 ```

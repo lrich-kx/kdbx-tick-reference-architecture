@@ -77,8 +77,18 @@ take their defaults.
 | `pair` | Only the match with my index (a scaled worker and its partner) |
 | `nowait` | Start without waiting for the matches. By default an instance starts after them |
 
-**Generate them.** After you edit an `@param` or `@needs`, run `core/scripts/catalog.sh <your dir>`: it
-writes `needs.q` beside your `component.q`, and the resolver refuses a stale one.
+**A file names the settings it reads.** A file that reads a setting with `getenv` says so with an `@env`
+line in its header, beside the `@param`s. A container gets only the settings its files name, so a setting a
+file reads without an `@env` is missing on Compose and Helm (the lint refuses it). Name a setting that
+something the file loads reads too, such as q itself or a Python library:
+
+```q
+// @env PROBE_COLOUR the colour every probe line is printed in
+// @env HF_HUB_OFFLINE read by the transformers library this file loads: 1 uses only cached models
+```
+
+**Generate them.** After you edit an `@param`, `@needs` or `@env`, run `core/scripts/catalog.sh <your dir>`:
+it writes `needs.q` beside your `component.q`, and the resolver refuses a stale one.
 
 **Need or registration.** A need is fixed when the stack resolves; a process that can join a running stack registers itself instead (see [Registration](#registration)).
 
@@ -104,7 +114,7 @@ environment of whatever runs the resolver.
 
 **Inside an extension file.** It runs in the instance's process after the role's script, so the role's
 functions already exist; on the GW, so do the analytics `-analyticsDir` loaded. Read your own arguments
-with `.Q.opt .z.x`, and your settings with `getenv`. To wrap a function of any rank, so that a check runs
+with `.Q.opt .z.x`, and your settings with `getenv`, each named by an `@env`. To wrap a function of any rank, so that a check runs
 before it, make the wrapper variadic with `(')[f;enlist]`; write it that way round, because an expression
 starting `'[` parses as a signal:
 
@@ -233,6 +243,11 @@ fills needs, binds extensions, validates and writes its outputs. It starts nothi
 
 Every declared name is a runtime setting, written with its value to `stack.env` and `stack.json`'s `env`
 when non-empty. `-show settings` prints `setting value source` (`env`, a component, `-scale`, `resolver`).
+Most settings only fill command lines (`"$HDB_DIR"`), which the resolver expands; a process reads few
+itself. An instance's `settings` are those it reads: the `@env` of its script, its extension files, every
+catalog file and core's common files (`.comp.common`, the files `core/utils/main.q` loads), kept when set.
+Compose and Helm give a container only these (about 12 of the 50-odd in a stack), plus its own `env`. The
+bash runner's processes inherit the whole `stack.env`, as the tools beside a stack do (`stack.sh env`).
 
 ### Rules beyond the column tables
 
@@ -288,7 +303,8 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
 - `stack.env`: `K=V` for every runtime setting. `stack.modules`: the declared KDB-X modules.
 - `stack.json`: `instances`, `env`, `capabilities`, `hostMode`, `components`, `modules`, `extras`. Each instance
   has `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
-  `provides writes mounts ready resources placement` when set. Renderers read only this.
+  `settings provides writes mounts ready resources placement` when set (`settings`: the names of the stack's
+  settings it reads, whose values are in `env`). Renderers read only this.
   `capabilities` is the capability map, one entry per capability: `capability providers neededBy external
   meaning note`. `neededBy` is `INSTANCE -flag`; `external` is true when an exposed (loopback or public)
   instance provides it; `meaning` is the `@capability` in a providing role's file, read from its header in
@@ -303,17 +319,22 @@ reading no `needs.q`, for the catalog step and the qdoc lint.
 `core/scripts/catalog.sh [-check] [add-on-dir ...]` is the catalog step. It saves the contract, then
 `core/scripts/generate.q` reads the qdoc header of every role's script and extension file with a qdoc parser
 (`core/scripts/qdoc.q`: `kx.qdocparser` when it is on the module path, else `kx.ax`; `RA_QDOC=qdocparser` or
-`RA_QDOC=ax` forces one, and the catalog step prints which it used) and writes the needs they declare to
-`needs.q` beside each `component.q`:
-`.comp.needs`, the table the resolver reads, and `.comp.needsFrom`, the files it came from with an md5 of
-each one's header. A component whose files declare no `@needs` has none. With no directory it covers every
+`RA_QDOC=ax` forces one, and the catalog step prints which it used), and of every catalog file and common
+file, and writes what they declare to `needs.q` beside each `component.q`:
+`.comp.needs`, the table the resolver reads; `.comp.env`, each of the component's own files that names
+settings with `@env`, with those settings; and `.comp.needsFrom`, the files they came from with an md5 of
+each one's header. A component whose files declare neither has no `needs.q`. With no directory it covers every
 component in the repo; with directories, those add-ons. `-check` writes nothing and fails when anything
 differs. The rows come in role order, each role's script then its extension files in row order, each file's
-`@needs` in its order.
+`@needs` in its order. A need belongs to a role, so a component that borrows another's script records that
+script's `@needs` as its own; a file's settings are the same whoever loads it, so only the component whose
+directory holds the file records its `@env`. A catalog or common file belongs to no role and may not declare
+`@needs`.
 
 The resolver never parses: it loads `needs.q` and refuses it when a recorded file is no longer the
-component's, when a header's md5 differs, or when another of its files mentions `@needs`, naming the
-component and saying to run the catalog step. A component.q that sets `.comp.needs` itself is refused.
+component's, when a header's md5 differs, or when another of its files declares `@needs` (or, in its own
+directory, `@env`), naming the component and saying to run the catalog step. A component.q that sets
+`.comp.needs` or `.comp.env` itself is refused, as is one other than core that sets `.comp.common`.
 `core/scripts/needs.q` holds the reading (`.needs.build`, which takes the parser as an argument), the
 rendering and the check, in plain q.
 
@@ -348,6 +369,7 @@ stays in the contract, so a header has no usage line and doesn't say who connect
 | `@param -flag {type} meaning` | One per flag the file reads; `[-flag]` when it is optional, `{type[]}` for a list |
 | `@needs <capability> [pair] [nowait]` | Directly below the `@param` of a flag that providers' ports fill (see [the page you need](#the-page-you-need)) |
 | `@capability <name> <meaning>` | What a capability the role provides means, written once in the repo |
+| `@env <SETTING> <meaning>` | A setting the file reads from the environment, or that something it loads reads (q's `SSL_*`, a Python library's variables). Also in the headers of catalog files and core's common files, which have no `@kind`. No default: that is the setting's `.comp.defaults` |
 | `@see` | A file in the repo, or a q name |
 
 An extension point gets standard qdoc on its definition (`@kind function` or `data`, `@name`, `@fileoverview`,
@@ -357,8 +379,10 @@ to a role, through its args, needs or extension rows, has an `@param` in the rol
 extension files; every `@param` flag is read by its file (a `-<tier>Port` or `-<tier>Host` may be read by a name
 the file builds); every `@see` names something that exists; every capability in their `provides` has an
 `@capability` in a file of a role that provides it; every `@needs` is directly below a flag's `@param` and well
-formed; every capability an `@needs` names is provided by some role. q's one-letter options and `-procName`
-need no `@param`.
+formed; every capability an `@needs` names is provided by some role; in each script, extension file, catalog
+file and common file that calls `getenv`, every declared setting its code names (`` `NAME ``) has an `@env`, and
+every `@env` names a declared setting (an `@env` the code doesn't visibly read is allowed, for q's and a
+library's own variables). q's one-letter options and `-procName` need no `@param`.
 
 Each component's README opens with a fixed section, its first `##` heading, which the lint also checks and the
 component cards read:
@@ -381,7 +405,7 @@ to change. It refuses: an unknown column; a table that is not a table; a lambda 
 `.comp.defaults` that is not a dictionary, a default that is neither a string nor a function, or a function
 that fails or returns no string; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
-is not a number; a bad `port`; a hand-written `.comp.needs`; a stale `needs.q`; a need without `arg` or
+is not a number; a bad `port`; a hand-written `.comp.needs` or `.comp.env`; a `.comp.common` outside core; a stale `needs.q`; a need without `arg` or
 `provides`; a need nothing provides (not optional); several matches for a need that takes one; two extensions setting one column on one instance; two instances on one
 port; two instances writing one directory; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
 for each.
@@ -394,8 +418,8 @@ for each.
 | Target | Output |
 |---|---|
 | Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`) |
-| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from `stack.env` and ENV; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, licence and data volume |
-| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; readiness from `ready`; each Deployment's image from the instance's, else `-image`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, licence and data volume |
+| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
 
 Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
 Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). Helm's
@@ -469,9 +493,10 @@ nothing that keeps running is restarted unless its own row changed.
 | Compose | Resolve with the new value, render, `docker compose up -d --remove-orphans`: Compose starts the new services, removes the old ones and recreates any whose definition changed |
 | Helm | Resolve with the new value, render, `helm upgrade <release> core/scripts/render/helm -f values.json`: Deployments added and deleted, unchanged pods left running |
 
-A setting a computed default reads (dual-mode's `DM_VECTOR_HDBS` reads `RA_SCALE`) is in every service's
-environment on Compose and Helm, so a change to it recreates every service there; the bash runner restarts
-only instances whose own row changed. When a worker goes away, the QR puts the request it was executing back
+A container's environment holds only the settings its files read (`@env`), and `RA_SCALE` and the settings
+computed from it (dual-mode's `DM_VECTOR_HDBS`) are read by the resolver, not by a process, so scaling iw-qs3-dm
+from 2 to 3 adds three services on Compose and changes none of the 16 already there; the bash runner, likewise,
+restarts only instances whose own row changed. When a worker goes away, the QR puts the request it was executing back
 on its queue for another worker. `tests/resolver/scale-live.sh bash|compose|helm` scales iw-qs2 from 2 to 3
 and back to 1 under a query load and checks the registrations and an end of day.
 

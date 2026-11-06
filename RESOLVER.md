@@ -35,7 +35,7 @@ conditions and predicates. They worked, but reading one meant reading code, and 
 at a glance. Tables are what a q developer expects:
 - **One file, two tables, and needs in the source.** `.comp.roles` and `.comp.extend`, one row per line,
   plus a defaults dictionary and a list of catalog files. The third table, `.comp.needs`, is generated into
-  `needs.q` from the `@needs` in the scripts' qdoc (see below).
+  `needs.q` from the `@needs` in the scripts' qdoc (see below), with `.comp.env` from their `@env`.
 - **Two verbs.** Add a role (a row), or extend one (a row naming it, whose files load after its script, in
   component order). The GW has five extensions from different components, and their order matters, so
   order is the rule, not stages.
@@ -71,6 +71,24 @@ The resolver doesn't parse qdoc. The catalog step (`core/scripts/catalog.sh`) pa
 from; the resolver refuses a stale one. Wiring changes show in review as a diff of `needs.q`. The reading is
 one function, `.needs.build` in `core/scripts/needs.q`, given the parser as an argument, so the resolver can
 call it itself once a plain-q parser is fast enough, and the generated file goes.
+
+## Settings in the source
+
+Every container used to get every setting: 52 of them, on each of a stack's 16 services, because nothing said
+which ones a process reads. Most never reach a process as environment at all. Ports, directories and timers
+fill command lines (`"$HDB_DIR"`), which the resolver expands, and `RA_SCALE` and the settings computed from
+it are read only by the resolver. So a file that reads a setting says so, as `@env <SETTING> <meaning>` in
+its header, the way it says which flags it reads; the catalog step compiles the lines into `needs.q` beside
+the needs, and an instance's environment is the settings its files name. On iw-qs3-dm at scale 2 that is 10
+to 16 settings an instance, 196 environment entries where there were 858, and scaling it no longer changes a
+running service's definition.
+
+No load graph is declared: every role's script loads `core/utils/main.q`, which loads the same utilities,
+so core lists them once (`.comp.common`), and an instance's files are its script, its extension files, the
+catalog files and those. The lint refuses a file that reads a declared setting without an `@env`, the one
+mistake that would only show in a container; it accepts an `@env` it can't see read, for the variables q and
+Python libraries read. An `@env` has no default: a setting's default is its `.comp.defaults` entry, owned by
+the first component to declare it, and a second place to write one would be a second value to disagree with.
 
 ## Fixed needs, registered peers
 
@@ -132,9 +150,10 @@ These are limits of the q application or of the model's scope:
 - **No shard routing in the GW, and `qp.q` takes one `-gwPort`.**
 - **`components/gpu` bundles the GPU runtime with the CAGRA index**; the `gpu-runtime` fixture shows the
   split.
-- **Scaling re-resolves the whole stack.** `stack.sh scale` and a re-render apply the difference, but a
-  setting that a computed default reads changes every service's environment on Compose and Helm, so it
-  recreates them all. Elastic registration with the GW is out of scope.
+- **Scaling re-resolves the whole stack.** `stack.sh scale` and a re-render apply the difference: only
+  instances whose row changed restart. Elastic registration with the GW is out of scope.
+- **The bash runner's processes inherit the whole `stack.env`**, so a missing `@env` shows only on Compose
+  and Helm; the lint is what catches it.
 - **Not started by the stack:** the MCP server (not q; `mcp.sh start` on the bash runner, its own
   `compose.yaml` including the rendered project on Compose, `k8s/mcp.yaml` beside the chart) and the batch loader
   (`batch-load.sh`, run on demand).

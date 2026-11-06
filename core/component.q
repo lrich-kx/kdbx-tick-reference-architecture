@@ -41,8 +41,9 @@
 .comp.defaults[`QUERY_TIMEOUT]:"60";                                        // -T on RDB and HDB, seconds
 .comp.defaults[`REALTIME_PERSIST]:"1";                                      // 0 = ephemeral: no tplog, no end-of-day save
 // Transport and observability (opt-in). q and core/utils/tls.q read the TLS files from the environment; they are
-// settings so that the resolver carries them to every process on Compose and Helm too, where only settings reach
-// a container (core/scripts/makeCerts.sh writes a set; on Compose the paths must be ones the containers see).
+// settings, and tls.q's @env names them, so that every process gets them on Compose and Helm too, where a
+// container gets only the settings its files name (core/scripts/makeCerts.sh writes a set; on Compose the paths
+// must be ones the containers see).
 .comp.defaults[`TLS_MODE]:"0";                                              // 0 plaintext, 1 mixed, 2 TLS-only (-E); core/utils/tls.q
 .comp.defaults[`TLS_HOST]:"";                                               // pins every tcps:// target to one name (tls.q)
 .comp.defaults[`SSL_CERT_FILE]:"";                                          // this process's certificate, when it listens with TLS
@@ -53,6 +54,11 @@
 // On (1) when REALTIME_PERSIST is 0: the TP and RDBs then take -noPersist 1. (TLS_MODE, when not 0, is -E on
 // every process; the resolver adds it.)
 .comp.defaults[`NO_PERSIST]:{[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"1";""]};
+
+// The files core/utils/main.q loads into every process, which every role's script loads first. Their @env lines
+// name the settings every instance reads (core/scripts/needs.q); only core lists common files.
+.comp.common:("core/utils/main.q";"core/utils/timer.q";"core/utils/hooks.q";"core/utils/logging.q";
+  "core/utils/tls.q";"core/utils/metrics.q";"core/utils/catalog.q");
 
 // The GW serves REST itself; query-scaling, which brings REST adapters, extends it with -noRest 1.
 .comp.roles:flip `name`script`port`args`provides`writes`expose!flip (

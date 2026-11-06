@@ -20,6 +20,8 @@ Added to other components' roles, in load order.
 
 Adds the search API to the gateway, on top of query-api's .api: .api.searchVec (dense), .api.searchTokens (sparse, BM25), .api.listIndexes and .api.searchConfig. It registers the search targets and marks the vectors table's heavy columns (.api.heavyCols). With the core's synchronous dispatch a search target goes to the hdb tier as (`.hdb.search;params); with query-scaling attached it goes to a vector-capable worker. SEARCH_PARAM_MODE decides whether a missing table or index is filled in (permissive) or rejected (strict).
 
+Reads the settings `SEARCH_PARAM_MODE`.
+
 ### `BATCH`: `components/dual-mode/src/batch-ext.q`
 
 Adds cell parsers to the bulk loader for the vectors table's nested columns, which arrive from a CSV as strings: space-separated floats for the dense vector, "id:count id:count ..." for the sparse token bag.
@@ -41,6 +43,8 @@ Adds the vector indexes to the HDB: a dense (HNSW) and a lexical (BM25) index ov
 | `[-buildIndex]` | long | 1: build or load the indexes and serve searches |  |
 | `[-vectorWriter]` | long | 1: this HDB builds and persists the shared index (with -buildIndex 1) |  |
 | `-hdbDir` | string | the HDB root; the index directory is <dirname hdbDir>/aiu/<procName> |  |
+
+Reads the settings `AIU_LIB`, `EMBED_DIMS`, `EMBED_METRIC`, `EMBED_HNSW_M`, `EMBED_HNSW_EFC`, `EMBED_HNSW_EFSEARCH`, `INDEX_PER_HDB`.
 
 ### the instances in `$DM_VECTOR_HDBS`
 

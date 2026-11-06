@@ -95,10 +95,12 @@
 .res.semver:{[v] p:"." vs v; (3=count p)&all {(0<count x)&all x in .Q.n} each p};
 // load one component.q, check its core version, take its tables; returns its .comp.requires
 .res.loadc:{[c;f;dir;core]
-  .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:.comp.schemas:();
-  .comp.roles:.comp.needs:.comp.extend:.comp.needsFrom:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
+  .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:.comp.schemas:.comp.common:();
+  .comp.roles:.comp.needs:.comp.extend:.comp.needsFrom:.comp.env:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
   .comp.dir:dir; .res.ld f;
   if[not ()~.comp.needs;.res.fail "component ",(.res.s c),": ",f," sets .comp.needs, but needs come from the scripts now: put each one as an @needs line right below its flag's @param, in the script or extension file that reads the flag, and run core/scripts/catalog.sh"];
+  if[not ()~.comp.env;.res.fail "component ",(.res.s c),": ",f," sets .comp.env, but the settings a process reads come from its files: put an @env line in the header of the file that reads each one, and run core/scripts/catalog.sh"];
+  if[(not ()~.comp.common)&not c~`core;.res.fail "component ",(.res.s c),": ",f," sets .comp.common, which only core does (the files core/utils/main.q loads); list a file every process loads in .comp.catalog"];
   if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name];
   cc:.res.s .comp.core;
   if[not .res.semver cc;.res.fail "component ",(string c),": ",f," lacks a semver .comp.core:\"x.y.z\" (the core it was written against)"];
@@ -109,23 +111,31 @@
     .res.fail "component ",(string c),", .comp.defaults ",(string first key[d] b),": a default is a string or a niladic function; write it as \"",(.res.s d first key[d] b),"\""];
   sd:.res.strs .comp.schemas; if[count b:where not {(type key hsym `$x)~11h} each {$["/"=first x;x;.res.home,"/",x]} each sd;
     .res.fail "component ",(string c),", .comp.schemas row ",(string first b)," (",(sd first b),"): not a directory; name one relative to the repo root, or absolute (.comp.dir,\"/schemas\")"];
-  .res.man[c]:`requires`modules`dir`defaults`catalog`schemas!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog;
-    {$["/"=first x;x;"$RA_HOME/",x]} each sd);
-  // its needs: the generated needs.q beside component.q, refused when a header it was read from has changed
+  .res.man[c]:`requires`modules`dir`defaults`catalog`schemas`common!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog;
+    {$["/"=first x;x;"$RA_HOME/",x]} each sd;.res.strs .comp.common);
+  // its needs and settings: the generated needs.q beside component.q, refused when a header it was read from has changed
   rt:.res.table[c;`roles;.comp.roles]; xt:.res.table[c;`extend;.comp.extend];
   if[not .res.contractOnly;.res.needs[c;dir;rt;xt]];
+  .res.common,:{.needs.abs[.res.home;x]} each .res.strs .comp.common;
   // (not ,: which, on a table, insists the new rows have the old rows' column types)
   .res.TABS:.res.TABS,'(rt;.res.table[c;`needs;.comp.needs];xt);
   .res.cat,:.res.strs .comp.catalog;
   .res.mods:distinct .res.mods,.res.syms .comp.modules;
   (c;.res.syms .comp.requires)};
-// a component's generated needs (core/scripts/needs.q): load its needs.q, if any, and check it is current
+// a component's generated needs and settings (core/scripts/needs.q): load its needs.q, if any, check it is current,
+// and record the settings each of its files reads (.res.envf: a file's absolute path -> its @env settings)
 .res.contractOnly:0b;
+.res.envf:(enlist `)!enlist `symbol$(); .res.common:();
 .res.needs:{[c;dir;rt;xt]
   d:.needs.expand[.res.home;dir]; nf:d,"/needs.q";
   if[.res.exists nf;.res.ld nf];
-  p:.needs.stale[.res.home;dir;.needs.srcs[.res.home;rt;xt];.comp.needsFrom];
-  if[count p;.res.fail "component ",(string c),": ",p,"; run core/scripts/catalog.sh",$[dir like "$RA_HOME*";"";" ",dir]," to regenerate its needs.q"]};
+  S:.needs.srcs[.res.home;rt;xt],.needs.every[.res.home;.res.strs .comp.catalog;.res.strs .comp.common];
+  p:.needs.stale[.res.home;dir;S;.comp.needsFrom];
+  if[count p;.res.fail "component ",(string c),": ",p,"; run core/scripts/catalog.sh",$[dir like "$RA_HOME*";"";" ",dir]," to regenerate its needs.q"];
+  if[98h=type .comp.env;{[dir;r] .res.envf[`$.needs.unrec[.res.home;dir;r`file]]:(),r`settings}[dir] each .comp.env]};
+// the settings an instance reads: those its script, its extension files, the catalog files and core's common files name
+.res.reads:{[scr;ld] fs:`$distinct (.needs.abs[.res.home] each enlist[scr],ld,.res.cat),.res.common;
+  distinct raze .res.envf fs where fs in key .res.envf};
 .res.addc:{[home;core;c]
   if[c in .res.comps,key .res.man;:(::)];
   f:home,"/components/",(string c),"/component.q";
@@ -224,7 +234,7 @@
   cmd:("q";scr),$[count me`token;("-p";me`token);()],.res.items[r`args],(nf 0),(raze .res.items each .res.X[`args] xk),
     ("-s";sf),$[.res.on`TLS_MODE;("-E";.res.env`TLS_MODE);()],("-procName";nm);
   wt:.res.I[`name] asc distinct (nf 1) except i;
-  `cmd`wait`env`from`load!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld)};
+  `cmd`wait`env`from`load`settings!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld;.res.reads[r`script;ld])};
 
 // ---- the capability map (-show capabilities, and stack.json's capabilities) ------------------------------
 .res.W:(); .res.repl:();                                                 // each need's matches; each replacement
@@ -342,8 +352,8 @@
   ord:.res.order res;
   // the resolved stack: one row per instance, in start order, with the deployment columns after overrides
   ov:{[c] {[c;i] o:.res.ob[c;i]; $[not null o;.res.X[c] o;c in cols .res.R;.res.R[c] .res.I[`r] i;()]}[c] each til count .res.I} each .res.OV;
-  T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`provides`writes!
-    (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;
+  T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`settings`provides`writes!
+    (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;res`settings;
      .res.I`provides;.res.R[`writes] .res.I`r);
   T:(T,(.res.OV except `expose)!ov 0 1 3 4 5)@\:ord;
   .res.T:T;
@@ -358,9 +368,9 @@
   system "mkdir -p \"",od,"\"";
   .res.wr[od,"/stack.tsv";"\t" sv' flip (string T`name;T`port;US sv' string T`wait;{.res.US sv {(string x),"=",y}'[key x;value x]} each T`env;US sv' T`cmd;
     {.res.US sv .res.s each .res.xpv x} each T`ready)];                 // READY: kind and value, $VAR expanded
-  // The stack's runtime settings: every name a .comp.defaults declares. q processes read
-  // several with getenv (PROCESS_LOG_DIR, LOG_LEVEL, CATALOG_FILE, ...), so a target that does not inherit a
-  // shell, such as a container, gets them from here. $RA_HOME in a value is still symbolic.
+  // The stack's runtime settings: every name a .comp.defaults declares, set. stack.env holds them all, for the
+  // bash runner and the tools that run beside a stack; each instance's `settings (in stack.json) are the ones
+  // its files name with @env, which is all a renderer gives its container. $RA_HOME in a value is still symbolic.
   rv:.res.decl where 0<count each .res.env each .res.decl;
   // An extension of a name no instance has is for a tool run on demand beside the stack (BATCH, run by
   // batch-load.sh): stack.env carries its RA_EXT_<NAME>, and RA_EXT_ALL, which `stack.sh env` hands the tool.
@@ -371,11 +381,12 @@
   .res.wr[od,"/stack.env";({(string x),"=",.res.env x} each rv),te];
   // KDB-X modules the components declare: checked by whatever runs the stack, on the host that runs it
   .res.wr[od,"/stack.modules";string .res.mods];
-  js:{[T;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!
+  js:{[T;rv;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!
       (r`name;r`role;$[count r`port;"J"$r`port;0N];r`token;.res.svc r`name;r`expose;r`from;r`load;r`wait;r`env;r`cmd);
     if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
+    if[count s:rv inter r`settings;d[`settings]:s];                      // the stack's settings it reads, in stack.env order
     p:`provides`writes`mounts`ready`resources`placement`image; p:p where 0<count each r p;
-    .j.j d,p!.res.xpv each r p}[T] each til count T`name;
+    .j.j d,p!.res.xpv each r p}[T;rv] each til count T`name;
   top:"{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
     ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
   .res.wr[od,"/stack.json";enlist top];};

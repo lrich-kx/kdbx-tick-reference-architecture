@@ -22,7 +22,12 @@
 //      text. A component in the repo must have a README; an add-on's is checked when it has one.
 //   6. every @needs sits directly below the @param of the flag it fills, and is well formed (core/scripts/needs.q
 //      reads it, as the catalog step does to generate needs.q);
-//   7. every capability an @needs names is provided by some role in the contract.
+//   7. every capability an @needs names is provided by some role in the contract;
+//   8. in each of their scripts, extension files, catalog files and core's common files that calls getenv, every
+//      setting the code names (`NAME, a name some .comp.defaults declares, or RA_SCALE, S_FLAG, RA_COMPONENTS)
+//      has an @env in that file's header, since an instance's environment is only the settings its files name;
+//      and every @env names a declared setting. An @env the code doesn't visibly read is allowed: q itself reads
+//      SSL_*, and a Python library its own variables.
 // One-letter flags are q's own options (-p, -T, -s, -E) and -procName is the resolver's, read by core/utils/main.q,
 // so neither needs an @param. Exits 0, or 1 after printing "doclint: <file>: <problem>" for each problem.
 
@@ -89,12 +94,17 @@ system "l ",.lint.here,"/needs.q";                                         // th
   c:get hsym `$first a`contract;
   .lint.R:c`roles; .lint.X:c`extend;
   .lint.D:$[`dirs in key c;c`dirs;(`symbol$())!()];
+  .lint.M:$[`man in key c;c`man;(`symbol$())!()];
   // the needs, read from the sources as the catalog step reads them (a contract saved with -contract has none)
-  .lint.N:raze {[x] b:.needs.build[.qd.header;.lint.home;.lint.D x;.needs.srcs[.lint.home;select from .lint.R where comp=x;select from .lint.X where comp=x]];
+  .lint.N:raze {[x] m:.lint.M x;
+    S:.needs.srcs[.lint.home;select from .lint.R where comp=x;select from .lint.X where comp=x],.needs.every[.lint.home;m`catalog;m`common];
+    b:.needs.build[.qd.header;.lint.home;.lint.D x;S];
     .lint.ne[x]:b`errors; update comp:x from b`needs} each key .lint.D;
   conv:$[`components in key a;`$"," vs first a`components;distinct (key .lint.D),(.lint.R`comp),(.lint.N`comp),.lint.X`comp];
   R:select from .lint.R where comp in conv; N:select from .lint.N where comp in conv; X:select from .lint.X where comp in conv;
   files:distinct (.lint.rel each R`script),.lint.rel each raze .lint.paths each X`load;
+  // the files every process loads: each component's catalog files, and core's common files
+  every:distinct .lint.rel each raze {m:.lint.M x; .needs.abs[.lint.home] each (m`catalog),m`common} each conv where conv in key .lint.M;
 
   // 0. a header on each file
   {[f] p:.lint.parse f;
@@ -140,6 +150,15 @@ system "l ",.lint.here,"/needs.q";                                         // th
   {[pv;n] if[not (n`provides) in pv;
     .lint.err[.lint.rel .needs.unrec[.lint.home;.lint.D n`comp;n`file];"@needs ",(string n`provides)," on ",(n`arg),": no role in the catalog provides ",(string n`provides),"; name a capability a role provides, or add the role that provides it"]]}[pv] each N;
 
+  // 8. every setting a file reads has an @env, and every @env names a setting
+  decl:distinct (raze {key x`defaults} each value .lint.M),`RA_SCALE`S_FLAG`RA_COMPONENTS;
+  {[decl;f] p:.lint.parse f; if[not p`ok;:()];
+    ev:first .needs.envOf p`header;
+    {[f;s] .lint.err[f;"@env ",(string s)," names no setting: no .comp.defaults declares it; declare it, or drop the line"]}[f] each ev where not ev in decl;
+    if[not any {0<count x ss "getenv"} each p`code;:()];
+    rd:decl where .lint.mentions[p`code] each string decl;
+    {[f;s] .lint.err[f;"reads the setting ",(string s)," but its header has no @env ",(string s),", so no container would get it; add // @env ",(string s)," <what it is>"]}[f] each rd where not rd in ev}[decl] each distinct files,every;
+
   // 5. the README's opening section
   // with no -components, also every component directory the contract leaves out (_template, deploy)
   rd:$[`components in key a;();{"$RA_HOME/",x} each (count .lint.home,"/")_/:-12_/:system "ls -d '",.lint.home,"'/components/*/component.q"];
@@ -147,7 +166,7 @@ system "l ",.lint.here,"/needs.q";                                         // th
   .lint.readme each rd;
 
   if[count .lint.errs; -2 each "doclint: ",/:distinct .lint.errs; exit 1];
-  -1 "PASS doclint (",(string .qd.parser),"): ",(string count files)," files of ",(", " sv string conv),", ",(string count caps)," capabilities, ",(string count rd)," READMEs";
+  -1 "PASS doclint (",(string .qd.parser),"): ",(string count files)," files of ",(", " sv string conv),", ",(string count every)," loaded by every process, ",(string count caps)," capabilities, ",(string count rd)," READMEs";
   exit 0};
 
 // a component's README: its first ## heading is .lint.H, whose section holds the .lint.B bullets in order

@@ -4,6 +4,7 @@
 // CAGRA index (CUVS_INDEX_NAME, cagra0 by default) goes out as the searchVecGpu target, which reaches
 // only the GPU servers, since only a -cuvsServe HDB holds the graph in VRAM. It also checks the optional
 // `searchParams dictionary against CAGRA's search-parameter keys and enums.
+// @env CUVS_INDEX_NAME the name a request selects the GPU index by
 // @see .api.searchTargetFor
 // @see components/gpu/README.md
 

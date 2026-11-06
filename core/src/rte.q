@@ -13,6 +13,10 @@
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
 // @param [-enrichFile] {string} a q file of enrichments, loaded before the raw/final pairing;
 // RTE_ENRICH_FILE when absent
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env SCHEMA_DIR the schema directories, when -schemaDir is absent
+// @env RTE_ENRICH_FILE the enrichments file, when -enrichFile is absent
 // @see .rte.addEnrichment
 // @see samples/enrichments/enrich-sample.q
 

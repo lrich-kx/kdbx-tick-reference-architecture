@@ -11,6 +11,8 @@
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @param -fhDir {string} the directory of publisher files (.q)
 // @param [-fhTimer] {long} the publish interval in milliseconds; 60000 when absent or unparseable
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
 // @see .fh.publishers
 // @see samples/data/fh-analytics
 

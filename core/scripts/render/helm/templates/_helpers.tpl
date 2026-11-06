@@ -45,7 +45,15 @@ containers:
 {{- end }}
 {{- end }}
     env:
-{{- range $k, $v := merge (deepCopy ($i.env | default dict)) ($root.Values.env | default dict) }}
+{{- /* the stack settings its files read (its `settings, from their @env), then its own env, which wins */}}
+{{- $own := $i.env | default dict }}
+{{- range $k := ($i.settings | default list) }}
+{{- if and (hasKey $root.Values.env $k) (not (hasKey $own $k)) }}
+      - name: {{ $k | quote }}
+        value: {{ include "ra.home" (dict "s" (toString (index $root.Values.env $k)) "root" $root) | quote }}
+{{- end }}
+{{- end }}
+{{- range $k, $v := $own }}
       - name: {{ $k | quote }}
         value: {{ include "ra.home" (dict "s" (toString $v) "root" $root) | quote }}
 {{- end }}

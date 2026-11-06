@@ -17,6 +17,20 @@
 // @param -gwPort {long} the gateway's port, for searches; GW_PORT when absent
 // @needs gateway
 // @param [-gwHost] {string} the gateway's host; localhost when absent
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env HDB_DIR the HDB root, when -hdbDir is absent
+// @env SCHEMA_DIR the schema directories, when -schemaDir is absent
+// @env GW_PORT the gateway's port, when -gwPort is absent
+// @env HDB_PORT the HDB's port, for a reload when no tickerplant lists the HDBs
+// @env EMBED_MODEL the embedding model whose tokenizer splits the documents; dense-only when empty
+// @env EMBED_DIMS the dimension of the vectors it writes
+// @env EMBED_METRIC the distance metric the vectors are written for
+// @env INGEST_TOKENIZE 0 writes no token bags
+// @env INGEST_PYTHON the Python whose pykx and transformers the tokenizer loads
+// @env PYKX_Q pykx.q, when it is not found through INGEST_PYTHON
+// @env HF_HUB_OFFLINE read by the transformers library the tokenizer loads: 1 uses only cached models
+// @env TRANSFORMERS_OFFLINE read by the transformers library the tokenizer loads: 1 never downloads
 // @see .rag.insert
 // @see components/doc-ingest/README.md
 

@@ -15,7 +15,7 @@
 // followed by a blank line (or a statement that defines nothing).
 // kx.ax (1.1.2), the fallback: the header is read by position (the comment lines a file starts with), since qdoc
 // attaches a block to the next definition and drops it when the next statement defines nothing, and parsed with
-// qdoc's own tag-block parser; @capability and @needs are registered in the tagmap, since an unregistered tag
+// qdoc's own tag-block parser; @capability, @needs and @env are registered in the tagmap, since an unregistered tag
 // comes back with an empty tagType; the items are qdoc's artifacts.
 
 .qd.sp:{[] $[10h=type .Q.m.SP;enlist .Q.m.SP;.Q.m.SP]};                      // the module path, a list of directories
@@ -40,7 +40,7 @@ $[.qd.parser=`qdocparser;
    .qd.header0:{[f] .qd.none first exec header from .qd.P[`files][()!();hsym `$f]};
    .qd.items:{[f] exec tags from .qd.P[`items][()!();hsym `$f]}];
   [QD:(use `kx.ax.qdoc)`qd;
-   .qd.tags:`$("@capability";"@needs");
+   .qd.tags:`$("@capability";"@needs";"@env");
    .qd.S:QD[`i;`addTagmap] `write`docprivate`docempty`doctodo`recursive`checkParams`resolve`preprocessors`tagmap!
      (0b;1b;1b;1b;1b;1b;`table;`DATATYPE`FILE`FUNCTION`INJECT`README;.qd.tags!.qd.tags);
    .qd.blocks:{[c] first QD[`lib;`genTagBlocks][.qd.S; c]};               // contents -> one tag table each

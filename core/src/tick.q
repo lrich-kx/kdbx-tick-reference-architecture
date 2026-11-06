@@ -8,6 +8,9 @@
 // @param -schemaDir {string} the directories of table schema files (.q), separated by colons
 // @param -tplogDir {string} the directory of the TP log; not used with -noPersist 1
 // @param [-noPersist] {long} 1: write no TP log, so a demo feed never lands on disk
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env TPLOG_NAME the TP log's file name, before the date
 // @capability tickerplant accepts publishes (.u.upd), logs them and fans them out to the subscribers
 // of each table (.u.sub); drives each end of day (.u.end); keeps the registry of RDBs (.u.regRDB) and of
 // the HDBs to reload after each end-of-day save (.u.registerHdb, .u.hdbList)

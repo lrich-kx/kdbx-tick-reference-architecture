@@ -27,6 +27,8 @@
 // → no capable worker → QR never ready). Index/search state is therefore
 // exported as a METRIC to alert on, never as a readiness gate. Only override
 // .metrics.ready with a condition that cannot depend on a peer reaching you.
+//
+// @env METRICS_ENABLED 1 serves /metrics, /health and /ready on the process's port
 
 .metrics.i.envJ:{[k;d] v:getenv k; $[0=count v; d; "J"$v]};
 

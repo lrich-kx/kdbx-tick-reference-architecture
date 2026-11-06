@@ -15,6 +15,8 @@
 // @param [-hdbHost] {string[]} their hosts; localhost when absent
 // @param -analyticsDir {string} the directory of REST analytics files (.q); not read with -noRest 1
 // @param [-noRest] {long} 1: no REST listener, when a REST adapter pool serves HTTP instead
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
 // @capability gateway answers .kxgw.query[target;query] over q-IPC, and the REST endpoints over HTTP
 // unless -noRest 1
 // @see .kxgw.query

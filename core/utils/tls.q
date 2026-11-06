@@ -7,6 +7,14 @@
 //             server certificate. Set it for bare metal and Compose, where every peer really
 //             is the same host. LEAVE IT UNSET ON KUBERNETES: each peer has its own DNS name
 //             and .tls.dial then keeps the caller's real peer hostname.
+//
+// @env TLS_MODE 0 plaintext, 1 mixed, 2 TLS only
+// @env TLS_HOST the one hostname every tcps:// target is pinned to
+// @env SSL_CERT_FILE read by q itself: this process's certificate, when it listens with -E
+// @env SSL_KEY_FILE read by q itself: that certificate's key
+// @env SSL_CA_CERT_FILE read by q itself: the CA a TLS client verifies a server against
+// @env SSL_VERIFY_SERVER read by q itself: NO skips that check
+
 .tls.mode:$[0<count getenv`TLS_MODE; "J"$getenv`TLS_MODE; 0];
 .tls.hostPinned:0<count getenv`TLS_HOST;
 .tls.host:$[.tls.hostPinned; getenv`TLS_HOST; "localhost"];

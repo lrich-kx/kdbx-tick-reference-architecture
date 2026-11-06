@@ -15,6 +15,9 @@
 // memory at end of day unless the tickerplant promotes it; any other value is a component's, whose
 // extension file reassigns .rdb.eod
 // @param [-noPersist] {long} 1: no end-of-day save
+// @env RA_HOME the repo root, where the script finds core/utils/main.q
+// @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env SCHEMA_DIR the schema directories, when -schemaDir is absent
 // @capability rdb serves queries on today's data, held in memory, for every streaming table
 // @capability rdb-replica serves queries on today's data as rdb does, a copy for one query worker; as a
 // follower it saves nothing at end of day unless the tickerplant promotes it

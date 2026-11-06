@@ -9,6 +9,11 @@
 //                 `kubectl logs` / a log collector sees the same lines the file gets.
 //   LOG_FILE=0    open no log file at all — console only; a pod then needs no proclogs
 //                 volume and no rollover. PROCESS_LOG_DIR is not required in this mode.
+//
+// @env PROCESS_LOG_DIR the directory of the per-process log files
+// @env LOG_STDOUT 1 keeps the console sinks beside the log file
+// @env LOG_FILE 0 opens no log file: console only
+
 .logger:use`kx.log;
 .log:.logger.createLog[];
 

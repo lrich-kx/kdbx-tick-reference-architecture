@@ -5,6 +5,7 @@
 // gateway mounts no database. It works with the core's synchronous dispatch and with query-scaling's
 // deferred one alike.
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
+// @env SCHEMA_DIR the schema directories, when -schemaDir is absent
 // @see .api.init
 // @see components/query-api/README.md
 

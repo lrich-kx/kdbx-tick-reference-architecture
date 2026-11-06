@@ -29,6 +29,8 @@ The document ingest listener. It answers NVIDIA's .rag.* q-IPC protocol for an e
 | `-gwPort` | long | the gateway's port, for searches; GW_PORT when absent | `gateway` |
 | `[-gwHost]` | string | the gateway's host; localhost when absent |  |
 
+Reads the settings `RA_HOME`, `RA_CORE`, `HDB_DIR`, `SCHEMA_DIR`, `GW_PORT`, `HDB_PORT`, `EMBED_MODEL`, `EMBED_DIMS`, `EMBED_METRIC`, `INGEST_TOKENIZE`, `INGEST_PYTHON`, `PYKX_Q`, `HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`.
+
 It is in no root stack, and the stack of core, doc-ingest and what it requires is refused: resolve: instances RDB (core) and INGEST (doc-ingest) both write the directory $RA_HOME/app/hdb (HDB_DIR, HDB_DIR); only one instance may write a directory
 
 ## Settings
