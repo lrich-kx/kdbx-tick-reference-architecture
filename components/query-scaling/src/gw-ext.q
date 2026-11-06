@@ -64,12 +64,13 @@ QR_H:.gw.connectQRWithRetry[10];
     @[-30!; (handle; isError; result); {.log.warn["Failed to resume deferred response (client likely gone): ",x]}]
  };
 
-// @desc Callback from a QP — resume the suspended client
+// @desc Callback from a QP — resume the suspended client with the result, through .kxgw.reply
 .kxgw.callback:{[reqID;result]
     req:REQUESTS[reqID];
     if[null req`clientHandle; .log.warn["Callback for unknown reqID: ",string reqID]; :()];
     .log.info[("Returning result for reqID [%s] to client [%s]";string reqID;string req`clientHandle)];
-    .gw.i.resume[req`clientHandle; 0b; result];
+    res:@[.kxgw.reply; result; {`error`msg!("Reply failed";x)}];
+    .gw.i.resume[req`clientHandle; 0b; res];
     ![`REQUESTS; enlist (=;`reqID;reqID); 0b; `symbol$()];
  };
 

@@ -77,6 +77,13 @@ tiers:gwh ".kxgw.tiers[]";
 .t.check["unknown target rejected by the GW"; .t.isErr; .t.q[`invalid; "1"]];
 .t.check["core api-test.q passes end to end through the router"; {x}; .t.runScript["q ",.ra.core,"/tests/api-test.q -gwPort ",string[GW_PORT]," -procName api-test"]];
 .t.check["GW tracks no in-flight requests when idle"; {0=count x}; gwh ".kxgw.inflight[]"];
+// The deferred path applies .kxgw.reply too, and a reply that signals still answers the client
+gwh ".kxgw.reply:{[r] $[98h=type r; 2 sublist r; r]}";
+.t.check["a reassigned .kxgw.reply reaches a deferred client"; {x~2}; count .t.q[`rdb; "select from energy"]];
+gwh ".kxgw.reply:{[r] 'capfail}";
+.t.check["a reply that signals returns an error, not a hang"; .t.isErr; .t.q[`rdb; "1"]];
+gwh ".kxgw.reply:{[res] res}";
+.t.check["GW tracks no in-flight requests after the reply checks"; {0=count x}; gwh ".kxgw.inflight[]"];
 
 // ── Phase 2: replicas and REST ───────────────────────────────────────────
 .t.section "Phase 2: read replicas and the REST adapter pool";

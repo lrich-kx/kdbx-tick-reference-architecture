@@ -113,14 +113,28 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
  };
 
 // @kind function
+// @name .kxgw.reply
+// @category extension-point
+// @fileoverview Every result passes through here on its way to the client: from the synchronous
+// dispatch below, and from a deferred one when the result arrives (query-scaling's .kxgw.callback).
+// The identity by default; a component reassigns it to cap, reshape or audit results.
+// @param res {*} the result, or an `error`msg dictionary; for `all a tier!result dictionary
+// @returns {*} what the client receives
+.kxgw.reply:{[res] res};
+
+// @kind function
 // @name .kxgw.dispatch
 // @category extension-point
-// @fileoverview The dispatch strategy. Synchronous: one tier, or `all over every registered tier.
-// A query-routing component reassigns it (deferred sync through a router).
+// @fileoverview The dispatch strategy. Synchronous: one tier, or `all over every registered tier,
+// the result passed through .kxgw.reply. A query-routing component reassigns it (deferred sync
+// through a router) and applies .kxgw.reply where it resumes the client.
 // @param target {symbol} a registered tier, `all, or a component's target
 // @param query {*} the query, or for `all a tier!query dictionary
 // @returns {*} the result, or an `error`msg dictionary
-.kxgw.dispatch:{[target;query]
+.kxgw.dispatch:{[target;query] .kxgw.reply .kxgw.i.route[target;query]};
+
+// @desc Run `query` on `target` synchronously: a component's handler, `all, or one tier
+.kxgw.i.route:{[target;query]
     if[target in key .kxgw.handlers; :.kxgw.handlers[target] query];
     tiers:.kxgw.tiers[];
     if[target=`all;

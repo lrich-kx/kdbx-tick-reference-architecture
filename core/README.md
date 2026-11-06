@@ -272,7 +272,7 @@ Components attach only through these; none of them requires editing a core file.
 | TP | `.u.hooks.sub`, `.u.broadcast[fn;args;handles]`, `.u.RDB_CONNECTIONS` / `.u.regRDB`, `.u.hdbs` / `.u.registerHdb` / `.u.hdbList` | Post-subscription hooks, generic relay, leader/follower registry, the HDBs to reload at EOD |
 | RDB | `-role`, `.rdb.eod`, `.rdb.hooks.eod`, `.rdb.hooks.afterReplay`, `.rdb.reloadHdbs` | Role flag, replaceable end-of-day action, hooks, reload every HDB registered with the TP |
 | HDB | `.hdb.reload` / `.hdb.refresh`, `.hdb.hooks.afterLoad`, `.hdb.capabilities`, `.hdb.indexList`, `.hdb.tmo.disarm/restore` | Reload hooks, capability flags, index advertisement, long-operation timeout handling |
-| GW | `.kxgw.addTier`, `.kxgw.dispatch`, `.kxgw.targets`, `-noRest` | Tiers, replaceable dispatch strategy, extra targets, REST off-switch |
+| GW | `.kxgw.addTier`, `.kxgw.dispatch`, `.kxgw.reply`, `.kxgw.targets`, `-noRest` | Tiers, replaceable dispatch strategy, one function every result passes through, extra targets, REST off-switch |
 | catalog | `.catalog.addTier`, `.catalog.roles`, `.catalog.validators` | Tier and role registration, component rules |
 | contract | `.comp.roles`, `.comp.extend` in `components/<name>/component.q`, and the `@needs` in its scripts' qdoc (generated into `needs.q`) | Own processes, extra args, extension files, per-process environment, readiness ([ADDONS.md](../ADDONS.md)) |
 

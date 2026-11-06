@@ -89,6 +89,11 @@ apiCmd:"q ",.ra.core,"/tests/api-test.q -gwPort ",string[GW_PORT]," -procName ap
 .log.info["Running: ",apiCmd];
 .t.check["api-test.q passed"; {x}; .t.runScript[apiCmd]];
 
+// .kxgw.reply sees every result: cap tables at 2 rows, query, then restore the identity
+gwh ".kxgw.reply:{[r] $[98h=type r; 2 sublist r; r]}";
+.t.check["a reassigned .kxgw.reply reaches the client"; {x~2}; count .t.q[`rdb; "select from energy"]];
+gwh ".kxgw.reply:{[res] res}";
+
 // ── Phase 4: tickerplant registries ──────────────────────────────────────
 .t.section "Phase 4: tickerplant registries";
 rdbReg:tph "select from 0!.u.RDB_CONNECTIONS where alive";

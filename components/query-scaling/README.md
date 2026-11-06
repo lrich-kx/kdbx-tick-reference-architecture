@@ -83,7 +83,8 @@ REST client ─HTTP─> REST_GW_j ─sync .kxgw.query─> GW (same path)
 
 **Deferred sync.** `.kxgw.dispatch` records the request, sends it to the QR and calls
 `-30!(::)`; the GW returns to its event loop. The worker's `.kxgw.callback` resumes the
-client's handle with the result. A client that disconnects, a request older than
+client's handle with the result, passed through the core's `.kxgw.reply` as the synchronous
+path's results are, so a cap or audit installed there holds here too. A client that disconnects, a request older than
 `REQ_TIMEOUT`, or a QR disconnect each resolve the suspended handle with an error.
 
 **Routing.** The QR keeps `WORKERS` (handle, ports, capability names, alive, in-flight) and
