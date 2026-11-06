@@ -313,6 +313,16 @@ stack registers itself with the process that must know about it, over a connecti
 - **QPs with the QR.** `qp.q` sends `.qr.register` once it has its database peers, and again when it
   reconnects or its capabilities change; the QR keys `WORKERS` by the connection.
 
+### End of day
+
+The TP rolls the day over by arrival time: the first message or timer tick after midnight sends `.u.end` to
+every subscriber and opens the next day's log. A published table's `time` is a timespan with no date, and
+the TP keeps a `time` the publisher sends. So a role that publishes derived rows, such as bars, can't publish
+the day's last interval after midnight: it arrives in the next day's log and the next day's RDB, stamped as
+the end of that day, and a subscriber that replays the log on reconnect reads the day as already done. Such a
+role finishes the day's last interval in its own `.u.end` and writes it into the date `.u.end` receives,
+never through the TP.
+
 ### Outputs
 
 `-show` prints one row per instance in start order: `name role port expose from load cmd`, where `from` is
