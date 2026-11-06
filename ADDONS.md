@@ -401,6 +401,26 @@ Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/doc
 Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). Helm's
 data volume is one PVC: `ReadWriteOnce` holds while every pod is on one node.
 
+**A local cluster** (k3d, as `tests/resolver/helm-live.sh` makes one; on macOS through colima):
+```bash
+k3d cluster create ra --k3s-arg "--disable=traefik@server:0" -p "5013:5013@loadbalancer" \
+  --k3s-arg "--kubelet-arg=eviction-hard=nodefs.available<200Mi,imagefs.available<200Mi@server:0" \
+  --k3s-arg "--kubelet-arg=image-gc-high-threshold=100@server:0" --k3s-arg "--kubelet-arg=image-gc-low-threshold=99@server:0" \
+  --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait
+k3d kubeconfig write ra --output ./kubeconfig && export KUBECONFIG=$PWD/kubeconfig   # ~/.kube/config untouched
+k3d image import kdbx-ra:app -c ra                                                   # nothing is pulled
+kubectl create secret generic kx-license --from-file=kc.lic="$HOME/.kx/kc.lic"
+```
+- **Disk.** The kubelet's default eviction (under 5% free) taints the node with disk-pressure, and every pod
+  stays Pending; on colima the Docker disk is the VM's and fills with images. The two kubelet arguments evict
+  only below 200Mi and collect images only when the disk is full. `eviction-minimum-reclaim=0%` is rejected
+  and hangs `--wait`.
+- **Ports.** A `public` instance gets a `LoadBalancer` Service, which k3d's load balancer maps to the host
+  with `-p port:port@loadbalancer`; a mapping needs the load balancer, so not with `--no-lb`. A `loopback` or
+  `internal` instance (the GW by default) is a `ClusterIP`: reach it with
+  `kubectl port-forward svc/gw 5013:5013` (each Service is named after its instance), as `helm-live.sh` does.
+- **Images.** Each pod's image must be in the cluster: `k3d image import` every `image` the stack names.
+
 Per-instance images are the Dockerfile's other targets, each a kdbx-docker standard image (pinned rocky9
 tags) with the `app` layout on top: the core's two modules, `/data` owned by kx, the repo at `/opt/ra`
 (which Compose's mount shadows, so one image serves both targets). The bash runner ignores `image`.

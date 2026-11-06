@@ -40,8 +40,12 @@ python3 -c "import json;v=open('$OUT/values.json').read();[v:=v.replace(x,'') fo
 
 echo "── k3d cluster $CLUSTER ──"
 mkdir -p "$(dirname "$KUBECONFIG")"
+# The kubelet's default eviction (5% free) taints the node with disk-pressure on a nearly full Docker disk,
+# which leaves every pod Pending; evict only below 200Mi and garbage-collect images only when the disk is full.
 if ! k3d cluster list "$CLUSTER" >/dev/null 2>&1; then
   k3d cluster create "$CLUSTER" --no-lb --k3s-arg "--disable=traefik@server:0" \
+    --k3s-arg "--kubelet-arg=eviction-hard=nodefs.available<200Mi,imagefs.available<200Mi@server:0" \
+    --k3s-arg "--kubelet-arg=image-gc-high-threshold=100@server:0" --k3s-arg "--kubelet-arg=image-gc-low-threshold=99@server:0" \
     --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait >/dev/null 2>&1 || { echo "cluster create failed"; exit 1; }
 fi
 k3d kubeconfig write "$CLUSTER" --output "$KUBECONFIG" >/dev/null
