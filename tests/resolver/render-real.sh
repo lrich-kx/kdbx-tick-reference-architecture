@@ -70,6 +70,27 @@ EOF
 done
 [ $fails -eq 0 ] && echo "PASS  image per instance" || { echo "FAIL  image per instance"; exit 1; }
 
+# the GPU, per target: gpu's designated HDB_0 asks for one (`resources limits nvidia.com/gpu) on a GPU node
+# (`placement nodeSelector). Compose reserves the device for it alone (one host, so placement doesn't apply); Helm
+# gives it the GPU limit and every pod the node, since the release shares one node (render.q merges placements).
+o="$HERE/out/render/iw-qs3-dm-gpu-service/img"
+python3 - "$o" <<'EOF'
+import sys, yaml
+o = sys.argv[1]
+comp = yaml.safe_load(open(o + "/compose.yaml"))["services"]
+dev = {k: v.get("deploy", {}).get("resources", {}).get("reservations", {}).get("devices") for k, v in comp.items()}
+gpus = sorted(k for k, d in dev.items() if d)
+ok = gpus == ["hdb-0"] and dev["hdb-0"][0]["driver"] == "nvidia" and dev["hdb-0"][0]["count"] == 1
+print(("  ok    " if ok else "  FAIL  ") + "compose: a GPU device reserved for %s" % gpus)
+deps = [m for m in yaml.safe_load_all(open(o + "/helm/manifests.yaml")) if m and m["kind"] == "Deployment"]
+lim = sorted(m["metadata"]["name"] for m in deps if "nvidia.com/gpu" in (m["spec"]["template"]["spec"]["containers"][0].get("resources", {}).get("limits") or {}))
+sel = {m["metadata"]["name"]: m["spec"]["template"]["spec"].get("nodeSelector") for m in deps}
+ok2 = lim == ["hdb-0"] and all(s == {"accelerator": "nvidia"} for s in sel.values())
+print(("  ok    " if ok2 else "  FAIL  ") + "helm: the GPU limit on %s; all %d pods on accelerator=nvidia" % (lim, len(sel)))
+sys.exit(0 if ok and ok2 else 1)
+EOF
+[ $? -eq 0 ] && echo "PASS  GPU per target" || { echo "FAIL  GPU per target"; exit 1; }
+
 # readiness: each QP's `ready (`q; ".qp.registered") is its Compose healthcheck and its Helm readiness probe, both
 # running core/scripts/ready.q on its own port; the QR has none (it stays shallow: core/utils/metrics.q)
 d="$HERE/out/render/iw-qs2-service"; o="$d/ready"; rm -rf "$o"; mkdir -p "$o/helm"

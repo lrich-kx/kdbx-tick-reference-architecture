@@ -54,10 +54,10 @@ volsOfRow:{[r] d:dirsOf r; if[0=count d;:()]; p:distinct d`path;
 // An instance's environment: the stack settings it reads (its `settings, from the @env in its files), then its
 // own env (RA_EXT_*, its role's and extensions' env), which wins. No other setting reaches its container.
 envOf:{[r] s:strs g[r;`settings;()]; s:s where s in key senv; (s!senv s),envd g[r;`env;()!()]};
-norm:{[r] `name`svc`port`after`env`cmd`expose`ready`mounts`image`vols!(
+norm:{[r] `name`svc`port`after`env`cmd`expose`ready`mounts`image`vols`resources!(
   str r`name; str g[r;`svc;ssr[lower str r`name;"_";"-"]]; $[(::)~p:g[r;`port;::];0N;"j"$p]; strs g[r;`after;()]; envOf r;
   rh each strs g[r;`cmd;()]; str g[r;`expose;"internal"]; strs g[r;`ready;()]; rh each strs g[r;`mounts;()]; str g[r;`image;image];   // an instance's own image, else -image
-  volsOfRow r)};
+  volsOfRow r; $[99h=type x:g[r;`resources;()!()];x;()!()])};
 svcs:norm each rows;
 extras:strs g[doc;`extras;()];                        // -extra add-on directories, as absolute host paths
 nameToSvc:(svcs`name)!svcs`svc;
@@ -72,15 +72,34 @@ extrasOf:{[r] t:" " sv (r`cmd),(value r`env),(r`mounts),r`ready; extras where {[
 // ---- compose -------------------------------------------------------------------------------------------
 dollar:{ssr[x;"$";"$$"]};                             // compose interpolates $; keep literal
 // `ready (`cmd;"...") is a command run in the container; (`q;expr) runs core/scripts/ready.q against the instance's
-// own port, as the bash runner and Helm do. The http form is not rendered here.
+// own port, as the bash runner and Helm do; (`http;path) GETs the path on its own port with curl, which the KDB-X
+// images carry, as the bash runner does (Helm: an httpGet probe).
 healthOf:{[r] rd:r`ready; t:$[2<>count rd;();"cmd"~first rd;("CMD-SHELL";last rd);
-    ((1#"q")~first rd)&not null r`port;("CMD";(),"q";raHome,"/core/scripts/ready.q";"-port";string r`port;"-expr";last rd;"-q");()];
+    ((1#"q")~first rd)&not null r`port;("CMD";(),"q";raHome,"/core/scripts/ready.q";"-port";string r`port;"-expr";last rd;"-q");
+    ("http"~first rd)&not null r`port;("CMD";"curl";"-sf";"-o";"/dev/null";"--max-time";(),"5";"http://127.0.0.1:",(string r`port),last rd);()];
   $[count t;("    healthcheck:";"      test: [",(", " sv jq each dollar each t),"]";
    "      interval: 2s";"      timeout: 5s";"      retries: 60");()]};
 healthy:{[n] 0<count healthOf svcs (svcs`name)?n};
 // public: on every interface; loopback: on 127.0.0.1 only, reachable from the host but not the network
 portsOf:{[r] p:string r`port; $[null r`port;();"public"~r`expose;("    ports:";"      - ",jq p,":",p);
   "loopback"~r`expose;("    ports:";"      - ",jq "127.0.0.1:",p,":",p);()]};
+// `resources, in Kubernetes' terms, as Compose's: limits under deploy.resources.limits (cpus, memory), requests
+// under reservations, and a GPU (nvidia.com/gpu) as a device reservation, as kdbx-docker's GPU examples request one.
+// cpu: "500m" -> "0.5"; memory: Ki/Mi/Gi/Ti -> k/m/g/t (Docker's units are binary too). Other keys are refused.
+cpus:{[v] v:str v; $[v like "*m";string 0.001*"J"$-1_v;v]};
+mem:{[v] v:str v; u:("Ki";"Mi";"Gi";"Ti")!("k";"m";"g";"t"); s:-2#v; $[s in key u;(-2_v),u s;v]};
+deployOf:{[r] rs:r`resources; if[0=count rs;:()];
+  one:{[nm;k;d] if[0=count d;:()]; d:$[99h=type d;d;()!()];
+    if[count b:(key d) except `cpu`memory,`$"nvidia.com/gpu";
+      die"compose: ",nm,"'s resources name ",(string first b),", which Compose has no equivalent of; use cpu, memory or nvidia.com/gpu"];
+    l:$[`cpu in key d;enlist "          cpus: ",jq cpus d`cpu;()],$[`memory in key d;enlist "          memory: ",jq mem d`memory;()];
+    $[count l;(enlist "        ",k,":"),l;()]}[r`name];
+  lim:$[`limits in key rs;rs`limits;()!()]; req:$[`requests in key rs;rs`requests;()!()];
+  gpu:{[d] g:`$"nvidia.com/gpu"; $[(99h=type d)&g in key d;"j"$d g;0]} each (lim;req);
+  rv:one["reservations";req];
+  if[g:max gpu; rv:$[count rv;rv;enlist "        reservations:"],("          devices:";"            - driver: nvidia";
+      "              count: ",string g;"              capabilities: [\"gpu\"]")];
+  b:one["limits";lim],rv; $[count b;("    deploy:";"      resources:"),b;()]};
 composeSvc:{[r]
   l:("  ",(r`svc),":";"    image: ",jq r`image;"    init: true";"    restart: on-failure";"    working_dir: ",jq raHome);
   if[count r`cmd;l,:enlist "    command: [",(", " sv jq each dollar each r`cmd),"]"];
@@ -89,7 +108,7 @@ composeSvc:{[r]
   dp:raze {("      ",(nameToSvc x),":";"        condition: ",$[healthy x;"service_healthy";"service_started"])} each distinct r`after;
   if[count r`vols; dp,:("      ",initSvc,":";"        condition: service_completed_successfully")];   // its volumes are kx's
   if[count dp; l,:(enlist "    depends_on:"),dp];
-  l,:healthOf[r],portsOf r;
+  l,:healthOf[r],portsOf[r],deployOf r;
   // the licence directory at the images' QLIC, as kdbx-docker mounts it: q finds kc.lic, else k4.lic, there
   v:("${QLIC:-${HOME}/.kx}:/run/secrets/kx:ro";"${RA_REPO:-.}:",raHome,":ro");
   v,:{jq x[`volume],":",x[`path],$[x`rw;"";":ro"]} each r`vols;  // its shared directories: read-only in a reader

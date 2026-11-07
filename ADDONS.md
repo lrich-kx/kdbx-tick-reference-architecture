@@ -442,8 +442,21 @@ Compose project and the Helm release. `-image` is the image of every instance th
 | Target | Output |
 |---|---|
 | Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`) |
-| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, the licence directory (`${QLIC:-~/.kx}` at `/run/secrets/kx`, read-only, as kdbx-docker mounts it) and its shared directories' volumes; a one-shot `ra-volumes` service, run as root, makes every volume kx's (uid 10001) first, since a new named volume at a path the image lacks comes up root-owned, and each instance with a volume `depends_on` it completing |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `ready` (each form; see Readiness); `deploy.resources` from `resources` (the table below); `image` from the instance's, else `-image`; the repo, the licence directory (`${QLIC:-~/.kx}` at `/run/secrets/kx`, read-only, as kdbx-docker mounts it) and its shared directories' volumes; a one-shot `ra-volumes` service, run as root, makes every volume kx's (uid 10001) first, since a new named volume at a path the image lacks comes up root-owned, and each instance with a volume `depends_on` it completing |
 | `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`; the licence from the Secret `licenseSecret` (default `kx-license`), mounted as the directory `/run/secrets/kx` and required, so a pod without it waits rather than starting q unlicensed; a PersistentVolumeClaim per shared directory (`<release>-<volume>`, `helm.sh/resource-policy: keep`, so `helm uninstall` keeps the data), mounted read-write in writers and read-only in readers, sized by `volumeSize` or `volumes.<name>.size`, or an `existingClaim`; `strategy: Recreate` on every writer's Deployment, so an upgrade never runs two writers; required pod affinity on the node, so a release's pods share one node as node-local volumes need, and the stack's placements merged into one `nodeSelector` every pod gets (two that disagree are refused). Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
+
+**The deployment columns, per target.** A renderer renders a column wherever its target has the concept, and the
+table says "n/a" where it doesn't; nothing is dropped silently.
+
+| Column | Bash runner | Compose | Helm |
+|---|---|---|---|
+| `writes`, `reads` | n/a: one host's directories (the single-writer rule still applies) | a volume per shared directory, read-only in readers; `ra-volumes` makes them kx's | a PVC per shared directory, read-only in readers; writers `Recreate` |
+| `mounts` | n/a: every file is on the host | a bind mount, read-only unless `:rw` | a ConfigMap per source, read-only |
+| `ready` `` (`q) `` / `` (`cmd) `` / `` (`http) `` | `ready.q` / `sh -c` / `curl`, waited for by `stack.sh up` | a `healthcheck`: `ready.q` / `CMD-SHELL` / `curl` | a readiness probe: `exec` `ready.q` / `exec` `sh -c` / `httpGet` |
+| `expose` `internal` / `loopback` / `public` | n/a: a process binds what its script binds | no port / `127.0.0.1:port` / every interface | `ClusterIP` / `ClusterIP` / `LoadBalancer` |
+| `resources` | n/a | `deploy.resources`: limits and reservations (`cpu` → `cpus`, `500m` → `0.5`; `memory` → `memory`, `Gi` → `g`), and `nvidia.com/gpu` as an nvidia device reservation; any other key is refused | the container's `resources`, as written |
+| `placement` | n/a | n/a: one host | `nodeSelector`: the stack's placements merged onto every pod, since a release shares one node; two that disagree are refused |
+| `image` | n/a: the host's q | the service's `image`, else `-image` | the container's `image`, else `-image` |
 
 Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
 Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). The
@@ -499,7 +512,7 @@ vector workers' QPs (`DM_VECTOR_QPS`) also need `vectorCapable` in the capabilit
 |---|---|---|---|
 | `` (`q;expr) `` | `q core/scripts/ready.q -port P -expr expr` | that command, as a `healthcheck` | that command, as an `exec` readiness probe |
 | `` (`cmd;line) `` | `sh -c line`, with the instance's environment | `CMD-SHELL line` | `sh -c line` |
-| `` (`http;path) `` | `curl` on the instance's port | not rendered | an `httpGet` probe |
+| `` (`http;path) `` | `curl` on the instance's port | `curl` on its own port, as a `healthcheck` | an `httpGet` probe |
 
 `core/scripts/ready.q` asks the instance on its own port for `expr` and exits 0 only on `1b`. `stack.sh up`
 starts every instance, then waits until each passes its check or dies, `RA_READY_TIMEOUT` seconds (120) in all,

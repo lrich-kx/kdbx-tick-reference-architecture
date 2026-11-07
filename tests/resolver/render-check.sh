@@ -64,4 +64,19 @@ for dir in "$@"; do
     "check_$t" "$dir" "$out" "$log"; report "$label/$t" $? "$log"
   done
 done
+# The stored service fixture's GW has an (`http;"/health") readiness check and resources: Compose renders them (a
+# curl healthcheck; deploy.resources in Compose's units) rather than dropping them
+fx="$HERE/render-fixtures/service"
+if [ -d "$fx" ] && printf '%s\n' "$@" | grep -qx "$fx"; then
+  out="$WORK/columns"; log="$WORK/columns.log"; mkdir -p "$out"
+  render "$fx" compose "$out" >"$log" 2>&1 && python3 - "$out/compose.yaml" >>"$log" 2>&1 <<'PY'
+import re, sys
+t = open(sys.argv[1]).read()
+gw = re.search(r"^  gw:\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)", t, re.M | re.S).group(1)
+assert '"curl", "-sf"' in gw and "http://127.0.0.1:5013/health" in gw, "no curl healthcheck for the http readiness check"
+assert 'memory: "2g"' in gw, "the 2Gi memory limit is not memory: 2g"
+assert 'cpus: "0.25"' in gw, "the 250m cpu request is not cpus: 0.25"
+PY
+  report "service/compose renders http readiness and resources" $? "$log"
+fi
 [ $FAILS -eq 0 ] && echo "ALL PASS" || { echo "$FAILS FAILED"; exit 1; }

@@ -623,7 +623,9 @@ with `-hostMode service`, so no script exports container settings any more; rend
 the stack and refuses a stack resolved for one host. Step 5 landed: a volume per shared directory in both renderers
 (read-only in readers), Compose's `ra-volumes` ownership service, and the chart's per-volume PVCs (`keep`),
 `Recreate` writers, single-node affinity and merged `nodeSelector`; scale-live passed on Compose and Helm with no
-failed query.
+failed query. Step 6 landed: Compose renders `resources` (limits, reservations, and a GPU as an nvidia device)
+and `http` readiness (curl); ADDONS.md has the column-per-target matrix. Step 7 waits on kdbx-docker publishing
+its pykx fix and kx.log in every image.
 
 ### 2026-10-30 — decisions taken; six-step path started (usage-capped session)
 
