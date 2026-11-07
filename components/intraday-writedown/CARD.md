@@ -16,7 +16,7 @@ In the root stacks `iw`, `iw-qs2`, `iw-qs3-dm`, `iw-qs3-dm-gpu`.
 
 ### `IDB`: `components/intraday-writedown/src/idb.q`
 
-Provides `idb`.
+Provides `idb`; reads `HDB_DIR`, `IDB_DIR`.
 
 The intraday database. It loads the int-partitions the writedown RDB has flushed under <idbDir>/today/<i>/<table>/ into memory and serves queries on them, for every persisted table, with the HDB's sym file as the enumeration domain. .idb.reload rereads the staging directory; after end of day it is empty, so the IDB serves empty tables until the next flush. Extension files load after the first reload and before the timer starts.
 
@@ -36,7 +36,7 @@ q $RA_HOME/components/intraday-writedown/src/idb.q -p 5015 -T 60 -hdbDir $RA_HOM
 
 ### `RDB`: `core/src/rdb.q`
 
-Provides nothing; replaces core's `RDB`; writes `HDB_DIR`, `IDB_DIR`.
+Provides nothing; replaces core's `RDB`; writes `HDB_DIR`, `IDB_DIR`; reads `TPLOG_DIR`.
 
 The script is core's; its card describes it.
 
@@ -59,7 +59,7 @@ q $RA_HOME/core/src/rdb.q -p 5011 -T 60 -hdbDir $RA_HOME/app/hdb -schemaDir $RA_
 
 ### `CHAINED_RDB`: `core/src/rdb.q`
 
-Provides `rdb`.
+Provides `rdb`; reads `TPLOG_DIR`, `IDB_DIR`, `HDB_DIR`.
 
 Same script and flags as `RDB` above.
 

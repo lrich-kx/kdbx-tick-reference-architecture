@@ -36,7 +36,7 @@ q $RA_HOME/core/src/tick.q -p 5010 -schemaDir $RA_HOME/samples/schemas -tplogDir
 
 ### `RDB`: `core/src/rdb.q`
 
-Provides `rdb`; writes `HDB_DIR`.
+Provides `rdb`; writes `HDB_DIR`; reads `TPLOG_DIR`.
 
 The realtime database. It subscribes to the tickerplant for every streaming table in the catalog, replays the day's TP log, holds today's data in memory and serves queries on it. At each end of day (.u.end) it runs .rdb.eod, then the .rdb.hooks.eod hooks. If the tickerplant is unreachable at start-up, it loads the schemas itself, serves empty tables and reconnects on its timer. Extension files load after the definitions and before the first connect to the tickerplant.
 
@@ -59,7 +59,7 @@ q $RA_HOME/core/src/rdb.q -p 5011 -T 60 -hdbDir $RA_HOME/app/hdb -schemaDir $RA_
 
 ### `HDB`: `core/src/hdb.q`
 
-Provides `hdb`.
+Provides `hdb`; reads `HDB_DIR`.
 
 The historical database. It mounts the partitioned database under -hdbDir, creating an empty root on a fresh install, and serves queries on it, with every catalog table present before its first partition exists. .hdb.reload and .hdb.refresh remap the disk without a restart, and .hdb.tmo.disarm and .hdb.tmo.restore lift the query timeout around a long operation. Extension files load after the database is mounted and before the timer starts.
 

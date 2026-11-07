@@ -42,15 +42,14 @@ Adds the vector indexes to the HDB: a dense (HNSW) and a lexical (BM25) index ov
 | --- | --- | --- | --- |
 | `[-buildIndex]` | long | 1: build or load the indexes and serve searches |  |
 | `[-vectorWriter]` | long | 1: this HDB builds and persists the shared index (with -buildIndex 1) |  |
-| `-hdbDir` | string | the HDB root; the index directory is <dirname hdbDir>/aiu/<procName> |  |
 
-Reads the settings `AIU_LIB`, `EMBED_DIMS`, `EMBED_METRIC`, `EMBED_HNSW_M`, `EMBED_HNSW_EFC`, `EMBED_HNSW_EFSEARCH`, `INDEX_PER_HDB`.
+Reads the settings `AIU_DIR`, `AIU_LIB`, `EMBED_DIMS`, `EMBED_METRIC`, `EMBED_HNSW_M`, `EMBED_HNSW_EFC`, `EMBED_HNSW_EFSEARCH`, `INDEX_PER_HDB`.
 
 ### the instances in `$DM_VECTOR_HDBS`
 
 In `dm`, DM_VECTOR_HDBS is `HDB`.
 
-adds `-buildIndex 1`.
+adds `-buildIndex 1`; writes `AIU_DIR`.
 
 ### the instances in `$DM_WRITER_HDBS`
 
@@ -95,6 +94,10 @@ With query-scaling: how many worker HDBs hold the indexes (the first N; empty = 
 
 - `VECTOR_HDB_COUNT` `1`
 - `INDEX_PER_HDB` `0`
+
+The index directory, a shared directory: each vector HDB keeps <AIU_DIR>/<procName> (a reader's default/ links to the writer's). Beside HDB_DIR by default, never inside it, where the HDB's \l . would mis-load it.
+
+- `AIU_DIR` (computed)
 - `DM_PYTHON` (empty): the embedding scripts' Python: empty = .venv, else python3
 - `HF_HUB_OFFLINE` `1`: offline model loading (scripts/prestage-models.sh)
 - `TRANSFORMERS_OFFLINE` `1`

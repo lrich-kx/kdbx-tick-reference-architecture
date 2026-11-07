@@ -57,10 +57,10 @@
 // The columns of each table and their defaults. An extension's mounts, ready, expose, resources, placement
 // and image override the role row's (a role has no resources or placement of its own); unset is empty.
 .res.COLS:`roles`needs`extend!(
-  `name`script`port`args`provides`expose`scale`writes`mounts`ready`env`image`replace!
-    (`;"";`;();`symbol$();`internal;`;`symbol$();();();();"";0b);
+  `name`script`port`args`provides`expose`scale`writes`reads`mounts`ready`env`image`replace!
+    (`;"";`;();`symbol$();`internal;`;`symbol$();`symbol$();();();();"";0b);
   `role`arg`provides`many`optional`pair`wait!(`;"";`;0b;0b;0b;1b);
-  `role`load`args`env`when`writes`mounts`ready`expose`resources`placement`image!(`;();();();`;`symbol$();();();`;();();""));
+  `role`load`args`env`when`writes`reads`mounts`ready`expose`resources`placement`image!(`;();();();`;`symbol$();`symbol$();();();`;();();""));
 .res.OV:`mounts`ready`expose`resources`placement`image;
 .res.img:{$[-11h=type x;$[null x;"";"$",string x];.res.s x]};            // an image: "$SETTING", or `SETTING
 .res.EXPOSE:`internal`loopback`public;
@@ -85,10 +85,16 @@
       " holds a lambda; contracts are data, so compute the value in a .comp.defaults function and name that setting (when, .res.when[`SETTING;..], or \"$SETTING\")"];
   t:update comp:c, row:til n from t;
   // `load is a q keyword, so the cells are normalised with @ rather than q-sql
-  f:$[k=`roles;`script`provides`writes`mounts`args`image!(.res.s;.res.syms;.res.syms;.res.strs;.res.litems;.res.img);
+  f:$[k=`roles;`script`provides`writes`reads`mounts`args`image!(.res.s;.res.syms;.res.syms;.res.syms;.res.strs;.res.litems;.res.img);
     k=`needs;(enlist `arg)!enlist .res.s;
-    `load`mounts`args`when`writes`image!(.res.strs;.res.strs;.res.litems;{$[10h=type x;`$x;x]};.res.syms;.res.img)];
-  {[t;c;f] @[t;c;f each]}/[t;key f;value f]};
+    `load`mounts`args`when`writes`reads`image!(.res.strs;.res.strs;.res.litems;{$[10h=type x;`$x;x]};.res.syms;.res.syms;.res.img)];
+  t:{[t;c;f] @[t;c;f each]}/[t;key f;value f];
+  // a shared directory is named by a setting ending _DIR, whose storage a deployment names after it (HDB_DIR -> hdb)
+  if[k in `roles`extend; {[c;k;t;col] b:where {any not (string x) like "*_DIR"} each t col;
+      if[count b; i:first b; s:first (t[col] i) where not (string t[col] i) like "*_DIR";
+        .res.fail .res.at[c;k;t[`row] i;.res.lbl t[first cols t] i],": its ",(string col)," names ",(string s),
+          ", which is not a shared directory's setting: a shared directory is a setting ending _DIR; rename it, or drop it from ",string col]}[c;k;t] each `writes`reads];
+  t};
 
 .res.TABS:`roles`needs`extend!3#enlist ();
 .res.comps:`symbol$(); .res.mods:`symbol$(); .res.man:(`symbol$())!(); .res.cat:();
@@ -134,7 +140,7 @@
   if[count p;.res.fail "component ",(string c),": ",p,"; run core/scripts/catalog.sh",$[dir like "$RA_HOME*";"";" ",dir]," to regenerate its needs.q"];
   if[98h=type .comp.env;{[dir;r] .res.envf[`$.needs.unrec[.res.home;dir;r`file]]:(),r`settings}[dir] each .comp.env]};
 // the settings an instance reads: those its script, its extension files, the catalog files and core's common files name
-.res.reads:{[scr;ld] fs:`$distinct (.needs.abs[.res.home] each enlist[scr],ld,.res.cat),.res.common;
+.res.settingsOf:{[scr;ld] fs:`$distinct (.needs.abs[.res.home] each enlist[scr],ld,.res.cat),.res.common;
   distinct raze .res.envf fs where fs in key .res.envf};
 .res.addc:{[home;core;c]
   if[c in .res.comps,key .res.man;:(::)];
@@ -236,8 +242,9 @@
   wt:.res.I[`name] asc distinct (nf 1) except i;
   // what it writes: its role's directories and every applied extension row's; and the code it runs
   wr:distinct r[`writes],raze .res.X[`writes] xk;
-  `cmd`wait`env`from`load`settings`writes`code!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld;
-    .res.reads[r`script;ld];wr;(enlist .needs.abs[.res.home;r`script]),asc distinct .needs.abs[.res.home] each ld)};
+  rd:(distinct r[`reads],raze .res.X[`reads] xk) except wr;           // a writer of a directory is not its reader
+  `cmd`wait`env`from`load`settings`writes`reads`code!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld;
+    .res.settingsOf[r`script;ld];wr;rd;(enlist .needs.abs[.res.home;r`script]),asc distinct .needs.abs[.res.home] each ld)};
 
 // ---- the capability map (-show capabilities, and stack.json's capabilities) ------------------------------
 .res.W:(); .res.repl:();                                                 // each need's matches; each replacement
@@ -264,6 +271,12 @@
   ky:(I[`host] k),'":",'I[`port] k; d:where 1<count each g:group ky;
   if[count d;p:k g first d;
     .res.fail "instances ",(who p 0)," and ",(who p 1)," both bind port ",(I[`port] p 0),"; give one of them another port"];
+  // a reader needs a writer: a shared directory is state some instance in the stack produces
+  wv:distinct raze {[res;i] .res.env each res[i]`writes}[res] each til count I;
+  rv:raze {[res;i] {[i;s] (i;s;.res.env s)}[i] each res[i]`reads}[res] each til count I;
+  if[count rv; rv:rv where 0<count each rv[;2]];
+  if[count b:where not (rv[;2]) in wv; x:rv first b;
+    .res.fail "instance ",(who x 0)," reads the directory ",(x 2)," (",(string x 1),"), which no instance in the stack writes; a shared directory needs a writer: add the component whose role writes it, or drop the read"];
   // every writer of a directory runs the same code (its script and extension files): that code decides which of
   // them writes when, as the TP's promotion of one RDB does. Writers running different code are refused.
   w:raze {[res;i] {[i;v] (i;v;.res.env v)}[i] each res[i]`writes}[res] each til count I;
@@ -360,9 +373,9 @@
   ord:.res.order res;
   // the resolved stack: one row per instance, in start order, with the deployment columns after overrides
   ov:{[c] {[c;i] o:.res.ob[c;i]; $[not null o;.res.X[c] o;c in cols .res.R;.res.R[c] .res.I[`r] i;()]}[c] each til count .res.I} each .res.OV;
-  T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`settings`provides`writes!
+  T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`settings`provides`writes`reads!
     (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;res`settings;
-     .res.I`provides;res`writes);
+     .res.I`provides;res`writes;res`reads);
   T:(T,(.res.OV except `expose)!ov 0 1 3 4 5)@\:ord;
   .res.T:T;
   .res.C:.res.capmap T;
@@ -393,7 +406,7 @@
       (r`name;r`role;$[count r`port;"J"$r`port;0N];r`token;.res.svc r`name;r`expose;r`from;r`load;r`wait;r`env;r`cmd);
     if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
     if[count s:rv inter r`settings;d[`settings]:s];                      // the stack's settings it reads, in stack.env order
-    p:`provides`writes`mounts`ready`resources`placement`image; p:p where 0<count each r p;
+    p:`provides`writes`reads`mounts`ready`resources`placement`image; p:p where 0<count each r p;
     .j.j d,p!.res.xpv each r p}[T;rv] each til count T`name;
   top:"{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
     ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";

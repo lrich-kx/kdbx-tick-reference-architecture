@@ -35,6 +35,9 @@
 // every vector HDB its own writer (N builds, N copies) instead of HDB_0 writing and the rest reading its copy.
 .comp.defaults[`VECTOR_HDB_COUNT]:"1";
 .comp.defaults[`INDEX_PER_HDB]:"0";
+// The index directory, a shared directory: each vector HDB keeps <AIU_DIR>/<procName> (a reader's default/ links
+// to the writer's). Beside HDB_DIR by default, never inside it, where the HDB's \l . would mis-load it.
+.comp.defaults[`AIU_DIR]:{[] d:.res.env`HDB_DIR; d:$["/"~last d;-1_d;d]; ((last where d="/")#d),"/aiu"};
 .comp.defaults[`DM_PYTHON]:"";                       // the embedding scripts' Python: empty = .venv, else python3
 .comp.defaults[`HF_HUB_OFFLINE]:"1";                 // offline model loading (scripts/prestage-models.sh)
 .comp.defaults[`TRANSFORMERS_OFFLINE]:"1";
@@ -58,16 +61,18 @@
 // Every HDB gets hdb-ext.q, with -buildIndex on the vector ones and -vectorWriter on the writer(s).
 // Readiness: when scaled, each vector worker's QP once the QR has it as vectorCapable (each process reports its
 // own readiness; the QR stays shallow); otherwise the core HDB once its index is loaded.
-.comp.extend:flip `role`load`args`when`ready!flip (
-  (`GW;               enlist "components/dual-mode/src/gw-ext.q";    ();                     `;           ());
-  (`BATCH;            enlist "components/dual-mode/src/batch-ext.q"; ();                     `;           ());
-  (`QR;               enlist "components/dual-mode/src/qr-ext.q";    ();                     `;           ());
-  (`QP_N;             enlist "components/dual-mode/src/qp-ext.q";    ();                     `;           ());
-  (`HDB`HDB_N;        enlist "components/dual-mode/src/hdb-ext.q";   ();                     `;           ());
-  ("$DM_VECTOR_HDBS"; ();                                            ("-buildIndex";"1");    `;           ());
-  ("$DM_WRITER_HDBS"; ();                                            ("-vectorWriter";"1");  `;           ());
-  ("$DM_VECTOR_QPS";  (); (); `DM_SCALED;   (`q;".qp.registered and `vectorCapable in .qp.ackCaps"));
-  (`HDB;              (); (); `DM_UNSCALED; (`q;"1b~.hdb.capability[`vectorCapable]")));
+// Every vector HDB writes the index directory: the writer persists the index, and each reader makes its own
+// <AIU_DIR>/<procName> and its default/ link. They all run the same code (hdb-ext.q), which decides which builds.
+.comp.extend:flip `role`load`args`when`writes`ready!flip (
+  (`GW;               enlist "components/dual-mode/src/gw-ext.q";    ();                     `;           `symbol$(); ());
+  (`BATCH;            enlist "components/dual-mode/src/batch-ext.q"; ();                     `;           `symbol$(); ());
+  (`QR;               enlist "components/dual-mode/src/qr-ext.q";    ();                     `;           `symbol$(); ());
+  (`QP_N;             enlist "components/dual-mode/src/qp-ext.q";    ();                     `;           `symbol$(); ());
+  (`HDB`HDB_N;        enlist "components/dual-mode/src/hdb-ext.q";   ();                     `;           `symbol$(); ());
+  ("$DM_VECTOR_HDBS"; ();                                            ("-buildIndex";"1");    `;           enlist `AIU_DIR; ());
+  ("$DM_WRITER_HDBS"; ();                                            ("-vectorWriter";"1");  `;           `symbol$(); ());
+  ("$DM_VECTOR_QPS";  (); (); `DM_SCALED;   `symbol$(); (`q;".qp.registered and `vectorCapable in .qp.ackCaps"));
+  (`HDB;              (); (); `DM_UNSCALED; `symbol$(); (`q;"1b~.hdb.capability[`vectorCapable]")));
 
 // Reader index links: a vector worker HDB that is not the writer links its index to HDB_0's at start-up
 // (hdb-ext.q, .hdb.aiu.links), so there is nothing to prepare here.

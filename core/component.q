@@ -60,26 +60,27 @@
 .comp.common:("core/utils/main.q";"core/utils/timer.q";"core/utils/hooks.q";"core/utils/logging.q";
   "core/utils/tls.q";"core/utils/metrics.q";"core/utils/catalog.q");
 
-// The GW serves REST itself; query-scaling, which brings REST adapters, extends it with -noRest 1.
-.comp.roles:flip `name`script`port`args`provides`writes`expose!flip (
+// The GW serves REST itself; query-scaling, which brings REST adapters, extends it with -noRest 1. The shared
+// directories: the TP writes its log, which every RDB replays (reads); the RDB writes the HDB root, the HDB reads it.
+.comp.roles:flip `name`script`port`args`provides`writes`reads`expose!flip (
   (`TP;  "core/src/tick.q"; `TICK_PORT;
     ("-schemaDir";"$SCHEMA_DIR";"-tplogDir";"$TPLOG_DIR";.res.when[`NO_PERSIST;("-noPersist";"1")]);
-    enlist `tickerplant; enlist `TPLOG_DIR; `internal);
+    enlist `tickerplant; enlist `TPLOG_DIR; `symbol$(); `internal);
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"leader";.res.when[`NO_PERSIST;("-noPersist";"1")]);
-    enlist `rdb; enlist `HDB_DIR; `internal);
+    enlist `rdb; enlist `HDB_DIR; enlist `TPLOG_DIR; `internal);
   (`HDB; "core/src/hdb.q"; `HDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
-    enlist `hdb; `symbol$(); `internal);
+    enlist `hdb; `symbol$(); enlist `HDB_DIR; `internal);
   (`FH;  "core/src/fh.q"; `FH_PORT;
     ("-fhDir";"$FH_ANALYTIC_DIR";"-fhTimer";"$FH_TIMER");
-    `symbol$(); `symbol$(); `internal);
+    `symbol$(); `symbol$(); `symbol$(); `internal);
   (`RTE; "core/src/rte.q"; `RTE_PORT;
     ("-schemaDir";"$SCHEMA_DIR";.res.when[`RTE_ENRICH_FILE;("-enrichFile";"$RTE_ENRICH_FILE")]);
-    `symbol$(); `symbol$(); `internal);
+    `symbol$(); `symbol$(); `symbol$(); `internal);
   (`GW;  "core/src/gw.q"; `GW_PORT;
     ("-analyticsDir";"$ANALYTIC_DIR");
-    enlist `gateway; `symbol$(); `public));
+    enlist `gateway; `symbol$(); `symbol$(); `public));
 
 // Needs are not written here: each script declares the capability a flag needs, as an @needs below the flag's
 // @param, and core/scripts/catalog.sh generates needs.q beside this file from them. The leader RDB owns the

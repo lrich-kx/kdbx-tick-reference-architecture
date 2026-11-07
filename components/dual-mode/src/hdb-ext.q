@@ -9,7 +9,7 @@
 // .hdb.searchBackends and .hdb.indexSources.
 // @param [-buildIndex] {long} 1: build or load the indexes and serve searches
 // @param [-vectorWriter] {long} 1: this HDB builds and persists the shared index (with -buildIndex 1)
-// @param -hdbDir {string} the HDB root; the index directory is <dirname hdbDir>/aiu/<procName>
+// @env AIU_DIR the shared index directory; this HDB's index lives in <AIU_DIR>/<procName>
 // @env AIU_LIB the AI utilities library (ai_utilities.q) to load
 // @env EMBED_DIMS the dimension of the stored vectors
 // @env EMBED_METRIC the dense index's distance metric: CS (cosine), L2 or IP
@@ -41,7 +41,7 @@ BUILD_INDEX:(`buildIndex in key CLI_ARGS) and 1=first "J"$CLI_ARGS[`buildIndex];
 VECTOR_WRITER:BUILD_INDEX and (`vectorWriter in key CLI_ARGS) and 1=first "J"$CLI_ARGS[`vectorWriter];
 // A worker HDB sets up its own index directory before it loads the index (nothing prepares it). A vector
 // HDB_k, k>0, that is not its own writer shares HDB_0's persisted index: it creates <root> (its AIUROOT,
-// <dirname HDB_DIR>/aiu/HDB_k), removes any default/ there and links default -> ../HDB_0/default. With
+// <AIU_DIR>/HDB_k), removes any default/ there and links default -> ../HDB_0/default. With
 // INDEX_PER_HDB=1 every vector HDB is its own writer, so it removes a leftover default link (only a link).
 //   root: the AIUROOT path (string); nm: -procName; own: INDEX_PER_HDB is 1
 .hdb.aiu.links:{[root;nm;own]
@@ -57,25 +57,20 @@ if[BUILD_INDEX;
     AIU_LIB:getenv `AIU_LIB;
     if[0=count AIU_LIB; .log.fatal["BUILD_INDEX requested but AIU_LIB unset"]; exit 1];
     // AIU acquires a process-level lock on AIUROOT/.lock; give each HDB
-    // instance its own dir so co-located triplets don't collide. Place it
-    // as a sibling of HDB_DIR (e.g. app/aiu/<procName>) so date partitions
-    // and AIU files stay separated. Readers keep their own AIUROOT (and lock)
-    // but their `default/` subdir is a symlink to the writer's, so the index
-    // data is one physical copy while the per-process lock stays uncontended.
-    // Normalise a trailing slash BEFORE splitting. `"/" vs "/x/app/hdb/"` yields a
-    // trailing empty token, so `-1_` dropped only that and left "/x/app/hdb" —
-    // putting AIUROOT at app/hdb/aiu, i.e. a non-date directory INSIDE the
-    // partitioned HDB root, which the next `\l .` mis-loads. Without the slash the
-    // same expression correctly gives app/aiu. The launch scripts derive it with
-    // `dirname` (slash-insensitive), so the two also disagreed.
-    .hdb.i.hdbDirNorm:{[d] while[(1<count d) and "/"=last d; d:-1_d]; d};
-    .aiu.AIUROOT:hsym `$("/" sv -1_"/" vs .hdb.i.hdbDirNorm first CLI_ARGS[`hdbDir]),"/aiu/",first CLI_ARGS[`procName];
+    // instance its own dir so co-located triplets don't collide: <AIU_DIR>/<procName>.
+    // AIU_DIR is the shared index directory, beside HDB_DIR by default (dual-mode's
+    // component.q), never inside it, where the next `\l .` would mis-load it. Readers
+    // keep their own AIUROOT (and lock) but their `default/` subdir is a symlink to the
+    // writer's, so the index data is one physical copy while the lock stays uncontended.
+    .hdb.i.dirNorm:{[d] while[(1<count d) and "/"=last d; d:-1_d]; d};
+    if[0=count getenv`AIU_DIR; .log.fatal["BUILD_INDEX requested but AIU_DIR unset (dual-mode's component.q sets it)"]; exit 1];
+    .aiu.AIUROOT:hsym `$(.hdb.i.dirNorm getenv`AIU_DIR),"/",first CLI_ARGS[`procName];
     .hdb.aiu.links[1_string .aiu.AIUROOT; first CLI_ARGS`procName; (1#"1")~getenv`INDEX_PER_HDB];
     system"l ",AIU_LIB;
     .log.info[("Loaded ai_utilities from [%s]"; AIU_LIB)];
 
     // Fail fast on the two settings the index cannot be built without, matching
-    // how AIU_LIB above and CAGRA_INDEX_HOME are handled. Previously both were
+    // how AIU_LIB above and CAGRA_DIR are handled. Previously both were
     // read unguarded: an unset EMBED_DIMS gave 0N, which matches no row, so
     // `.hdb.aiu.dims = count each vector` filtered out EVERYTHING and the HDB
     // came up advertising vector capability over an empty index — every search

@@ -74,11 +74,11 @@ fact you look up; ask only whether they *want* it used)
 - No → nothing; `cagra0` is reported unavailable by name and `hnsw0`/`bm25` serve.
 - Yes and wanted → add `gpu` to `-c` (requires dual-mode); `CUVS_ENABLE=1` (default once
   attached), `CUVS_HDB_COUNT` (serving HDBs, one graph copy in VRAM each — one GPU per copy),
-  `CUVS_GPU_ID`, `CUVS_LIB_PATH` (directory of libcuvs.so), `CAGRA_INDEX_HOME` (sibling of
+  `CUVS_GPU_ID`, `CUVS_LIB_PATH` (directory of libcuvs.so), `CAGRA_DIR` (sibling of
   `HDB_DIR`), `CUVS_INDEX_NAME=cagra0`, `CUVS_BUILD_ALGO` (IVF_PQ | nn_descent),
   `CUVS_INS_BATCH`, graph-degree knobs, `CUVS_SEARCH_*`. Clients pick it by `index=cagra0`;
   with query-scaling the router sends `searchVecGpu` only to `cuvsCapable` workers. Linux only.
-- Default: not used. Setting: `-c gpu`, `CUVS_*`, `CAGRA_INDEX_HOME`.
+- Default: not used. Setting: `-c gpu`, `CUVS_*`, `CAGRA_DIR`.
 
 **Q9 Platform — where does this run (macOS dev, Linux server), and are weights/libraries
 reachable offline?** Drives: GPU possible only on Linux; REST pool `SO_REUSEPORT` balancing is
@@ -156,7 +156,7 @@ export EMBED_MODEL=... EMBED_DIMS=... EMBED_METRIC=CS|L2|IP      # Q3 (+ EMBED_*
 export EMBED_HNSW_M= EMBED_HNSW_EFC= EMBED_HNSW_EFSEARCH=        # Q4/Q10, only when chosen
 export VECTOR_HDB_COUNT=N INDEX_PER_HDB=0|1                      # Q6 (with query-scaling; -m N on startup.sh)
 export INGEST_PORT= INGEST_TOKENIZE=1|0 INGEST_PYTHON=           # Q2/Q5 (with doc-ingest)
-export CUVS_HDB_COUNT= CUVS_GPU_ID= CUVS_LIB_PATH= CAGRA_INDEX_HOME=   # Q7 (with gpu)
+export CUVS_HDB_COUNT= CUVS_GPU_ID= CUVS_LIB_PATH= CAGRA_DIR=   # Q7 (with gpu)
 export MCP_HOST= MCP_PORT= MCP_TRANSPORT= EMBED_DEVICE=          # Q8 (with mcp)
 # catalog: .catalog.roles[`vectors]:`<table>; .catalog.roles[`content]:`<table>   # Q1, only when renamed
 # RAM line: <vectors> x <dims> x 4 B x ~1.3 (links) x VECTOR_HDB_COUNT (+ VRAM per CUVS_HDB_COUNT)

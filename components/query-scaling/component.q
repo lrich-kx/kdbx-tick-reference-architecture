@@ -27,24 +27,24 @@
 .comp.defaults[`REQ_TIMEOUT]:"90";                   // gateway request timeout, seconds (keep above QUERY_TIMEOUT)
 .comp.defaults[`MAX_QUEUE_DEPTH]:"100";              // requests the router queues when every worker is busy
 
-.comp.roles:flip `name`script`port`args`provides`expose`scale`writes`ready!flip (
+.comp.roles:flip `name`script`port`args`provides`expose`scale`writes`reads`ready!flip (
   // The QR is ready once it listens: gating it on its workers would deadlock on Kubernetes, where the QPs reach
   // it through its Service (core/utils/metrics.q). Each QP reports its own readiness instead: registered.
-  (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `; `symbol$(); ());
+  (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `; `symbol$(); `symbol$(); ());
   // A follower writes HDB_DIR when the TP promotes it (tp-ext.q) to own the end-of-day save, so it is a writer
   // of it, as the leader RDB is; both run rdb.q, which saves only while its MAIN_FLAG is set.
   (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";.res.when[`NO_PERSIST;("-noPersist";"1")]);
-    enlist `$"rdb-replica"; `internal; `RA_SCALE; enlist `HDB_DIR; ());
+    enlist `$"rdb-replica"; `internal; `RA_SCALE; enlist `HDB_DIR; enlist `TPLOG_DIR; ());
   // Maps the shared HDB root (registering with the TP, so the EOD owner reloads it) and serves its own QP.
   (`HDB_N; "core/src/hdb.q"; (`PARALLEL_PORT_RANGE_START;3;1);
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR");
-    enlist `$"hdb-replica"; `internal; `RA_SCALE; `symbol$(); ());
+    enlist `$"hdb-replica"; `internal; `RA_SCALE; `symbol$(); enlist `HDB_DIR; ());
   // qp.q derives one peer per -<tier>Port in .catalog.tiers.
   (`QP_N; "components/query-scaling/src/qp.q"; (`PARALLEL_PORT_RANGE_START;3;2); ("-T";"$QUERY_TIMEOUT");
-    `symbol$(); `internal; `RA_SCALE; `symbol$(); (`q;".qp.registered"));
+    `symbol$(); `internal; `RA_SCALE; `symbol$(); `symbol$(); (`q;".qp.registered"));
   (`REST_GW_N; "components/query-scaling/src/rest-gw.q"; "rp,$REST_PORT"; ("-analyticsDir";"$ANALYTIC_DIR");
-    enlist `$"rest-adapter"; `public; `REST_GW_COUNT; `symbol$(); ()));
+    enlist `$"rest-adapter"; `public; `REST_GW_COUNT; `symbol$(); `symbol$(); ()));
 
 // Needs come from the @needs in the scripts and extension files (needs.q, generated): HDB_i starts after the
 // TP it registers with, and the GW, which dials the QR at load (gw-ext.q), waits for it.

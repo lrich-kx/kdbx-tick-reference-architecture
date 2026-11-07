@@ -23,11 +23,7 @@ The script is core's; its card describes it.
 
 Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
 
-In `own:ingest-owns-hdb` (core, ngest-owns-hdb and what it requires; no root stack has it), `RDB` runs:
-
-```
-q $RA_HOME/core/src/rdb.q -p 5011 -T 60 -hdbDir $RA_HOME/app/hdb -schemaDir $RA_HOME/samples/schemas -role leader -tpPort 5010 -s 0 -procName RDB
-```
+It is in no root stack, and the stack of core, ingest-owns-hdb and what it requires is refused: resolve: instance HDB (core) reads the directory $RA_HOME/app/hdb (HDB_DIR), which no instance in the stack writes; a shared directory needs a writer: add the component whose role writes it, or drop the read
 
 ## Capabilities it provides
 

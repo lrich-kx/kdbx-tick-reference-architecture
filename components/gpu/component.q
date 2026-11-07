@@ -3,7 +3,7 @@
 // GPU acceleration: a GPU-resident CAGRA dense index (kx.cuvs) as a second selectable backend
 // beside dual-mode's HNSW — callers pick it purely by index name (`cagra0) through the same
 // .api.searchVec — served only by designated HDBs (-cuvsServe 1), built once and persisted to
-// CAGRA_INDEX_HOME, loaded lazily into VRAM; plus kx.gpu benchmarks of structured analytics
+// CAGRA_DIR, loaded lazily into VRAM; plus kx.gpu benchmarks of structured analytics
 // (cpu-vs-gpu/, gpu-benchmark.q) that need only the core. No new process.
 .comp.name:`gpu;
 .comp.requires:enlist `$"dual-mode";
@@ -21,7 +21,7 @@
 .comp.defaults[`CUVS_ENABLE]:"1";
 .comp.defaults[`CUVS_HDB_COUNT]:"1";
 // The persisted CAGRA artifact: a sibling of HDB_DIR, never inside it (the HDB's \l parses any stray file)
-.comp.defaults[`CAGRA_INDEX_HOME]:{[] d:.res.env`HDB_DIR; d:$["/"~last d;-1_d;d]; ((last where d="/")#d),"/cagra"};
+.comp.defaults[`CAGRA_DIR]:{[] d:.res.env`HDB_DIR; d:$["/"~last d;-1_d;d]; ((last where d="/")#d),"/cagra"};
 // The designated HDBs' image: the RA's app-cuvs target (core/scripts/render/docker), FROM kdbx-q-cuvs, which
 // carries kx.cuvs and the cuVS runtime on its library path. Pin a registry tag here for a cluster.
 .comp.defaults[`GPU_IMAGE]:"kdbx-ra:app-cuvs";
@@ -52,16 +52,18 @@
 
 // hdb-gpu-ext.q on every HDB stays inert unless -buildIndex 1, -cuvsServe 1 and CUVS_ENABLE=1 all hold.
 // The designated HDBs get -cuvsServe 1, OpenMP pinning, one GPU on a GPU node, the cuVS image, and (bash runner,
-// when set) the libcuvs path.
-.comp.extend:flip `role`load`args`env`when`resources`placement`image!flip (
-  (`GW;        enlist "components/gpu/src/api-ext.q";     (); (); `; (); (); "");
-  (`QR;        enlist "components/gpu/src/qr-ext.q";      (); (); `; (); (); "");
-  (`QP_N;      enlist "components/gpu/src/qp-ext.q";      (); (); `; (); (); "");
-  (`HDB`HDB_N; enlist "components/gpu/src/hdb-gpu-ext.q"; (); (); `; (); (); "");
+// when set) the libcuvs path. Every designated HDB writes CAGRA_DIR: the one that is also the vector writer builds
+// and persists the graph, and they all run the same code (hdb-gpu-ext.q), which decides which.
+.comp.extend:flip `role`load`args`env`when`writes`resources`placement`image!flip (
+  (`GW;        enlist "components/gpu/src/api-ext.q";     (); (); `; `symbol$(); (); (); "");
+  (`QR;        enlist "components/gpu/src/qr-ext.q";      (); (); `; `symbol$(); (); (); "");
+  (`QP_N;      enlist "components/gpu/src/qp-ext.q";      (); (); `; `symbol$(); (); (); "");
+  (`HDB`HDB_N; enlist "components/gpu/src/hdb-gpu-ext.q"; (); (); `; `symbol$(); (); (); "");
   ("$GPU_DESIGNATED_HDBS"; (); ("-cuvsServe";"1");
     `OMP_NUM_THREADS`OMP_PLACES`OMP_PROC_BIND!("$CUVS_OMP_THREADS";"$CUVS_OMP_PLACES";"$CUVS_OMP_PROC_BIND");
     `;
+    enlist `CAGRA_DIR;
     (enlist `limits)!enlist (enlist `$"nvidia.com/gpu")!enlist 1;
     (enlist `nodeSelector)!enlist (enlist `accelerator)!enlist "nvidia";
     "$GPU_IMAGE");
-  ("$GPU_DESIGNATED_HDBS"; (); (); (enlist `LD_LIBRARY_PATH)!enlist "$GPU_LD_LIBRARY_PATH"; `CUVS_LIB_PATH; (); (); ""));
+  ("$GPU_DESIGNATED_HDBS"; (); (); (enlist `LD_LIBRARY_PATH)!enlist "$GPU_LD_LIBRARY_PATH"; `CUVS_LIB_PATH; `symbol$(); (); (); ""));

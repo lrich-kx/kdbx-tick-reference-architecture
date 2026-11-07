@@ -4,12 +4,12 @@
 // index (cagra0 by default, CUVS_INDEX_NAME) beside hnsw0, chosen by index name through the same
 // .api.searchVec. It touches the GPU only on a designated GPU server: -buildIndex 1 (dual-mode),
 // -cuvsServe 1 and CUVS_ENABLE=1. The vector writer builds the graph when no artifact exists at
-// CAGRA_INDEX_HOME and persists it; each designated HDB loads it into VRAM on CUVS_GPU_ID and then
+// CAGRA_DIR and persists it; each designated HDB loads it into VRAM on CUVS_GPU_ID and then
 // reports cuvsCapable. Every HDB lists the index once the shared artifact exists, so .api.listIndexes
 // answers the same on any worker.
 // @param [-cuvsServe] {long} 1: this HDB is a GPU server, which loads the graph and serves searches on it
 // @env CUVS_ENABLE 0 turns the GPU index off
-// @env CAGRA_INDEX_HOME the directory the CAGRA graphs are persisted in
+// @env CAGRA_DIR the directory the CAGRA graphs are persisted in
 // @env CUVS_GPU_ID the GPU device to use
 // @env CUVS_INDEX_NAME the name a request selects the GPU index by
 // @env CUVS_BUILD_ALGO how the graph is built: IVF_PQ or nn_descent
@@ -23,7 +23,7 @@
 
 // CAGRA has no incremental append: the index serves the snapshot it was built from until the
 // artifact is deleted and the writer rebuilds (a full .hdb.reload with the artifact absent, or
-// reload-hdb.sh --rebuild after `rm CAGRA_INDEX_HOME/<name>.*`).
+// reload-hdb.sh --rebuild after `rm CAGRA_DIR/<name>.*`).
 //
 // KEY CONSTRAINT: CAGRA neighbours are ROW INDICES into build/insert order, not vectorIDs. The
 // row -> vectorID/date map is therefore PERSISTED by the build (.maps) and read back on load so
@@ -36,7 +36,7 @@
 // vectorID/date that collapsed into a row. Search returns the canonical vectorID/date plus
 // dupCount; the full `vectorIDs`dates lists are dropped by .hdb.search unless includeDuplicates.
 //
-// Config (env): CAGRA_INDEX_HOME (required when enabled), CUVS_GPU_ID, CUVS_INDEX_NAME,
+// Config (env): CAGRA_DIR (required when enabled), CUVS_GPU_ID, CUVS_INDEX_NAME,
 //   CUVS_BUILD_ALGO (IVF_PQ | nn_descent), CUVS_INS_BATCH, CUVS_GRAPH_DEGREE,
 //   CUVS_INT_GRAPH_DEGREE, CUVS_NN_DESCENT_NITER (0 = cuVS default), EMBED_DIMS (shared with
 //   HNSW), CUVS_SEARCH_* search-time defaults (see .hdb.cuvs.i.SEARCHSPEC; unset = cuVS default).
@@ -69,7 +69,7 @@ CUVS_ENABLED:BUILD_INDEX and CUVS_SERVE and $[0<count getenv`CUVS_ENABLE; 1=firs
 // nameable from every entry point, so each HDB lists it once the shared artifact exists on disk
 // (the designated HDB serves it). The .maps sidecar is PART of the artifact: an index without it
 // reads as ABSENT so the writer rebuilds and produces both.
-.hdb.cuvs.home   :getenv `CAGRA_INDEX_HOME;
+.hdb.cuvs.home   :getenv `CAGRA_DIR;
 .hdb.cuvs.dims   :.hdb.cuvs.i.envJ[`EMBED_DIMS; 0];
 .hdb.cuvs.metric :`IP;               / cosine == IP on unit-normalised vectors
 .hdb.cuvs.stem   :{[] .hdb.cuvs.home,"/",string .hdb.cuvs.name};
@@ -108,7 +108,7 @@ CUVS_ENABLED:BUILD_INDEX and CUVS_SERVE and $[0<count getenv`CUVS_ENABLE; 1=firs
  };
 
 if[CUVS_ENABLED;
-    if[0=count .hdb.cuvs.home; .ra.fatal["CUVS_ENABLED but CAGRA_INDEX_HOME unset (the gpu component.q derives it from HDB_DIR)"]];
+    if[0=count .hdb.cuvs.home; .ra.fatal["CUVS_ENABLED but CAGRA_DIR unset (the gpu component.q derives it from HDB_DIR)"]];
     // Module load, trapped: libcuvs must be on this process's LD_LIBRARY_PATH (the gpu component's
     // env row, GPU_LD_LIBRARY_PATH) and the kx.cuvs module under $QHOME/mod/kx
     .hdb.cuvs.available:@[{.cuvs:use`kx.cuvs; 1b}; ::;

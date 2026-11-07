@@ -66,7 +66,8 @@ take their defaults.
 | `provides` | The capabilities this role provides, as symbols (`` `tickerplant ``, `` `rdb ``) |
 | `expose` | `` `internal `` (default), `` `loopback `` (127.0.0.1 on the host), or `` `public `` |
 | `scale` | The setting holding the instance count, for a role named `…_N` |
-| `writes` | Settings naming the shared directories this role may write, even if it rarely does (a follower RDB writes the HDB once promoted). Every writer of one directory must run the same code: writers with different scripts or extension files are refused |
+| `writes` | Settings naming the shared directories this role may write, even if it rarely does (a follower RDB writes the HDB once promoted). Every writer of one directory must run the same code: writers with different scripts or extension files are refused. Each is a setting ending `_DIR` |
+| `reads` | Settings naming the shared directories this role reads and never writes (an RDB replays the TP log, `TPLOG_DIR`). A directory no instance in the stack writes can't be read: it is refused |
 | `mounts`, `ready`, `env` | Deployment: files made available (`SRC[=DEST][:rw]`), a readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), process environment (`` `NAME!"value" ``) |
 | `image` | The container image, as a setting (`"$PYKX_IMAGE"`), when the instance needs more than q. Default: the renderer's `-image` |
 | `replace` | `1b` makes this role a replacement for an earlier role of the same name; that role's needs go with it |
@@ -101,6 +102,7 @@ it writes `needs.q` beside your `component.q`, and the resolver refuses a stale 
 | `load` | q files loaded into the instance after its script, in order |
 | `args`, `env` | Added to the instance's arguments and environment |
 | `writes` | Shared directories the row's files may write, added to the instance's own (intraday-writedown's `rdb-writedown.q` makes a follower RDB a writer of `IDB_DIR`) |
+| `reads` | Shared directories the row's files read, added to the instance's own |
 | `when` | A setting name: the row applies only when that setting is set and not `0` |
 | `mounts`, `ready`, `expose`, `resources`, `placement`, `image` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
 
@@ -279,6 +281,10 @@ bash runner's processes inherit the whole `stack.env`, as the tools beside a sta
   topological over `wait`, stack order breaking ties.
 - **Processes set themselves up**: the HDB and IDB create the HDB root, the TP its log directory, the
   writedown RDB `IDB_DIR`, a dual-mode reader HDB its index link. `writes` creates nothing.
+- **Shared directories.** A shared directory is a setting ending `_DIR` in a `writes` or `reads` cell; any other
+  name there is refused. An instance's reads are its role's and its extension rows' `reads`, less what it writes.
+  Every directory an instance reads must be written by some instance in the stack (by value), or it is refused: a
+  shared directory is state the stack produces, so files a stack only ships (`SCHEMA_DIR`) are not one.
 - **Writers.** An instance's writes are its role's `writes` and those of every extension row applied to it.
   Every writer of one directory (by value: two settings naming one path count as one) runs the same code: the
   same script and the same extension files, in any order. Keeping several writers safe is that code's job: an
@@ -312,7 +318,7 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
 - `stack.env`: `K=V` for every runtime setting. `stack.modules`: the declared KDB-X modules.
 - `stack.json`: `instances`, `env`, `capabilities`, `hostMode`, `components`, `modules`, `extras`. Each instance
   has `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
-  `settings provides writes mounts ready resources placement` when set (`settings`: the names of the stack's
+  `settings provides writes reads mounts ready resources placement` when set (`settings`: the names of the stack's
   settings it reads, whose values are in `env`). Renderers read only this.
   `capabilities` is the capability map, one entry per capability: `capability providers neededBy external
   meaning note`. `neededBy` is `INSTANCE -flag`; `external` is true when an exposed (loopback or public)
@@ -416,7 +422,7 @@ that fails or returns no string; a `.comp.schemas` entry that is not a directory
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
 is not a number; a bad `port`; a hand-written `.comp.needs` or `.comp.env`; a `.comp.common` outside core; a stale `needs.q`; a need without `arg` or
 `provides`; a need nothing provides (not optional); several matches for a need that takes one; two extensions setting one column on one instance; two instances on one
-port; writers of one directory that run different code; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
+port; writers of one directory that run different code; a `writes` or `reads` setting not ending `_DIR`; a reader of a directory no instance writes; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
 for each.
 
 ### Renderers and runners

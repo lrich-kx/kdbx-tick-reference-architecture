@@ -26,7 +26,7 @@ process is unchanged, and a host without `kx.cuvs` keeps serving `hnsw0`/`bm25` 
 
 - **A second dense backend.** `cagra0` is built once from the vectors role (exact-duplicate
   vectors collapsed into one row with a posting list, degenerate vectors dropped), persisted to
-  `CAGRA_INDEX_HOME` with its row-to-vectorID map, loaded lazily into VRAM, and served through
+  `CAGRA_DIR` with its row-to-vectorID map, loaded lazily into VRAM, and served through
   `.hdb.search` with the same envelope as `hnsw0` plus `dupCount` (and the `vectorIDs`/`dates`
   posting lists on request).
 - **Routing by designation.** A request naming the GPU index goes out as `searchVecGpu`: the
@@ -56,7 +56,7 @@ when dense-search throughput or build time on the CPU is the bottleneck; not bef
 | HDB capabilities | `vectorCapable`, `vectorWriter` | + `cuvsCapable` |
 | GW targets | `searchVec`, `searchTokens` | + `searchVecGpu` (chosen by index name) |
 | `.api.searchVec` params | `vector index n where n_overfetch includeVector` | + `includeDuplicates`, `searchParams` (validated CAGRA keys/enums) |
-| Runtime directories | `aiu/<procName>` | + `CAGRA_INDEX_HOME` (`<name>.cagra`, `.kdb`, `.maps`) |
+| Runtime directories | `aiu/<procName>` | + `CAGRA_DIR` (`<name>.cagra`, `.kdb`, `.maps`) |
 | Launch | `-buildIndex 1 -vectorWriter 1` | + `-cuvsServe 1` and a per-process `LD_LIBRARY_PATH` / `OMP_*` on the designated HDB(s) |
 | Tooling | — | `cuvs-env.sh`, `cuvs-validate.q`, `cuvs-diagnose.q`, `cuvs-cagra-bench.q`, `vbench/`, `cpu-vs-gpu/`, `gpu-benchmark.q` |
 
@@ -114,7 +114,7 @@ against a char vector) — `tests/cuvs-enable-test.q` pins the expression. A non
 registers `cuvsCapable` as false and a backend for the index name that returns a clear envelope
 error, so a `cagra0` request never surfaces as an `.aiu` "index not found".
 
-**Build.** The writer (`-vectorWriter 1`) with no artifact at `CAGRA_INDEX_HOME` reads the
+**Build.** The writer (`-vectorWriter 1`) with no artifact at `CAGRA_DIR` reads the
 vectors role, keeps rows whose vector has `EMBED_DIMS` entries, drops zero-norm/non-finite
 rows, collapses exact duplicates (md5 fingerprint, re-checked for exactness) into one row each
 with the full `vectorIDs`/`dates` posting list, normalises to unit length (cosine ≡ inner
@@ -129,7 +129,7 @@ vectorID/date/dupCount. `.hdb.search` then renames `__distance`, drops the posti
 `includeDuplicates`, applies the post-search `where` and trims to `n`.
 
 **Reload.** `.hdb.hooks.afterLoad[`gpuCagra]`: the writer rebuilds only when the artifact is
-absent (delete `CAGRA_INDEX_HOME/<name>.*` and run
+absent (delete `CAGRA_DIR/<name>.*` and run
 `components/batch-ingest/scripts/reload-hdb.sh -e <env> --rebuild` to rebuild after new dates;
 verified: 100k vectors x 384 dims rebuilt and resident in 3.8 s end to end); a reader loads it
 once it appears, also from a timer, and advertises `cuvsCapable` only then. Every HDB,
@@ -159,7 +159,7 @@ comparable HNSW-vs-CAGRA harness (`make-fixture.q`, `bench-cagra.q`, shared `lib
 
 ```bash
 source components/gpu/scripts/cuvs-env.sh
-cuvs_run q components/gpu/tests/cuvs-validate.q -hdb $HDB_DIR -persisted $CAGRA_INDEX_HOME/cagra0 -queries 200 -kval 10
+cuvs_run q components/gpu/tests/cuvs-validate.q -hdb $HDB_DIR -persisted $CAGRA_DIR/cagra0 -queries 200 -kval 10
 cuvs_run q components/gpu/tests/cuvs-validate.q -hdb $HDB_DIR -date 2025.07.02 -buildAlgo IVF_PQ     # in-process rebuild
 cuvs_run q components/gpu/tests/cuvs-cagra-bench.q -hdb $HDB_DIR -date 2025.07.02 -queries 1000 -kval 10 -out :/path/stem
 cuvs_run q components/gpu/tests/cuvs-diagnose.q -procName CUVS_DIAG -hdbDir $HDB_DIR -date 2025.07.02 -trybuild 50000

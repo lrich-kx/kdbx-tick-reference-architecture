@@ -32,19 +32,19 @@ Adds the searchVecGpu target to the query worker: it runs .hdb.search on its own
 
 ### `HDB`, `HDB_N`: `components/gpu/src/hdb-gpu-ext.q`
 
-Adds a GPU CAGRA index (kx.cuvs) over the vectors table to the HDB, a second dense index (cagra0 by default, CUVS_INDEX_NAME) beside hnsw0, chosen by index name through the same .api.searchVec. It touches the GPU only on a designated GPU server: -buildIndex 1 (dual-mode), -cuvsServe 1 and CUVS_ENABLE=1. The vector writer builds the graph when no artifact exists at CAGRA_INDEX_HOME and persists it; each designated HDB loads it into VRAM on CUVS_GPU_ID and then reports cuvsCapable. Every HDB lists the index once the shared artifact exists, so .api.listIndexes answers the same on any worker.
+Adds a GPU CAGRA index (kx.cuvs) over the vectors table to the HDB, a second dense index (cagra0 by default, CUVS_INDEX_NAME) beside hnsw0, chosen by index name through the same .api.searchVec. It touches the GPU only on a designated GPU server: -buildIndex 1 (dual-mode), -cuvsServe 1 and CUVS_ENABLE=1. The vector writer builds the graph when no artifact exists at CAGRA_DIR and persists it; each designated HDB loads it into VRAM on CUVS_GPU_ID and then reports cuvsCapable. Every HDB lists the index once the shared artifact exists, so .api.listIndexes answers the same on any worker.
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
 | `[-cuvsServe]` | long | 1: this HDB is a GPU server, which loads the graph and serves searches on it |  |
 
-Reads the settings `CUVS_ENABLE`, `CAGRA_INDEX_HOME`, `CUVS_GPU_ID`, `CUVS_INDEX_NAME`, `CUVS_BUILD_ALGO`, `CUVS_INS_BATCH`, `CUVS_GRAPH_DEGREE`, `CUVS_INT_GRAPH_DEGREE`, `CUVS_NN_DESCENT_NITER`, `EMBED_DIMS`.
+Reads the settings `CUVS_ENABLE`, `CAGRA_DIR`, `CUVS_GPU_ID`, `CUVS_INDEX_NAME`, `CUVS_BUILD_ALGO`, `CUVS_INS_BATCH`, `CUVS_GRAPH_DEGREE`, `CUVS_INT_GRAPH_DEGREE`, `CUVS_NN_DESCENT_NITER`, `EMBED_DIMS`.
 
 ### the instances in `$GPU_DESIGNATED_HDBS`
 
 In `iw-qs3-dm-gpu`, GPU_DESIGNATED_HDBS is `HDB_0`.
 
-adds `-cuvsServe 1`; sets `OMP_NUM_THREADS`, `OMP_PLACES`, `OMP_PROC_BIND`; sets the instance's resources, placement, image.
+adds `-cuvsServe 1`; sets `OMP_NUM_THREADS`, `OMP_PLACES`, `OMP_PROC_BIND`; writes `CAGRA_DIR`; sets the instance's resources, placement, image.
 
 ### the instances in `$GPU_DESIGNATED_HDBS`
 
@@ -63,7 +63,7 @@ Settings. Attaching the component is the opt-in, so CUVS_ENABLE is 1. Only the d
 
 The persisted CAGRA artifact: a sibling of HDB_DIR, never inside it (the HDB's \l parses any stray file)
 
-- `CAGRA_INDEX_HOME` (computed)
+- `CAGRA_DIR` (computed)
 
 The designated HDBs' image: the RA's app-cuvs target (core/scripts/render/docker), FROM kdbx-q-cuvs, which carries kx.cuvs and the cuVS runtime on its library path. Pin a registry tag here for a cluster.
 

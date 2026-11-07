@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════
 // cuvs-diagnose.q — why does the CAGRA build fail on THIS corpus?
 // ════════════════════════════════════════════════════════════════════════
-// One-shot. Read-only: never writes CAGRA_INDEX_HOME, never touches the AIU
+// One-shot. Read-only: never writes CAGRA_DIR, never touches the AIU
 // dir, never calls .hdb.cuvs.build. Safe to run while the cluster is up.
 //
 // Diagnoses the RAFT build error
@@ -55,7 +55,7 @@ system"l ",hdbDir;
 if[not `vectors in tables`.; .log.fatal["vectors not in this HDB"]; exit 1];
 
 // The real thing — brings in .cuvs, .hdb.cuvs.dims/metric/buildAlgo/normalize,
-// readCorpus. Fatals here (missing CAGRA_INDEX_HOME / no libcuvs) are the same
+// readCorpus. Fatals here (missing CAGRA_DIR / no libcuvs) are the same
 // ones the HDB would hit, so they are a diagnosis too.
 // hdb-gpu-ext.q expects dual-mode's hdb-ext.q state: stand in for it as a designated writer so the
 // gates open (CUVS_ENABLE must be 1 in the env) and the build code is armed without a build.

@@ -106,7 +106,8 @@
     $[r`replace;"replaces ",(string first exec comp from .card.C[`roles] where name=r`name, comp<>c),"'s ",.card.c string r`name;""];
     $[null r`scale;"";"runs ",(.card.c (-1_string r`name),"0"),", ",(.card.c (-1_string r`name),"1"),", ... as ",(.card.c string r`scale)," says"];
     $[`internal=r`expose;"";"exposed ",string r`expose];
-    $[count r`writes;"writes ",.card.ss r`writes;""]);
+    $[count r`writes;"writes ",.card.ss r`writes;""];
+    $[count r`reads;"reads ",.card.ss r`reads;""]);
   l:("### ",(.card.c string r`name),": ",sc;"";("; " sv fs),".";"");
   // a script is described once per card, and another component's script only by its flags
   ow:.card.owner f; k:`$f;
@@ -132,6 +133,7 @@
     $[count x`args;"adds ",.card.c " " sv .card.tok each x`args;""];
     $[99h=type x`env;"sets ",.card.ss key x`env;""];
     $[count x`writes;"writes ",.card.ss x`writes;""];
+    $[count x`reads;"reads ",.card.ss x`reads;""];
     $[null x`when;"";"only when ",(.card.c string x`when)," is set and not 0"];
     {$[count x;"sets the instance's ",", " sv x;""]} string `mounts`ready`expose`resources`placement`image where {not (x~`)|(x~"")|0=count x} each x`mounts`ready`expose`resources`placement`image);
   fs:.needs.abs[.card.home] each x`load;

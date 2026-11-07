@@ -2,8 +2,8 @@
 // Do not edit: edit an @needs or @env, then run core/scripts/catalog.sh. The resolver refuses a stale one.
 .comp.needsFrom:flip `file`hash!flip (
   ("./src/gw-ext.q";"76554ed72247f246634ad3c1af95a750");
-  ("./src/hdb-ext.q";"919306a57d0add19005247ded2e80725"));
+  ("./src/hdb-ext.q";"26ec2e0022d72480fed3a3d394e3169c"));
 .comp.needs:();
 .comp.env:flip `file`settings!flip (
   ("./src/gw-ext.q";enlist `SEARCH_PARAM_MODE);
-  ("./src/hdb-ext.q";`AIU_LIB`EMBED_DIMS`EMBED_METRIC`EMBED_HNSW_M`EMBED_HNSW_EFC`EMBED_HNSW_EFSEARCH`INDEX_PER_HDB));
+  ("./src/hdb-ext.q";`AIU_DIR`AIU_LIB`EMBED_DIMS`EMBED_METRIC`EMBED_HNSW_M`EMBED_HNSW_EFC`EMBED_HNSW_EFSEARCH`INDEX_PER_HDB));

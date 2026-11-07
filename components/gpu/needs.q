@@ -2,8 +2,8 @@
 // Do not edit: edit an @needs or @env, then run core/scripts/catalog.sh. The resolver refuses a stale one.
 .comp.needsFrom:flip `file`hash!flip (
   ("./src/api-ext.q";"05df9e571ae90a6233c5c7ce654f894b");
-  ("./src/hdb-gpu-ext.q";"533d613b511d2423f2e7e3313fafa7ae"));
+  ("./src/hdb-gpu-ext.q";"8e138a4f3c00e4f932ef6595e50af54e"));
 .comp.needs:();
 .comp.env:flip `file`settings!flip (
   ("./src/api-ext.q";enlist `CUVS_INDEX_NAME);
-  ("./src/hdb-gpu-ext.q";`CUVS_ENABLE`CAGRA_INDEX_HOME`CUVS_GPU_ID`CUVS_INDEX_NAME`CUVS_BUILD_ALGO`CUVS_INS_BATCH`CUVS_GRAPH_DEGREE`CUVS_INT_GRAPH_DEGREE`CUVS_NN_DESCENT_NITER`EMBED_DIMS));
+  ("./src/hdb-gpu-ext.q";`CUVS_ENABLE`CAGRA_DIR`CUVS_GPU_ID`CUVS_INDEX_NAME`CUVS_BUILD_ALGO`CUVS_INS_BATCH`CUVS_GRAPH_DEGREE`CUVS_INT_GRAPH_DEGREE`CUVS_NN_DESCENT_NITER`EMBED_DIMS));

@@ -150,12 +150,12 @@ Depends on dual-mode (content and vector roles, index refresh).
 
 | Piece | Files | Mechanics |
 | --- | --- | --- |
-| CAGRA index | `src/hdb-cuvs.q` (443 lines) | Loaded only when `-buildIndex 1` and `-cuvsServe 1` and `CUVS_ENABLE=1`; second selectable dense index `cagra0`; build-once-persist to `CAGRA_INDEX_HOME`, lazy VRAM load, duplicate-vector collapse with posting lists, `.hdb.cuvsCapable[]`. |
+| CAGRA index | `src/hdb-cuvs.q` (443 lines) | Loaded only when `-buildIndex 1` and `-cuvsServe 1` and `CUVS_ENABLE=1`; second selectable dense index `cagra0`; build-once-persist to `CAGRA_DIR`, lazy VRAM load, duplicate-vector collapse with posting lists, `.hdb.cuvsCapable[]`. |
 | Routing | `qr.q` `cuvsCapable`, `qp.q` `CUVS_INDEX_NAME`, `api.q` `.api.cuvsIndexName` retargets `` `searchVec `` to `` `searchVecGpu `` | Only when query scaling is attached. |
 | Scripts | `scripts/cuvs-env.sh` (per-process `LD_LIBRARY_PATH`), startup OMP pinning for the designated HDB | |
 | Tests | `tests/cuvs-*.q`, `gpu-benchmark.q` (kx.gpu), `cpu-vs-gpu/`, `vbench/bench-cagra.q` | |
 | Container | `Dockerfile.gpu`, `docker-compose.gpu.yaml`, `k8s/gpu/`, Helm `values-gpu-*.yaml`, `cuvs` values block | |
-| Env | `CUVS_ENABLE`, `CUVS_HDB_COUNT`, `CAGRA_INDEX_HOME`, `CUVS_LIB_PATH`, `CUVS_GPU_ID`, `CUVS_INDEX_NAME`, `CUVS_BUILD_ALGO`, `CUVS_INS_BATCH`, `CUVS_GRAPH_DEGREE`, `CUVS_INT_GRAPH_DEGREE`, `CUVS_NN_DESCENT_NITER`, `CUVS_OMP_*` | |
+| Env | `CUVS_ENABLE`, `CUVS_HDB_COUNT`, `CAGRA_DIR`, `CUVS_LIB_PATH`, `CUVS_GPU_ID`, `CUVS_INDEX_NAME`, `CUVS_BUILD_ALGO`, `CUVS_INS_BATCH`, `CUVS_GRAPH_DEGREE`, `CUVS_INT_GRAPH_DEGREE`, `CUVS_NN_DESCENT_NITER`, `CUVS_OMP_*` | |
 
 Depends on dual-mode. The `kx.gpu` benchmarks under `cpu-vs-gpu/` are structured-query
 GPU acceleration and stand on their own against the core HDB.

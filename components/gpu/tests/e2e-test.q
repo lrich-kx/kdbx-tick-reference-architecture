@@ -130,7 +130,7 @@ if[not .t.skipIf[not avail; "CAGRA build/load/search (kx.cuvs not available on t
     // tick), so the routed path can lag the HDB's own flag: wait on the served path before asserting on it
     .t.check["the GW serves the cagra index once the worker advertises cuvsCapable (within 30s)"; {x};
         .t.waitFor[{1b~(.t.call[`.api.searchVec; `vector`index`n!(qvec; IDX; 1)])`success}; 30]];
-    .t.check["the artifact exists at CAGRA_INDEX_HOME"; {1b~x}; hdbh ".hdb.cuvs.exists[]"];
+    .t.check["the artifact exists at CAGRA_DIR"; {1b~x}; hdbh ".hdb.cuvs.exists[]"];
     idx:.t.call[`.api.listIndexes; ()!()];
     .t.check[".api.listIndexes shows the cagra index beside hnsw0"; {(98h=type x) and all (IDX,`hnsw0) in x`index}; idx];
     .t.check["the cagra row reports kind cagra, EMBED_DIMS and metric IP"; {(`cagra~first exec kind from x where index=IDX) and dims=first exec dims from x where index=IDX}; idx];
