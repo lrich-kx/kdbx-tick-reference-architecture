@@ -20,7 +20,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 fails=0
 check() { if [ "$1" = 0 ]; then echo "  ok    $2"; else echo "  FAIL  $2"; fails=$((fails+1)); fi; }
 
-( stack_env iw-qs2; stack_resolve "$OUT" iw-qs2 service "$FIX" >/dev/null 2>"$OUT.err" ); check $? "resolves (service)"
+( stack_env iw-qs2 service; stack_resolve "$OUT" iw-qs2 service "$FIX" >/dev/null 2>"$OUT.err" ); check $? "resolves (service)"
 "$Q" "$RA_HOME/core/scripts/render.q" -in "$OUT" -target compose -out "$OUT" -image kdbx-ra:dev < /dev/null >/dev/null 2>>"$OUT.err"
 check $? "renders for compose"
 RA_REPO="$RA_HOME" QLIC=/tmp docker compose -f "$OUT/compose.yaml" config --format json > "$OUT/config.json" 2>>"$OUT.err"
@@ -45,8 +45,11 @@ f += ok("healthcheck.q" in " ".join(c["gw"].get("healthcheck", {}).get("test", [
 f += ok(ports("gw") == [("127.0.0.1", "5013")], "expose `loopback publishes the GW on 127.0.0.1 only: " + str(ports("gw")))
 pub = sorted(s for s in c if c[s].get("ports"))
 f += ok(pub == ["gw", "rest-gw-0"], "nothing else is published beyond the REST adapters: " + ",".join(pub))
-f += ok(all(t in vols(x) for x in ("gw", "tp") for t in ("/opt/ra", "/run/secrets/kx", "/data")) and c["gw"].get("working_dir") == "/opt/ra"
-        and "prepare" not in c, "q instances keep the repo, licence and data mounts and working_dir; there is no prepare service")
+f += ok(all(t in vols(x) for x in ("gw", "tp") for t in ("/opt/ra", "/run/secrets/kx")) and c["gw"].get("working_dir") == "/opt/ra"
+        and "prepare" not in c, "q instances keep the repo and licence mounts and working_dir; there is no prepare service")
+f += ok("/data/tplogs" in vols("tp") and "/data" not in vols("tp") and not any(v.startswith("/data") for v in vols("gw")),
+        "each shared directory is its own volume: the TP mounts its log, the GW (which uses none) no /data")
+f += ok("ra-volumes" in c and "ra-volumes" in (c["tp"].get("depends_on") or {}), "the TP starts after ra-volumes makes the volumes kx's")
 f += ok(fix not in vols("tp") and "/opt/kx/mod/kx/auth" not in vols("rdb"), "instances the add-on doesn't touch get none of its mounts")
 sys.exit(f)
 EOF

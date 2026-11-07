@@ -34,10 +34,12 @@ stack_resolve() {
     -hostMode "$mode" ${x:+-extra "$x"} < /dev/null
 }
 
+# stack_env STACK [MODE] — the stack's scale knobs, and for the bash runner (MODE local, the default) private host
+# directories under RESOLVER_TMP. With MODE service there are none: a container's come from the resolver (/data).
 stack_env() {
   local d="$RESOLVER_TMP/$1"
-  mkdir -p "$d"
-  export HDB_DIR="$d/hdb" TPLOG_DIR="$d/tplogs" PROCESS_LOG_DIR="$d/proclogs" IDB_DIR="$d/idb"
+  if [ "${2:-local}" = service ]; then unset HDB_DIR TPLOG_DIR PROCESS_LOG_DIR IDB_DIR
+  else mkdir -p "$d"; export HDB_DIR="$d/hdb" TPLOG_DIR="$d/tplogs" PROCESS_LOG_DIR="$d/proclogs" IDB_DIR="$d/idb"; fi
   unset RA_SCALE VECTOR_HDB_COUNT CUVS_HDB_COUNT
   case $1 in
     qs2|iw-qs2)    export RA_SCALE=2 ;;

@@ -1,21 +1,25 @@
 # Defaults only. `helm install x <chart> -f values.json` layers render.q's values.json on top: its `instances`
-# (one row per process), `env` (the stack's settings; a pod gets only those its row's `settings` names) and
-# `configMaps` (an add-on's files) are the real inputs.
+# (one row per process), `env` (the stack's settings; a pod gets only those its row's `settings` names), `volumes`
+# (one per shared directory), `nodeSelector` (the stack's placements) and `configMaps` (an add-on's files) are the
+# real inputs. Layer your own file after it (-f values.json -f mine.yaml) to size the volumes or pick the node.
 image: kdbx-ra:app       # used when an instance row has no `image`: the repo at raHome on a kdbx-docker image
                          # (core/scripts/render/docker/Dockerfile --target app, which holds the base tags)
 imagePullPolicy: IfNotPresent
 raHome: /opt/ra          # in-container repo path: the pods' working directory (render.q has placed $RA_HOME here)
-dataDir: /data           # where the data volume is mounted
-fsGroup: 10001           # kx's gid in the KDB-X image: makes the data volume writable by the q processes
+fsGroup: 10001           # kx's gid in the KDB-X image: makes each volume writable by the q processes
 licenseSecret: kx-license  # Secret holding the licence (kc.lic or k4.lic), mounted as the directory /run/secrets/kx;
                            # required: kubectl create secret generic kx-license --from-file=kc.lic=$HOME/.kx/kc.lic
-# One volume shared by every process (the RDB writes what the HDB maps). Set dataClaim to use an existing PVC;
-# otherwise the chart creates one. ReadWriteOnce only works when every pod lands on one node; a multi-node
-# cluster needs ReadWriteMany storage (NFS, EFS, Filestore, CephFS).
-dataClaim: ""
-dataSize: 10Gi
-dataAccessMode: ReadWriteOnce
-dataStorageClass: ""
+# One PersistentVolumeClaim per shared directory (render.q names them: hdb, tplog, idb, aiu, cagra), each mounted
+# read-write by its writers and read-only by its readers, and kept on `helm uninstall` (delete the PVCs to drop the
+# data). Every pod of a release runs on one node, so ReadWriteOnce, node-local storage is enough.
+#   volumes: {hdb: {size: 50Gi}, tplog: {existingClaim: my-tplog-pvc}}
+volumeSize: 10Gi
+accessMode: ReadWriteOnce
+storageClass: ""
+volumes: {}
+# Every pod gets this nodeSelector: render.q fills it with the stack's placements (gpu's GPU node); add to it to
+# choose the node, e.g. {kubernetes.io/hostname: mynode}.
+nodeSelector: {}
 configMaps: []
 instances: []
 env: {}

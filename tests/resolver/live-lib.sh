@@ -9,9 +9,7 @@ check() { if [ "$1" = 0 ]; then echo "  ok    $2"; else echo "  FAIL  $2"; fails
 live_resolve() {
   local stack="$1" out="$2" extras="$3"
   (
-    stack_env "$stack"
-    # stack_env's private host directories are for the bash runner; in a container the defaults are right
-    unset HDB_DIR TPLOG_DIR PROCESS_LOG_DIR IDB_DIR
+    stack_env "$stack" service
     [ -n "${LIVE_SCALE:-}" ] && export RA_SCALE="$LIVE_SCALE"
     export FH_TIMER="${FH_TIMER:-5000}"   # a quick feed, so the checks see rows soon
     # shellcheck disable=SC2086
@@ -72,6 +70,30 @@ for r in j["instances"]:
             print(f"{r['svc']}|test ! -L '{df}'|{n} keeps its own index: {df} is not a link (INDEX_PER_HDB=1)")
         else:
             print(f"{r['svc']}|test \"$(readlink '{df}')\" = ../HDB_0/default|{n} linked {df} -> ../HDB_0/default")
+PY
+)
+}
+
+# live_volumes OUT EXEC — each shared directory is its own volume: an instance that only reads one (its `reads) cannot
+# write it, and one that writes it (its `writes) can. EXEC SVC CMD runs a shell command in that instance's container.
+live_volumes() {
+  local out="$1" exec="$2" svc cmd want what rc
+  while IFS='|' read -r svc cmd want what; do
+    $exec "$svc" "$cmd" </dev/null >/dev/null 2>&1; rc=$?
+    if [ "$want" = fail ]; then [ "$rc" -ne 0 ]; else [ "$rc" -eq 0 ]; fi; check $? "$what"
+  done < <(python3 - "$out/stack.json" <<'PY'
+import json, sys
+j = json.load(open(sys.argv[1])); env = j["env"]
+seen = set()
+for r in j["instances"]:
+    for kind, want in (("reads", "fail"), ("writes", "ok")):
+        for s in r.get(kind) or []:
+            d = env.get(s, "")
+            if not d or (kind, d) in seen: continue   # one reader and one writer of each directory is enough
+            seen.add((kind, d))
+            p = d.rstrip("/") + "/.ra-volume-probe"
+            word = "read-only" if want == "fail" else "writable"
+            print(f"{r['svc']}|touch '{p}' && rm -f '{p}'|{want}|{s} ({d}) is {word} in {r['name']}, which {kind[:-1]}s it")
 PY
 )
 }

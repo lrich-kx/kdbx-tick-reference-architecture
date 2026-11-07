@@ -19,7 +19,7 @@ FIX="$HERE/fixtures"
 # resolve OUT BASE HOSTMODE [extra-dir...]: BASE's settings, plus the extras
 resolve() (
   out=$1 base=$2 mode=$3; shift 3
-  stack_env "$base"
+  stack_env "$base" "$mode"
   stack_resolve "$HERE/out/$out" "$base" "$mode" "$@"
 )
 

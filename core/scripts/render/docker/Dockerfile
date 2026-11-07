@@ -8,7 +8,8 @@
 # Each app target is a kdbx-docker standard image (Q_IMAGE, PYKX_IMAGE, CUVS_IMAGE) with one layout on top:
 #   - the two modules the core loads (kx.log and printf) at /opt/kx/mod/kx/, vendored as tick-x/docker/Dockerfile does;
 #   - /data, owned by kx. Docker seeds a NEW named volume from the image's contents at its mount point, ownership
-#     included, so the Compose data volume comes up writable by kx; Kubernetes does not, so the chart sets fsGroup;
+#     included; a volume mounted below it (each shared directory's, /data/hdb) does not, so render.q's ra-volumes
+#     service makes those kx's on Compose and the chart sets fsGroup on Kubernetes;
 #   - the repo's core/, components/, config/ and samples/ at /opt/ra, root-owned and read-only to kx, as the Compose
 #     mount (:ro) is, which shadows it there. Dockerfile.dockerignore keeps tests and state out.
 # runtime is the first two only: compose.yaml mounts the repo at /opt/ra.

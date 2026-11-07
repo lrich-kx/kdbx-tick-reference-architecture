@@ -53,7 +53,8 @@ k3d image import "$IMAGE" -c "$CLUSTER" >/dev/null 2>&1; check $? "imported $IMA
 k create secret generic kx-license --from-file=kc.lic="$LIC" --dry-run=client -o yaml | k apply -f - >/dev/null
 
 echo "── helm install ──"
-helm uninstall "$REL" --wait >/dev/null 2>&1; k delete pvc "$REL-data" --wait >/dev/null 2>&1
+# the chart keeps its claims on uninstall (helm.sh/resource-policy: keep), so a fresh run deletes them by label
+helm uninstall "$REL" --wait >/dev/null 2>&1; k delete pvc -l app.kubernetes.io/instance="$REL" --wait >/dev/null 2>&1
 helm install "$REL" "$RA_HOME/core/scripts/render/helm" -f "$OUT/values.json" --wait --timeout 5m >/dev/null 2>"$OUT/install.err"
 check $? "every Deployment ready (helm install --wait)"
 [ -s "$OUT/install.err" ] && sed 's/^/        /' "$OUT/install.err" | tail -5
@@ -63,6 +64,15 @@ ready=$(k get deploy -l app.kubernetes.io/instance=$REL -o jsonpath='{range .ite
 [ "$ready" = "$want" ]; check $? "ready Deployments = the resolved stack: $ready"
 kexec() { k exec "deploy/$1" -c main -- sh -c "$2"; }
 live_setup "$OUT" kexec
+live_volumes "$OUT" kexec
+# a writer of a shared directory is never run twice at once, and the release's pods share one node
+wr=$(python3 -c "import json;print(' '.join(sorted(r['svc'] for r in json.load(open('$OUT/stack.json'))['instances'] if r.get('writes'))))")
+rc=$(for d in $wr; do k get deploy "$d" -o jsonpath='{.spec.strategy.type}{"\n"}'; done | sort -u | tr '\n' ' ' | sed 's/ $//')
+[ "$rc" = Recreate ]; check $? "every writer's Deployment is Recreate ($wr)"
+nodes=$(k get pods -l app.kubernetes.io/instance=$REL -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l | tr -d ' ')
+[ "$nodes" = 1 ]; check $? "every pod of the release runs on one node ($nodes)"
+pvcs=$(k get pvc -l app.kubernetes.io/instance=$REL -o jsonpath='{range .items[*]}{.metadata.name}{" "}{end}')
+[ -n "$pvcs" ]; check $? "a claim per shared directory: $pvcs"
 k get pods -l app.kubernetes.io/instance=$REL -o jsonpath='{range .items[*]}{.spec.containers[0].image}{"\n"}{end}' | sort -u | grep -qvx "$IMAGE"; [ $? -ne 0 ]; check $? "every pod runs $IMAGE (no repo mount)"
 
 # Reach the GW and REST through port-forwards on their own numbers

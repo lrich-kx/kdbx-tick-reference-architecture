@@ -16,6 +16,17 @@
 restartPolicy: Always
 securityContext:
   fsGroup: {{ $root.Values.fsGroup }}
+{{- /* the pods share node-local volumes, so a release runs on one node: the first pod lands anywhere (or where
+       nodeSelector says), the rest follow it */}}
+affinity:
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels: {"app.kubernetes.io/instance": {{ $root.Release.Name | quote }}}
+{{- with $root.Values.nodeSelector }}
+nodeSelector: {{ toJson . }}
+{{- end }}
 {{- if $waits }}
 initContainers:
   {{- /* start after the instances this one waits for (Compose: depends_on) */}}
@@ -85,8 +96,12 @@ containers:
       - name: license
         mountPath: /run/secrets/kx
         readOnly: true
-      - name: data
-        mountPath: {{ $root.Values.dataDir | quote }}
+{{- range $i.dirs }}
+      {{- /* a shared directory: read-write in a writer, read-only in a reader */}}
+      - name: v-{{ .volume }}
+        mountPath: {{ .path | quote }}
+        readOnly: {{ .readOnly }}
+{{- end }}
 {{- range $i.files }}
       - name: {{ .name }}
         mountPath: {{ .mountPath | quote }}
@@ -100,9 +115,11 @@ volumes:
     {{- /* required: a pod without it waits with a clear event, rather than starting q unlicensed */}}
     secret:
       secretName: {{ $root.Values.licenseSecret | quote }}
-  - name: data
+{{- range $i.dirs }}
+  - name: v-{{ .volume }}
     persistentVolumeClaim:
-      claimName: {{ include "ra.dataClaim" $root | quote }}
+      claimName: {{ include "ra.claim" (dict "root" $root "volume" .volume) | quote }}
+{{- end }}
 {{- range $i.files }}
   - name: {{ .name }}
     configMap:
@@ -111,7 +128,8 @@ volumes:
 {{- end }}
 {{- end -}}
 
-{{/* The data volume's claim: an existing one (dataClaim), else the chart's own */}}
-{{- define "ra.dataClaim" -}}
-{{- .Values.dataClaim | default (printf "%s-data" .Release.Name) -}}
+{{/* A shared directory's claim: its volumes.<name>.existingClaim, else the chart's own (data.yaml). args: root, volume */}}
+{{- define "ra.claim" -}}
+{{- $v := (index .root.Values.volumes .volume) | default dict -}}
+{{- $v.existingClaim | default (printf "%s-%s" .root.Release.Name .volume) -}}
 {{- end -}}

@@ -620,7 +620,10 @@ leaving every row once. Found and recorded, not fixed: a restarted leader RDB st
 gaps). Step 3 landed: `reads`, the `_DIR` rule, readers need a writer; `AIU_DIR`; `CAGRA_INDEX_HOME` is
 `CAGRA_DIR`. Step 4 landed: `DATA_DIR`, and core's `.comp.serviceDefaults` (`/data`, stdout-only logs) applied
 with `-hostMode service`, so no script exports container settings any more; render.q takes the data root from
-the stack and refuses a stack resolved for one host.
+the stack and refuses a stack resolved for one host. Step 5 landed: a volume per shared directory in both renderers
+(read-only in readers), Compose's `ra-volumes` ownership service, and the chart's per-volume PVCs (`keep`),
+`Recreate` writers, single-node affinity and merged `nodeSelector`; scale-live passed on Compose and Helm with no
+failed query.
 
 ### 2026-10-30 — decisions taken; six-step path started (usage-capped session)
 

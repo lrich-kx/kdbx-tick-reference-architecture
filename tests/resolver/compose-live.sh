@@ -43,6 +43,7 @@ running=$(dc ps --status running --format '{{.Service}}' | sort | tr '\n' ' ' | 
 [ "$running" = "$want" ]; check $? "running containers = the resolved stack: $running"
 dexec() { dc exec -T "$1" sh -c "$2"; }
 live_setup "$OUT" dexec
+live_volumes "$OUT" dexec
 
 # Public ports are published on the same number, so the host reaches them directly
 live_probe "$OUT" "$(live_port "$OUT" gw)" "$(live_port "$OUT" rest)"

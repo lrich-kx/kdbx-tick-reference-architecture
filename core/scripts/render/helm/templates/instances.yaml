@@ -10,6 +10,11 @@ metadata:
   labels: {{ toJson $labels }}
 spec:
   replicas: 1
+{{- if $i.writer }}
+  {{- /* a writer of a shared directory: an upgrade stops the old pod before it starts the new one, never two writers */}}
+  strategy:
+    type: Recreate
+{{- end }}
   selector:
     matchLabels: {{ toJson (pick $labels "app.kubernetes.io/name" "app.kubernetes.io/instance") }}
   template:

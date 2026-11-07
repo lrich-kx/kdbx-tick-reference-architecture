@@ -15,7 +15,7 @@ arg:{[k;d] $[k in key a;first a k;d]};
 die:{-2 "render: ",x;exit 1};
 inDir:arg[`in;""];outDir:arg[`out;""];target:arg[`target;""];
 if[`unitPrefix in key a;die"-unitPrefix is now -project (the Compose project and the Helm release name)"];
-if[`dataDir in key a;die"-dataDir is gone: the data volume mounts at the stack's DATA_DIR (resolve.q -hostMode service makes it /data)"];
+if[`dataDir in key a;die"-dataDir is gone: each shared directory is its own volume, mounted at its setting's path (resolve.q -hostMode service puts them under /data)"];
 image:arg[`image;$[target~"helm";"kdbx-ra:app";"kdbx-ra:dev"]];
 raHome:arg[`raHome;"/opt/ra"];prefix:arg[`project;"kdbx-tick"];
 inImage:"1"~arg[`filesInImage;"0"];                   // helm: -image already holds the add-on files (ADDONS.md)
@@ -32,16 +32,32 @@ strs:{$[0=count x;();10h=type x;enlist x;str each x]};
 rh:{ssr[ssr[x;"${RA_HOME}";raHome];"$RA_HOME";raHome]};
 envd:{$[99h=type x;(string key x)!rh each str each value x;()!()]};
 senv:envd doc`env;                                    // the stack's settings, as stack.env holds them
-// the data volume's mount point: the stack's DATA_DIR, which every shared directory defaults under
 if[not "service"~str g[doc;`hostMode;""];
   die"stack.json was resolved for one host (-hostMode ",(str g[doc;`hostMode;"?"]),"): resolve it with -hostMode service, which names each instance's service and puts its state in the data volume"];
-dataDir:$[count d:senv"DATA_DIR";d;die"the stack has no DATA_DIR: resolve it with this core (resolve.q -hostMode service)"];
+
+// ---- shared directories: one volume each --------------------------------------------------------------
+// Each directory an instance writes or reads (its `writes and `reads settings, by value) is a volume, named after
+// the first setting that names it (HDB_DIR -> hdb, TPLOG_DIR -> tplog) and mounted at its path in every instance
+// that uses it: read-write in a writer, read-only in a reader.
+volName:{[s] n:ssr[lower s;"_";"-"]; $[n like "*-dir";-4_n;n]};
+dirsOf:{[r] w:strs g[r;`writes;()]; rd:strs g[r;`reads;()];
+  f:{[rw;s] $[count p:senv s;enlist `setting`path`rw!(s;p;rw);()]};
+  raze (f[1b] each w),f[0b] each rd};
+allDirs:$[count a:raze dirsOf each rows;a;([] setting:();path:();rw:`boolean$())];
+vpaths:distinct allDirs`path;
+vnames:{[p] volName first exec setting from allDirs where path~\:p} each vpaths;
+if[count b:where 1<count each group vnames; die"two shared directories would share the volume name ",(vnames first b),": give one of their settings another name"];
+vol:vpaths!vnames;                                    // a shared directory's path -> its volume's name
+// an instance's volumes: (volume; mount path; read-write), each path once, read-write if it writes it
+volsOfRow:{[r] d:dirsOf r; if[0=count d;:()]; p:distinct d`path;
+  {[d;p] `volume`path`rw!(vol p;p;any exec rw from d where path~\:p)}[d] each p};
 // An instance's environment: the stack settings it reads (its `settings, from the @env in its files), then its
 // own env (RA_EXT_*, its role's and extensions' env), which wins. No other setting reaches its container.
 envOf:{[r] s:strs g[r;`settings;()]; s:s where s in key senv; (s!senv s),envd g[r;`env;()!()]};
-norm:{[r] `name`svc`port`after`env`cmd`expose`ready`mounts`image!(
+norm:{[r] `name`svc`port`after`env`cmd`expose`ready`mounts`image`vols!(
   str r`name; str g[r;`svc;ssr[lower str r`name;"_";"-"]]; $[(::)~p:g[r;`port;::];0N;"j"$p]; strs g[r;`after;()]; envOf r;
-  rh each strs g[r;`cmd;()]; str g[r;`expose;"internal"]; strs g[r;`ready;()]; rh each strs g[r;`mounts;()]; str g[r;`image;image])};   // an instance's own image, else -image
+  rh each strs g[r;`cmd;()]; str g[r;`expose;"internal"]; strs g[r;`ready;()]; rh each strs g[r;`mounts;()]; str g[r;`image;image];   // an instance's own image, else -image
+  volsOfRow r)};
 svcs:norm each rows;
 extras:strs g[doc;`extras;()];                        // -extra add-on directories, as absolute host paths
 nameToSvc:(svcs`name)!svcs`svc;
@@ -70,18 +86,31 @@ composeSvc:{[r]
   if[count r`cmd;l,:enlist "    command: [",(", " sv jq each dollar each r`cmd),"]"];
   e:(enlist["TZ"]!enlist "UTC"),r`env;
   l,:(enlist "    environment:"),{"      ",(jq x),": ",jq dollar y}'[key e;value e];
-  if[count d:distinct r`after;
-    l,:(enlist "    depends_on:"),raze {("      ",(nameToSvc x),":";"        condition: ",$[healthy x;"service_healthy";"service_started"])} each d];
+  dp:raze {("      ",(nameToSvc x),":";"        condition: ",$[healthy x;"service_healthy";"service_started"])} each distinct r`after;
+  if[count r`vols; dp,:("      ",initSvc,":";"        condition: service_completed_successfully")];   // its volumes are kx's
+  if[count dp; l,:(enlist "    depends_on:"),dp];
   l,:healthOf[r],portsOf r;
   // the licence directory at the images' QLIC, as kdbx-docker mounts it: q finds kc.lic, else k4.lic, there
-  v:("${QLIC:-${HOME}/.kx}:/run/secrets/kx:ro";"${RA_REPO:-.}:",raHome,":ro";"data:",dataDir);
+  v:("${QLIC:-${HOME}/.kx}:/run/secrets/kx:ro";"${RA_REPO:-.}:",raHome,":ro");
+  v,:{jq x[`volume],":",x[`path],$[x`rw;"";":ro"]} each r`vols;  // its shared directories: read-only in a reader
   v,:{jq x,":",x,":ro"} each extrasOf r;
   v,:{jq x[0],":",x[1],$[x 2;"";":ro"]} each mnt each r`mounts;
   l,(enlist "    volumes:"),"      - ",/:v};
+// A new named volume at a path the image lacks comes up root-owned, which q (kx, uid 10001) cannot write. This
+// one-shot service makes every volume kx's before an instance that uses one starts; processes still create
+// their own subdirectories.
+initSvc:"ra-volumes";
+if[any initSvc~/:svcs`svc; die"an instance's service is named ",initSvc,", which the volume-ownership service needs; rename the role"];
+composeInit:{
+  if[0=count vpaths;:()];
+  l:("  ",initSvc,":";"    image: ",jq image;"    user: \"0:0\"";"    restart: \"no\"";
+    "    command: [",(", " sv jq each ("sh";"-c";"chown 10001:10001 ",(" " sv vpaths))),"]";"    volumes:");
+  l,{"      - ",jq (vol x),":",x} each vpaths};
 renderCompose:{
   l:("# generated by core/scripts/render.q from stack.json -- do not edit";
      "# repo mounted read-only at ",raHome,"; set RA_REPO (default .) and QLIC, the licence directory (default ~/.kx)";
-     "name: ",prefix;"";"services:"),(raze composeSvc each svcs),("";"volumes:";"  data: {}");
+     "name: ",prefix;"";"services:"),composeInit[],(raze composeSvc each svcs),enlist "";
+  l,:$[count vpaths;(enlist "volumes:"),{"  ",x,": {}"} each distinct value vol;enlist "volumes: {}"];
   out["compose.yaml";l]};
 
 // ---- helm ----------------------------------------------------------------------------------------------
@@ -113,8 +142,18 @@ renderHelm:{
   // settings it reads in its `settings, which the chart looks up (render/helm/templates/_helpers.tpl). A row
   // carries only what the chart reads; cmd and env are already relocated to -raHome, and svc is always set.
   rs:{[r;n] o:((`name`svc`port`expose`after`settings`ready`resources`image) inter key r)#r;
-    o[`cmd]:n`cmd; o[`env]:symk envd g[r;`env;()!()]; if[count v:$[inImage;();volsOf n];o[`files]:v]; o}'[rows;svcs];
-  out["values.json";enlist .j.j `image`raHome`dataDir`env`configMaps`instances!(image;raHome;dataDir;symk senv;cms;rs)];
+    o[`cmd]:n`cmd; o[`env]:symk envd g[r;`env;()!()]; if[count v:$[inImage;();volsOf n];o[`files]:v];
+    // its shared directories, and whether it writes one (the chart's Recreate: never two writers at once)
+    if[count n`vols; o[`dirs]:{`volume`path`readOnly!(x`volume;x`path;not x`rw)} each n`vols; o[`writer]:any n[`vols]`rw];
+    o}'[rows;svcs];
+  // The pods share node-local volumes, so the chart keeps a release on one node; the stack's placements (gpu's
+  // GPU node) are merged into one nodeSelector that every pod gets. Two that want different nodes are refused.
+  ns:raze {[r] p:g[r;`placement;()!()]; $[(99h=type p)&`nodeSelector in key p;enlist p`nodeSelector;()]} each rows;
+  ns:{[a;b] k:(key b) inter key a; c:k where not (a k)~'b k;
+    if[count c; die"helm: the stack's placements disagree on ",(string first c),": its pods share one node, so they need one placement"];
+    a,b}/[(`symbol$())!();ns];
+  vm:(`$distinct value vol)!(count distinct value vol)#enlist (`symbol$())!();
+  out["values.json";enlist .j.j `image`raHome`env`configMaps`volumes`nodeSelector`instances!(image;raHome;symk senv;cms;vm;ns;rs)];
   f:string .z.f; -1 "helm: helm install ",prefix," ",($[any f="/";(last where f="/")#f;"."]),"/render/helm -f ",outDir,"/values.json"};
 
 // ---- dispatch ------------------------------------------------------------------------------------------

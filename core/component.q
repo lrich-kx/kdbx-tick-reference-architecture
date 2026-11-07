@@ -21,7 +21,7 @@
 .comp.defaults[`ANALYTIC_DIR]:"$RA_HOME/samples/analytics";                 // REST endpoint analytics loaded by the GW
 .comp.defaults[`RTE_ENRICH_FILE]:"$RA_HOME/samples/enrichments/enrich-sample.q";  // loaded by the RTE ("" to disable)
 // Runtime state (each process creates what it writes). Every shared directory defaults under DATA_DIR: the repo's
-// app/ on one host, the data volume's root in containers (.comp.serviceDefaults, below).
+// app/ on one host, /data in containers (.comp.serviceDefaults, below), where each one is its own volume.
 .comp.defaults[`DATA_DIR]:"$RA_HOME/app";
 .comp.defaults[`TPLOG_DIR]:"$DATA_DIR/tplogs";
 .comp.defaults[`TPLOG_NAME]:"tpLog";
@@ -57,7 +57,7 @@
 // every process; the resolver adds it.)
 .comp.defaults[`NO_PERSIST]:{[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"1";""]};
 // In containers (resolve.q -hostMode service, for Compose and Helm) these replace the defaults above: state in the
-// data volume at /data, and logs to stdout only, which `docker compose logs` and `kubectl logs` keep; a container's
+// volumes under /data, and logs to stdout only, which `docker compose logs` and `kubectl logs` keep; a container's
 // log files would be lost with it. The environment still overrides either.
 .comp.serviceDefaults:`DATA_DIR`LOG_STDOUT`LOG_FILE!("/data";"1";"0");
 

@@ -24,8 +24,8 @@ MODES=service
 
 resolve() (   # resolve OUT BASE MODE [extra-dir...]
   out=$1 base=$2 mode=$3; shift 3
-  stack_env "$base"
-  # Containers keep their state in the data volume the renderers mount at /data, not in the checkout
+  stack_env "$base" "$mode"
+  # Containers keep their state in a volume per shared directory under /data, not in the checkout
   [ "$mode" = service ] && export HDB_DIR=/data/hdb TPLOG_DIR=/data/tplogs PROCESS_LOG_DIR=/data/proclogs IDB_DIR=/data/idb
   stack_resolve "$HERE/out/render/$out" "$base" "$mode" "$@" >/dev/null
 )

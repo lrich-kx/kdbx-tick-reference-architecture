@@ -2,7 +2,7 @@
 #   - EFS  → tplogs (small, append + replay)  → StorageClass efs-sc
 #   - FSx for Lustre → hdb (random-read heavy) → StorageClass fsx-sc
 # The MCP HF model cache can ride the EFS StorageClass too. The rendered chart's
-# data volume takes one with dataStorageClass (core/scripts/render/helm/values.yaml).
+# data volume takes one with storageClass (core/scripts/render/helm/values.yaml).
 
 # ── Security groups ────────────────────────────────────────────────────────────
 resource "aws_security_group" "efs" {

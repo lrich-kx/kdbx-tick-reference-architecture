@@ -114,7 +114,7 @@ and `-show settings` prints each value and where it came from. The first compone
 default, so an add-on can't change core's `ANALYTIC_DIR`, say, by declaring it again: set it in the
 environment of whatever runs the resolver. `.comp.serviceDefaults`, a dictionary of some of those names to
 strings, replaces their defaults when the stack resolves for containers (`-hostMode service`): core's puts
-`DATA_DIR`, under which every shared directory defaults, at the data volume's `/data`, and sends logs to stdout
+`DATA_DIR`, under which every shared directory defaults, at `/data`, and sends logs to stdout
 only (`LOG_STDOUT=1`, `LOG_FILE=0`).
 
 **Catalog files.** `.comp.catalog` lists q files every q process loads (tables, tiers, validators).
@@ -433,20 +433,23 @@ for each.
 ### Renderers and runners
 
 `q core/scripts/render.q -in <dir> -target compose|helm -out <dir> [-project kdbx-tick] [-image I] [-raHome /opt/ra]
-[-filesInImage 1]` reads `stack.json` resolved with `-hostMode service` (and refuses one resolved for one host). The data volume mounts at the stack's `DATA_DIR`. `-project` names the
+[-filesInImage 1]` reads `stack.json` resolved with `-hostMode service` (and refuses one resolved for one host). Each shared directory an instance writes or reads is a volume named after
+its setting (`HDB_DIR` → `hdb`, `TPLOG_DIR` → `tplog`; one path, one volume), mounted at the setting's path,
+read-write in its writers and read-only in its readers. `-project` names the
 Compose project and the Helm release. `-image` is the image of every instance that names none: by default
 `kdbx-ra:dev` on Compose and `kdbx-ra:app` on Helm (below).
 
 | Target | Output |
 |---|---|
 | Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`) |
-| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, the licence directory (`${QLIC:-~/.kx}` at `/run/secrets/kx`, read-only, as kdbx-docker mounts it) and the data volume |
-| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`; the licence from the Secret `licenseSecret` (default `kx-license`), mounted as the directory `/run/secrets/kx` and required, so a pod without it waits rather than starting q unlicensed. Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `` ready (`cmd) `` or `` (`q) ``; `image` from the instance's, else `-image`; the repo, the licence directory (`${QLIC:-~/.kx}` at `/run/secrets/kx`, read-only, as kdbx-docker mounts it) and its shared directories' volumes; a one-shot `ra-volumes` service, run as root, makes every volume kx's (uid 10001) first, since a new named volume at a path the image lacks comes up root-owned, and each instance with a volume `depends_on` it completing |
+| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`; the licence from the Secret `licenseSecret` (default `kx-license`), mounted as the directory `/run/secrets/kx` and required, so a pod without it waits rather than starting q unlicensed; a PersistentVolumeClaim per shared directory (`<release>-<volume>`, `helm.sh/resource-policy: keep`, so `helm uninstall` keeps the data), mounted read-write in writers and read-only in readers, sized by `volumeSize` or `volumes.<name>.size`, or an `existingClaim`; `strategy: Recreate` on every writer's Deployment, so an upgrade never runs two writers; required pod affinity on the node, so a release's pods share one node as node-local volumes need, and the stack's placements merged into one `nodeSelector` every pod gets (two that disagree are refused). Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
 
 Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
 Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). The
 kdbx-docker base tags are the Dockerfile's `Q_IMAGE`, `PYKX_IMAGE` and `CUVS_IMAGE` arguments, and nowhere else.
-Helm's data volume is one PVC: `ReadWriteOnce` holds while every pod is on one node.
+Every pod of a release runs on one node, so `ReadWriteOnce`, node-local storage is enough; layer a values file after
+`values.json` to size the volumes or pick the node (`nodeSelector`).
 
 **A local cluster** (k3d, as `tests/resolver/helm-live.sh` makes one; on macOS through colima):
 ```bash
