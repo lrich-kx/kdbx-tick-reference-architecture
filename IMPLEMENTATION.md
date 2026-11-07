@@ -617,7 +617,10 @@ query-scaling's followers with `rdb-writedown.q`. Measured before it, in iw-qs2 
 too (177 = 116 tail + 61 in the IDB), so the workers' `rdb` and `idb` tiers overlapped; after it they don't, and
 `tests/resolver/promote-live.sh` shows a promoted follower flushing on from the watermark and an end of day
 leaving every row once. Found and recorded, not fixed: a restarted leader RDB stays a leader (RESOLVER.md, Known
-gaps).
+gaps). Step 3 landed: `reads`, the `_DIR` rule, readers need a writer; `AIU_DIR`; `CAGRA_INDEX_HOME` is
+`CAGRA_DIR`. Step 4 landed: `DATA_DIR`, and core's `.comp.serviceDefaults` (`/data`, stdout-only logs) applied
+with `-hostMode service`, so no script exports container settings any more; render.q takes the data root from
+the stack and refuses a stack resolved for one host.
 
 ### 2026-10-30 — decisions taken; six-step path started (usage-capped session)
 

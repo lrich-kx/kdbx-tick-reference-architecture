@@ -39,9 +39,13 @@
 .res.src:(`symbol$())!`symbol$();                                       // where each value came from: `env or a component
 .res.isfn:{(type x) within 100 112h};
 // the environment, or else the first component's string default ($VAR expanded); functions wait for .res.computed
+// With -hostMode service a component's .comp.serviceDefaults replace those of its plain defaults (source
+// <component>:service): container values, such as state in the data volume.
 .res.plain:{[c] d:.res.man[c]`defaults; .res.decl:distinct .res.decl,key d;
-  {[c;d;n] if[n in key .res.V;:(::)];
-    $[count e:.res.g n;[.res.V[n]:e;.res.src[n]:`env];not .res.isfn d n;[.res.V[n]:.res.xp d n;.res.src[n]:c];::]}[c;d] each key d};
+  sd:$[.res.mode~"service";.res.man[c]`service;(`symbol$())!()];
+  d:@[d;key sd;:;value sd];
+  {[c;sd;d;n] if[n in key .res.V;:(::)];
+    $[count e:.res.g n;[.res.V[n]:e;.res.src[n]:`env];not .res.isfn d n;[.res.V[n]:.res.xp d n;.res.src[n]:$[n in key sd;`$(string c),":service";c]];::]}[c;sd;d] each key d};
 // a function default, after every plain one, in component order; the environment still wins
 .res.computed:{[c] d:.res.man[c]`defaults;
   {[c;d;n] if[(not .res.isfn d n)|`env~.res.src n;:(::)];
@@ -103,6 +107,7 @@
 .res.loadc:{[c;f;dir;core]
   .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:.comp.schemas:.comp.common:();
   .comp.roles:.comp.needs:.comp.extend:.comp.needsFrom:.comp.env:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
+  .comp.serviceDefaults:(`symbol$())!();
   .comp.dir:dir; .res.ld f;
   if[not ()~.comp.needs;.res.fail "component ",(.res.s c),": ",f," sets .comp.needs, but needs come from the scripts now: put each one as an @needs line right below its flag's @param, in the script or extension file that reads the flag, and run core/scripts/catalog.sh"];
   if[not ()~.comp.env;.res.fail "component ",(.res.s c),": ",f," sets .comp.env, but the settings a process reads come from its files: put an @env line in the header of the file that reads each one, and run core/scripts/catalog.sh"];
@@ -117,8 +122,12 @@
     .res.fail "component ",(string c),", .comp.defaults ",(string first key[d] b),": a default is a string or a niladic function; write it as \"",(.res.s d first key[d] b),"\""];
   sd:.res.strs .comp.schemas; if[count b:where not {(type key hsym `$x)~11h} each {$["/"=first x;x;.res.home,"/",x]} each sd;
     .res.fail "component ",(string c),", .comp.schemas row ",(string first b)," (",(sd first b),"): not a directory; name one relative to the repo root, or absolute (.comp.dir,\"/schemas\")"];
-  .res.man[c]:`requires`modules`dir`defaults`catalog`schemas`common!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog;
-    {$["/"=first x;x;"$RA_HOME/",x]} each sd;.res.strs .comp.common);
+  sx:.comp.serviceDefaults;
+  if[not (99h=type sx)&11h=type key sx;.res.fail "component ",(string c),": .comp.serviceDefaults is not a dictionary; write it as `NAME`NAME!(\"value\";\"value\")"];
+  if[count b:where not (type each value sx) in -10 10h;.res.fail "component ",(string c),", .comp.serviceDefaults ",(string (key sx) first b),": a service default is a string"];
+  if[count b:(key sx) except key d;.res.fail "component ",(string c),", .comp.serviceDefaults ",(string first b),": it replaces a default, so declare ",(string first b)," in .comp.defaults too"];
+  .res.man[c]:`requires`modules`dir`defaults`catalog`schemas`common`service!(.res.syms .comp.requires;.res.syms .comp.modules;dir;{$[.res.isfn x;x;.res.s x]} each d;.res.strs .comp.catalog;
+    {$["/"=first x;x;"$RA_HOME/",x]} each sd;.res.strs .comp.common;.res.s each sx);
   // its needs and settings: the generated needs.q beside component.q, refused when a header it was read from has changed
   rt:.res.table[c;`roles;.comp.roles]; xt:.res.table[c;`extend;.comp.extend];
   if[not .res.contractOnly;.res.needs[c;dir;rt;xt]];

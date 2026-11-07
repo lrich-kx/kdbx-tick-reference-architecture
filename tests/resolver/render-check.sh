@@ -50,6 +50,15 @@ check_helm() {
 }
 for dir in "$@"; do
   label=$(basename "$dir")
+  # a stack resolved for one host (-hostMode local) has no service names and keeps its state in the repo: refused
+  if grep -Eq '"hostMode": *"local"' "$dir/stack.json"; then
+    for t in compose helm; do
+      out="$WORK/$label-$t"; log="$WORK/$label-$t.log"; mkdir -p "$out"
+      render "$dir" "$t" "$out" >"$log" 2>&1; rc=$?
+      [ "$rc" -eq 1 ] && grep -q "resolved for one host" "$log"; report "$label/$t refused" $? "$log"
+    done
+    continue
+  fi
   for t in compose helm; do
     out="$WORK/$label-$t"; log="$WORK/$label-$t.log"; mkdir -p "$out"
     "check_$t" "$dir" "$out" "$log"; report "$label/$t" $? "$log"

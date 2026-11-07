@@ -59,8 +59,7 @@ render() {
         export "$k=/opt/ra/components/mcp/.run/tls/$k.pem"
       done
     fi
-    # Container settings, as tests/resolver/compose-live.sh: state in the data volume, logs to stdout
-    export HDB_DIR=/data/hdb TPLOG_DIR=/data/tplogs PROCESS_LOG_DIR=/data/proclogs IDB_DIR=/data/idb LOG_STDOUT=1
+    # -hostMode service gives the container settings (state in the data volume, logs to stdout)
     "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$STACK" -components "mcp${comps:+,$comps}" -hostMode service \
       ${extra:+-extra "$extra"} < /dev/null > "$RUN/resolve.log" 2>&1 \
     && "$Q" "$RA_HOME/core/scripts/render.q" -in "$STACK" -target compose -out "$STACK" -image "$RA_IMAGE" \

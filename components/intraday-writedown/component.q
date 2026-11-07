@@ -19,7 +19,7 @@
 // Settings. IDB_DIR holds the int-partitions
 // (<IDB_DIR>/today/<i>/<table>/) and the flush watermark; FLUSH_INTV_MIN is the flush cadence in minutes, and
 // so the writedown RDB's maximum data-loss window.
-.comp.defaults[`IDB_DIR]:"$RA_HOME/app/idb";
+.comp.defaults[`IDB_DIR]:"$DATA_DIR/idb";
 .comp.defaults[`IDB_PORT]:"5015";                    // the intraday database (the `idb tier)
 .comp.defaults[`CHAINED_RDB_PORT]:"5017";            // the query-role RDB (the `rdb tier)
 .comp.defaults[`FLUSH_INTV_MIN]:"5";

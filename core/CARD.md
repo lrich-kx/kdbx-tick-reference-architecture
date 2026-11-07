@@ -169,18 +169,19 @@ Deployment inputs
 - `ANALYTIC_DIR` `$RA_HOME/samples/analytics`: REST endpoint analytics loaded by the GW
 - `RTE_ENRICH_FILE` `$RA_HOME/samples/enrichments/enrich-sample.q`: loaded by the RTE ("" to disable)
 
-Runtime state (each process creates what it writes)
+Runtime state (each process creates what it writes). Every shared directory defaults under DATA_DIR: the repo's app/ on one host, the data volume's root in containers (.comp.serviceDefaults, below).
 
-- `TPLOG_DIR` `$RA_HOME/app/tplogs`
+- `DATA_DIR` `$RA_HOME/app` (in containers `/data`)
+- `TPLOG_DIR` `$DATA_DIR/tplogs`
 - `TPLOG_NAME` `tpLog`
-- `HDB_DIR` `$RA_HOME/app/hdb`
-- `PROCESS_LOG_DIR` `$RA_HOME/app/proclogs`
+- `HDB_DIR` `$DATA_DIR/hdb`
+- `PROCESS_LOG_DIR` `$DATA_DIR/proclogs`
 
 Logging: trace|debug|info|warn|error|fatal; LOG_STDOUT=1 keeps console sinks beside the file; LOG_FILE=0 is console-only
 
 - `LOG_LEVEL` `info`
-- `LOG_STDOUT` `0`
-- `LOG_FILE` `1`
+- `LOG_STDOUT` `0` (in containers `1`)
+- `LOG_FILE` `1` (in containers `0`)
 
 Process ports
 

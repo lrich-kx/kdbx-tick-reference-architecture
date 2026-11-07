@@ -311,6 +311,7 @@
   }
  ],
  "env": {
+  "DATA_DIR": "/data",
   "SCHEMA_DIR": "/data/schemas:$RA_HOME/components/dual-mode/schemas"
  }
 }

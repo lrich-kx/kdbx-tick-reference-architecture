@@ -2,7 +2,7 @@
 // renderer: it reads stack.tsv, which the resolver writes from the same table.
 //
 //   q core/scripts/render.q -in <dir with stack.json> -target compose|helm -out <dir>
-//        [-image I] [-raHome /opt/ra] [-project kdbx-tick] [-dataDir /data] [-filesInImage 1]
+//        [-image I] [-raHome /opt/ra] [-project kdbx-tick] [-filesInImage 1]
 //
 // -project names the Compose project and the Helm release. -image is the image of every instance that names none:
 // by default the RA's own targets of core/scripts/render/docker/Dockerfile, kdbx-ra:dev on Compose (the repo is
@@ -15,8 +15,9 @@ arg:{[k;d] $[k in key a;first a k;d]};
 die:{-2 "render: ",x;exit 1};
 inDir:arg[`in;""];outDir:arg[`out;""];target:arg[`target;""];
 if[`unitPrefix in key a;die"-unitPrefix is now -project (the Compose project and the Helm release name)"];
+if[`dataDir in key a;die"-dataDir is gone: the data volume mounts at the stack's DATA_DIR (resolve.q -hostMode service makes it /data)"];
 image:arg[`image;$[target~"helm";"kdbx-ra:app";"kdbx-ra:dev"]];
-raHome:arg[`raHome;"/opt/ra"];prefix:arg[`project;"kdbx-tick"];dataDir:arg[`dataDir;"/data"];
+raHome:arg[`raHome;"/opt/ra"];prefix:arg[`project;"kdbx-tick"];
 inImage:"1"~arg[`filesInImage;"0"];                   // helm: -image already holds the add-on files (ADDONS.md)
 if[(""~inDir)|(""~outDir)|not target in ("compose";"helm");die"usage: -in <dir> -target compose|helm -out <dir>"];
 
@@ -31,6 +32,10 @@ strs:{$[0=count x;();10h=type x;enlist x;str each x]};
 rh:{ssr[ssr[x;"${RA_HOME}";raHome];"$RA_HOME";raHome]};
 envd:{$[99h=type x;(string key x)!rh each str each value x;()!()]};
 senv:envd doc`env;                                    // the stack's settings, as stack.env holds them
+// the data volume's mount point: the stack's DATA_DIR, which every shared directory defaults under
+if[not "service"~str g[doc;`hostMode;""];
+  die"stack.json was resolved for one host (-hostMode ",(str g[doc;`hostMode;"?"]),"): resolve it with -hostMode service, which names each instance's service and puts its state in the data volume"];
+dataDir:$[count d:senv"DATA_DIR";d;die"the stack has no DATA_DIR: resolve it with this core (resolve.q -hostMode service)"];
 // An instance's environment: the stack settings it reads (its `settings, from the @env in its files), then its
 // own env (RA_EXT_*, its role's and extensions' env), which wins. No other setting reaches its container.
 envOf:{[r] s:strs g[r;`settings;()]; s:s where s in key senv; (s!senv s),envd g[r;`env;()!()]};

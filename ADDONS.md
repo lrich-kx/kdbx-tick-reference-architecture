@@ -112,7 +112,10 @@ plain defaults are known. That is the only place for logic: a lambda in a table 
 a computed setting instead (in `when`, or a `role` of `"$SETTING"`). The environment overrides any default,
 and `-show settings` prints each value and where it came from. The first component to declare a setting owns its
 default, so an add-on can't change core's `ANALYTIC_DIR`, say, by declaring it again: set it in the
-environment of whatever runs the resolver.
+environment of whatever runs the resolver. `.comp.serviceDefaults`, a dictionary of some of those names to
+strings, replaces their defaults when the stack resolves for containers (`-hostMode service`): core's puts
+`DATA_DIR`, under which every shared directory defaults, at the data volume's `/data`, and sends logs to stdout
+only (`LOG_STDOUT=1`, `LOG_FILE=0`).
 
 **Catalog files.** `.comp.catalog` lists q files every q process loads (tables, tiers, validators).
 **Schemas.** `.comp.schemas` lists directories of table schemas, joined onto `SCHEMA_DIR` whoever set it.
@@ -237,7 +240,9 @@ fills needs, binds extensions, validates and writes its outputs. It starts nothi
 1. `RA_HOME` stays the literal `$RA_HOME` all the way to `stack.json`; the runner and renderers place it.
 2. Plain defaults, in component order: the first component to declare a name wins; its value is the
    environment's if non-empty, else the string with each `$VAR` expanded against the settings known so
-   far (then the environment). There is no `${...}`; a component's own paths use `.comp.dir`.
+   far (then the environment). There is no `${...}`; a component's own paths use `.comp.dir`. With
+   `-hostMode service` a name in the component's `.comp.serviceDefaults` takes that string instead (source
+   `<component>:service`); a service default for a name the component doesn't declare is refused.
 3. `SCHEMA_DIR` (core's default or the environment's) is joined with `:` to each component's
    `.comp.schemas`, in component order, a directory already in it skipped; its source reads
    `core+dual-mode` or `env+dual-mode`. A relative directory is under `$RA_HOME`; one that is not a
@@ -418,7 +423,7 @@ The resolver stops at the first problem, printing `resolve: <message>` and exiti
 the component and row (`component <c>, .comp.<table> row <i> (<name>)`), or the instances, and says what
 to change. It refuses: an unknown column; a table that is not a table; a lambda in a table; a
 `.comp.defaults` that is not a dictionary, a default that is neither a string nor a function, or a function
-that fails or returns no string; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
+that fails or returns no string; a `.comp.serviceDefaults` that is not a dictionary of strings, or that names a setting the component does not declare; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
 is not a number; a bad `port`; a hand-written `.comp.needs` or `.comp.env`; a `.comp.common` outside core; a stale `needs.q`; a need without `arg` or
 `provides`; a need nothing provides (not optional); several matches for a need that takes one; two extensions setting one column on one instance; two instances on one
@@ -428,7 +433,7 @@ for each.
 ### Renderers and runners
 
 `q core/scripts/render.q -in <dir> -target compose|helm -out <dir> [-project kdbx-tick] [-image I] [-raHome /opt/ra]
-[-dataDir /data] [-filesInImage 1]` reads `stack.json` resolved with `-hostMode service`. `-project` names the
+[-filesInImage 1]` reads `stack.json` resolved with `-hostMode service` (and refuses one resolved for one host). The data volume mounts at the stack's `DATA_DIR`. `-project` names the
 Compose project and the Helm release. `-image` is the image of every instance that names none: by default
 `kdbx-ra:dev` on Compose and `kdbx-ra:app` on Helm (below).
 

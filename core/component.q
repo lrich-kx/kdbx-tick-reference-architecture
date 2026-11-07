@@ -20,11 +20,13 @@
 .comp.defaults[`FH_ANALYTIC_DIR]:"$RA_HOME/samples/data/fh-analytics";      // .fh.upsert.* publishers loaded by the FH
 .comp.defaults[`ANALYTIC_DIR]:"$RA_HOME/samples/analytics";                 // REST endpoint analytics loaded by the GW
 .comp.defaults[`RTE_ENRICH_FILE]:"$RA_HOME/samples/enrichments/enrich-sample.q";  // loaded by the RTE ("" to disable)
-// Runtime state (each process creates what it writes)
-.comp.defaults[`TPLOG_DIR]:"$RA_HOME/app/tplogs";
+// Runtime state (each process creates what it writes). Every shared directory defaults under DATA_DIR: the repo's
+// app/ on one host, the data volume's root in containers (.comp.serviceDefaults, below).
+.comp.defaults[`DATA_DIR]:"$RA_HOME/app";
+.comp.defaults[`TPLOG_DIR]:"$DATA_DIR/tplogs";
 .comp.defaults[`TPLOG_NAME]:"tpLog";
-.comp.defaults[`HDB_DIR]:"$RA_HOME/app/hdb";
-.comp.defaults[`PROCESS_LOG_DIR]:"$RA_HOME/app/proclogs";
+.comp.defaults[`HDB_DIR]:"$DATA_DIR/hdb";
+.comp.defaults[`PROCESS_LOG_DIR]:"$DATA_DIR/proclogs";
 // Logging: trace|debug|info|warn|error|fatal; LOG_STDOUT=1 keeps console sinks beside the file; LOG_FILE=0 is console-only
 .comp.defaults[`LOG_LEVEL]:"info";
 .comp.defaults[`LOG_STDOUT]:"0";
@@ -54,6 +56,10 @@
 // On (1) when REALTIME_PERSIST is 0: the TP and RDBs then take -noPersist 1. (TLS_MODE, when not 0, is -E on
 // every process; the resolver adds it.)
 .comp.defaults[`NO_PERSIST]:{[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"1";""]};
+// In containers (resolve.q -hostMode service, for Compose and Helm) these replace the defaults above: state in the
+// data volume at /data, and logs to stdout only, which `docker compose logs` and `kubectl logs` keep; a container's
+// log files would be lost with it. The environment still overrides either.
+.comp.serviceDefaults:`DATA_DIR`LOG_STDOUT`LOG_FILE!("/data";"1";"0");
 
 // The files core/utils/main.q loads into every process, which every role's script loads first. Their @env lines
 // name the settings every instance reads (core/scripts/needs.q); only core lists common files.
