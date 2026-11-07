@@ -19,7 +19,7 @@ if[`dataDir in key a;die"-dataDir is gone: each shared directory is its own volu
 image:arg[`image;$[target~"helm";"kdbx-ra:app";"kdbx-ra:dev"]];
 raHome:arg[`raHome;"/opt/ra"];prefix:arg[`project;"kdbx-tick"];
 inImage:"1"~arg[`filesInImage;"0"];                   // helm: -image already holds the add-on files (ADDONS.md)
-if[(""~inDir)|(""~outDir)|not target in ("compose";"helm");die"usage: -in <dir> -target compose|helm -out <dir>"];
+if[(""~inDir)|(""~outDir)|not target in ("compose";"helm";"systemd";"supervisord");die"usage: -in <dir> -target compose|helm|systemd|supervisord -out <dir>"];
 
 // ---- reading stack.json ------------------------------------------------------------------------------
 doc:.j.k raze read0 hsym`$inDir,"/stack.json";
@@ -29,11 +29,14 @@ g:{[r;k;d] $[(k in key r)&not (::)~v:r k;v;d]};
 str:{$[10h=type x;x;-10h=type x;enlist x;0h=type x;"";string x]};
 strs:{$[0=count x;();10h=type x;enlist x;str each x]};
 // The resolver leaves $RA_HOME symbolic; it becomes -raHome, where the target puts the repo
-rh:{ssr[ssr[x;"${RA_HOME}";raHome];"$RA_HOME";raHome]};
+// systemd keeps $RA_HOME literal: its environment files, which install.sh writes on the target, name the repo there
+rh:{$[target in ("systemd";"supervisord");x;ssr[ssr[x;"${RA_HOME}";raHome];"$RA_HOME";raHome]]};
 envd:{$[99h=type x;(string key x)!rh each str each value x;()!()]};
 senv:envd doc`env;                                    // the stack's settings, as stack.env holds them
-if[not "service"~str g[doc;`hostMode;""];
+if[(target in ("compose";"helm"))&not "service"~str g[doc;`hostMode;""];
   die"stack.json was resolved for one host (-hostMode ",(str g[doc;`hostMode;"?"]),"): resolve it with -hostMode service, which names each instance's service and puts its state in the data volume"];
+if[(target in ("systemd";"supervisord"))&not "local"~str g[doc;`hostMode;""];
+  die"systemd and supervisord run on one host: resolve the stack with -hostMode local (got ",(str g[doc;`hostMode;"?"]),")"];
 
 // ---- shared directories: one volume each --------------------------------------------------------------
 // Each directory an instance writes or reads (its `writes and `reads settings, by value) is a volume, named after
@@ -74,9 +77,12 @@ dollar:{ssr[x;"$";"$$"]};                             // compose interpolates $;
 // `ready (`cmd;"...") is a command run in the container; (`q;expr) runs core/scripts/ready.q against the instance's
 // own port, as the bash runner and Helm do; (`http;path) GETs the path on its own port with curl, which the KDB-X
 // images carry, as the bash runner does (Helm: an httpGet probe).
-healthOf:{[r] rd:r`ready; t:$[2<>count rd;();"cmd"~first rd;("CMD-SHELL";last rd);
-    ((1#"q")~first rd)&not null r`port;("CMD";(),"q";raHome,"/core/scripts/ready.q";"-port";string r`port;"-expr";last rd;"-q");
-    ("http"~first rd)&not null r`port;("CMD";"curl";"-sf";"-o";"/dev/null";"--max-time";(),"5";"http://127.0.0.1:",(string r`port),last rd);()];
+// The readiness check in one form every target reads: (`cmd;line), (`q;expr) or (`http;path), or () for none.
+// Anything else is no check, as before; the resolver has already checked the form.
+readyOf:{[r] rd:r`ready; $[2<>count rd;();`cmd~k:`$first rd;(`cmd;last rd);`q~k;(`q;last rd);`http~k;(`http;last rd);()]};
+healthOf:{[r] k:readyOf r; t:$[0=count k;();`cmd~first k;("CMD-SHELL";last k);
+    (`q~first k)&not null r`port;("CMD";(),"q";raHome,"/core/scripts/ready.q";"-port";string r`port;"-expr";last k;"-q");
+    (`http~first k)&not null r`port;("CMD";"curl";"-sf";"-o";"/dev/null";"--max-time";(),"5";"http://127.0.0.1:",(string r`port),last k);()];
   $[count t;("    healthcheck:";"      test: [",(", " sv jq each dollar each t),"]";
    "      interval: 2s";"      timeout: 5s";"      retries: 60");()]};
 healthy:{[n] 0<count healthOf svcs (svcs`name)?n};
@@ -175,8 +181,117 @@ renderHelm:{
   out["values.json";enlist .j.j `image`raHome`env`configMaps`volumes`nodeSelector`instances!(image;raHome;symk senv;cms;vm;ns;rs)];
   f:string .z.f; -1 "helm: helm install ",prefix," ",($[any f="/";(last where f="/")#f;"."]),"/render/helm -f ",outDir,"/values.json"};
 
+// ---- systemd -------------------------------------------------------------------------------------------
+// One service unit per instance, a ready unit that waits for every instance's readiness, and a target that wants
+// them all. Nothing in a unit is a path from this machine: $RA_HOME, QBIN and the instance's settings are in the
+// environment files install.sh writes on the target (under /etc/<project>/), and the account, the working
+// directory and the sandbox paths are in a drop-in per unit that install.sh writes too (ADDONS.md, Renderers).
+// A dependent waits for each upstream's readiness (wait-ready.sh) before its own q starts.
+// systemd's quoting: an argument in double quotes, \ and " escaped, % doubled (a specifier); $ is left for
+// systemd's ${VAR} expansion, from the environment files.
+sdq:{"\"",ssr[ssr[ssr[x;"\\";"\\\\"];"\"";"\\\""];"%";"%%"],"\""};
+sdTok:{ssr[x;"$RA_HOME";"${RA_HOME}"]};
+sdHdr:"# generated by core/scripts/render.q from stack.json -- do not edit";
+// The instance's command line: its q is QBIN, its paths are $RA_HOME (both from the environment)
+execOf:{[r] c:@[r`cmd;0;{$[x~enlist "q";"${QBIN}";x]}]; " " sv sdq each sdTok each c};
+byName:(svcs`name)!svcs;
+// the readiness check of an upstream as wait-ready.sh's arguments (kind value port), or () for none and no port
+waitArgs:{[u] k:readyOf u; p:$[null u`port;"";string u`port];
+  $[count k;(string k 0;k 1;p);not null u`port;("none";"";p);()]};
+waitLine:{[a] "/bin/sh ${RA_HOME}/core/scripts/render/wait-ready.sh ",(" " sv sdq each a,enlist "300")};
+// `resources as systemd limits: cpu (500m -> 50%) to CPUQuota, memory to MemoryMax. A GPU and requests are refused:
+// systemd has no GPU, and no request to set a unit's limit from.
+sdMem:{[v] v:str v; u:("Ki";"Mi";"Gi";"Ti")!("K";"M";"G";"T"); s:-2#v; $[s in key u;(-2_v),u s;v]};
+sdCpu:{[v] v:str v; p:$[v like "*m";100*0.001*"J"$-1_v;100*"J"$v]; string["j"$p],"%"};
+// a list of lines, where an element is a line or a list of lines (an empty list adds nothing)
+flat:{raze {$[10h=type x;enlist x;x]} each x};
+resOf:{[r] rs:r`resources; if[0=count rs;:()];
+  if[`requests in key rs; die"systemd: ",r[`name],"'s resources name requests, which a unit has no equivalent of; set limits"];
+  lim:$[`limits in key rs;rs`limits;()!()];
+  if[count b:(key lim) except `cpu`memory; die"systemd: ",r[`name],"'s resources name ",(string first b),", which a unit has no equivalent of; use cpu or memory"];
+  l:$[`cpu in key lim;enlist "CPUQuota=",sdCpu lim`cpu;()],$[`memory in key lim;enlist "MemoryMax=",sdMem lim`memory;()];
+  l};
+// The units. Paths here are $RA_HOME (environment), never this machine's.
+unitOf:{[r]
+  ups:{prefix,"-",x[`svc],".service"} each byName each r`after;
+  waits:raze {[u] a:waitArgs byName u; $[count a;enlist "ExecStartPre=",waitLine a;()]} each r`after;
+  mounts:$[count r`mounts;enlist "# mounts are n/a on this target: every file is on the host";()];
+  flat (sdHdr;
+   "[Unit]";"Description=",prefix," ",r`name;
+   $[count ups;"Wants=",(" " sv ups);()];$[count ups;"After=",(" " sv ups);()];
+   "";"[Service]";"Type=simple";
+   "EnvironmentFile=/etc/",prefix,"/",prefix,".env";
+   "EnvironmentFile=/etc/",prefix,"/",r[`svc],".env";
+   waits;"ExecStart=",execOf r;
+   "Restart=on-failure";"RestartSec=5";
+   resOf r;
+   mounts)};
+// The environment of one instance: the stack's settings it reads and its own env, in KEY=value lines
+envFileOf:{[r] e:(enlist["TZ"]!enlist "UTC"),r`env; {str[x],"=",y}'[key e;value e]};
+// its shared directories, as the sandbox install.sh writes into a drop-in: rw or ro, then the path ($RA_HOME)
+pathsOf:{[r] {$[x`rw;"rw ";"ro "],x`path} each r`vols};
+renderSystemd:{
+  if[0=count svcs;die"systemd: the stack has no instances"];
+  svcNames:{x,".service"} each prefix,/:"-",/:svcs`svc;
+  // the target: wants the ready unit, which wants the services, so the target is up only when the stack is usable
+  out[prefix,".target";flat (sdHdr;"[Unit]";"Description=",prefix," stack";
+     "Wants=",(" " sv enlist[prefix,"-ready.service"],svcNames);"";"[Install]";"WantedBy=multi-user.target")];
+  // the ready unit: a oneshot that waits for each instance's readiness, after all the services start
+  rdy:flat {[r] a:waitArgs r; $[count a;enlist waitLine a;()]} each svcs;
+  out[prefix,"-ready.service";flat (sdHdr;"[Unit]";"Description=",prefix," stack is ready";
+     "After=",(" " sv svcNames);"Wants=",(" " sv svcNames);"";"[Service]";"Type=oneshot";"RemainAfterExit=yes";
+     "EnvironmentFile=/etc/",prefix,"/",prefix,".env";
+     "ExecStart=",/:rdy)];
+  {[r] n:prefix,"-",r`svc;
+    out[n,".service";unitOf r];
+    out[n,".env";envFileOf r];
+    out[n,".paths";flat (sdHdr;pathsOf r)]}'[svcs];
+  f:string .z.f; d:$[any f="/";(last where f="/")#f;"."];
+  system "cp ",d,"/render/systemd/install.sh ",outDir,"/install.sh";
+  };
+
+// ---- supervisord ---------------------------------------------------------------------------------------------
+// One config file: a program per instance, in a group named by the project. A program is a shell that loads the
+// environment files (install.sh writes them on the target), waits for each upstream's readiness, then replaces itself
+// with q, so the process supervisord tracks is q. A program's priority is its level in the start order (no upstream
+// is 10, one that waits on a level-0 instance is 20, and so on). Each instance logs to a file under /var/log/<project>,
+// with a size limit and rotation. Supervisord has no sandboxing and no resource limits, so the shared directories and
+// any cpu or memory are written as comments: the file says what it does not enforce.
+// Quoting is the systemd target's double-quoted argument (% doubled, which supervisord reads as its own escape too),
+// inside the single quotes of the program's command, which supervisord splits with shell rules.
+supLevel:{[n] u:(byName n)`after; $[0=count u;0;1+max supLevel each u]};
+supRes:{[r] rs:r`resources; if[0=count rs;:()];
+  b:raze {[rs;k] $[(k in key rs)&99h=type v:rs k;key v;()]}[rs] each `limits`requests;
+  if[count x:b except `cpu`memory;
+    die"supervisord: ",(r`name),"'s resources name ",(string first x),", which supervisord has no equivalent of; use cpu or memory"];
+  $[count b;enlist "; resources, not enforced here (supervisord has no limits): ",", " sv string b;()]};
+supWaits:{[r] raze {[u] a:waitArgs byName u; $[count a;enlist waitLine a;()]} each r`after};
+supCmd:{[r] s:"set -a; . /etc/",prefix,"/",prefix,".env; . /etc/",prefix,"/",r[`svc],".env; set +a; cd \"${RA_HOME}\"";
+  s,:raze (" && ",) each (supWaits r),enlist "exec ",execOf r;
+  if["'" in s;die"supervisord: ",(r`name),": an argument has a single quote, which the program's command cannot carry"];
+  "/bin/sh -c '",s,"'"};
+renderSupervisord:{
+  if[0=count svcs;die"supervisord: the stack has no instances"];
+  names:{prefix,"-",x} each svcs`svc;
+  progs:{[r] flat (enlist "[program:",prefix,"-",r[`svc],"]";
+      "command=",supCmd r;
+      "priority=",string 10*1+supLevel r`name;
+      "autostart=true";"autorestart=true";
+      "stdout_logfile=/var/log/",prefix,"/",r[`svc],".log";
+      "stdout_logfile_maxbytes=10MB";"stdout_logfile_backups=5";"redirect_stderr=true";
+      supRes r;
+      $[count r`mounts;enlist "; mounts are n/a on this target: every file is on the host";()];
+      $[count v:pathsOf r;enlist "; shared directories, not enforced here: ",(", " sv v);()];
+      "")}'[svcs];
+  out[prefix,".conf";flat (enlist sdHdr;raze progs;"[group:",prefix,"]";"programs=",("," sv names))];
+  // the same environment and shared-directory files as systemd: install.sh writes them on the target
+  {[r] n:prefix,"-",r`svc; out[n,".env";envFileOf r]; out[n,".paths";flat (sdHdr;pathsOf r)]}'[svcs];
+  f:string .z.f; d:$[any f="/";(last where f="/")#f;"."];
+  system "cp ",d,"/render/systemd/install.sh ",outDir,"/install.sh";
+  };
+
 // ---- dispatch ------------------------------------------------------------------------------------------
 system "mkdir -p ",outDir;
-$[target~"compose";renderCompose;renderHelm][];
+$[target~"compose";renderCompose;target~"helm";renderHelm;target~"supervisord";renderSupervisord;renderSystemd][];
 -1 "rendered ",target," (",(string count svcs)," services) -> ",outDir;
 exit 0;
