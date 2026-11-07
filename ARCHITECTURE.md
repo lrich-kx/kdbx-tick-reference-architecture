@@ -365,10 +365,9 @@ Depends on: core only.
 Composed picture: today's `tick-x/` exactly, including the 8-process topology, the
 `` `all `` fan-out returning `` `rdb`idb`hdb ``, and the `/<table>/idb` sample endpoints.
 
-Interaction notes: with query-scaling attached as well, read replicas would become
-chained RDBs that shed on the watermark, and the IDB becomes a fourth peer type for the
-QP. That combination is a stated goal but not part of the first implementation;
-dual-mode's ADR 002 records that it currently has no IDB.
+Interaction notes: with query-scaling attached as well, the read replicas (follower RDBs) run
+the writedown extension too, so they shed on the watermark until the TP promotes one, and the IDB
+becomes a further peer of every QP. Dual-mode's ADR 002 records that it currently has no IDB.
 
 ### 6.3 Component: query-scaling (from dual-mode `query` module)
 
@@ -499,7 +498,7 @@ files are kept.
 | core + query-scaling | dual-mode `-p realtime,query` with `VECTOR_HDB_COUNT=0` | exists inside dual-mode; to be extracted |
 | core + query-api + batch-ingest + dual-mode | dual-mode without triplets | new combination; dual-mode code supports it in principle (single HDB is the writer) |
 | core + query-scaling + query-api + batch-ingest + dual-mode (+ doc-ingest, gpu, mcp) | the dual-mode reference | exists in the dual-mode repository |
-| core + intraday-writedown + query-scaling | IDB as a third peer of every QP (`-idbPort`, a need on `idb`); `all` through the router keyed `rdb idb hdb` | routes and composes (oracle api-test 68/68), **with a caveat**: the worker RDB replicas are followers and do not shed on the flush watermark, so after the first intraday flush `all` double counts rows present in both `rdb` and `idb` (measured in `reports/2026-10-30-attach-validation.md`); running the replicas in the chained role is the fix and remains future |
+| core + intraday-writedown + query-scaling | IDB as a third peer of every QP (`-idbPort`, a need on `idb`); `all` through the router keyed `rdb idb hdb` | routes and composes (oracle api-test 68/68). The worker RDB replicas are followers extended with `rdb-writedown.q` (Phase 12 step 2, 2026-11-07): they shed to the flush watermark, so `rdb` and `idb` no longer overlap (before, `all` double counted the flushed rows, `reports/2026-10-30-attach-validation.md`), and a promoted follower saves the writedown way |
 | core + intraday-writedown + dual-mode | vectors on HDB, text streaming through IDB | future |
 
 Rule: a combination is supported only when its e2e suite exists and passes. The matrix

@@ -608,8 +608,16 @@ lands; so can 5 and 6.
 Each container now gets only the settings its files name with `@env` (c09f3d5, on `stack-resolver`): 858
 environment entries became 196 on iw-qs3-dm at scale 2, and scaling no longer changes a running service. A
 review of the deployment layer against upstream PRs #2–#4 produced Phase 12, decided in three rounds (decision
-log, 2026-11-07). Step 7 waits on a kdbx-docker change (pykx image: `PYKX_PYTHON_LIB_PATH`), in progress in
-its own session.
+log, 2026-11-07). Step 7 waits on a kdbx-docker change (pykx image: `PYKX_PYTHON_LIB_PATH`): built and smoke-tested
+on kdbx-docker branch `fix/pykx-q-first`, not yet published.
+
+Step 1 landed (licence directory, `-project`, the chart's duplicate work, RA images by default). Step 2 landed:
+writers of one directory must run the same code, extension rows gain `writes`, and intraday-writedown extends
+query-scaling's followers with `rdb-writedown.q`. Measured before it, in iw-qs2 a follower held the flushed rows
+too (177 = 116 tail + 61 in the IDB), so the workers' `rdb` and `idb` tiers overlapped; after it they don't, and
+`tests/resolver/promote-live.sh` shows a promoted follower flushing on from the watermark and an end of day
+leaving every row once. Found and recorded, not fixed: a restarted leader RDB stays a leader (RESOLVER.md, Known
+gaps).
 
 ### 2026-10-30 — decisions taken; six-step path started (usage-capped session)
 

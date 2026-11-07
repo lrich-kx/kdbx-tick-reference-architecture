@@ -25,8 +25,8 @@ The stack used to be put together by bash at launch time, and that had four cost
 A contract fixes the command line once and names the capabilities it needs, never which instance: `-tpPort`
 is "whatever provides `tickerplant`". A component then adds a role, replaces one or extends one, and never names another
 component. intraday-writedown's RDB replaces core's and stops providing `rdb`, so the GW's `-rdbPort`
-finds the chained RDB with no rewiring. Conflicts are refusals, not load-order accidents: two writers of
-one directory, two extensions setting one column, a need nothing provides.
+finds the chained RDB with no rewiring. Conflicts are refusals, not load-order accidents: writers of
+one directory running different code, two extensions setting one column, a need nothing provides.
 
 ## Why tables
 
@@ -145,8 +145,12 @@ the old model and no wrong turns on the model.
 ## Known gaps
 
 These are limits of the q application or of the model's scope:
-- **doc-ingest's INGEST and the RDB both write `HDB_DIR`**, so the single-writer rule refuses a doc-ingest
+- **doc-ingest's INGEST and the RDB both write `HDB_DIR`**, with different code, so the same-code writer rule refuses a doc-ingest
   stack until one owns it.
+- **A leader RDB that comes back stays a leader.** query-scaling's TP promotes a follower when the leader's
+  connection closes, but a restarted leader registers as a leader again (`components/query-scaling/src/tp-ext.q`),
+  so two RDBs own the end-of-day save; with intraday-writedown both also flush int-partitions. The writer rule
+  can't see it: both run the same code, and that code is what has to hand ownership back.
 - **No shard routing in the GW, and `qp.q` takes one `-gwPort`.**
 - **`components/gpu` bundles the GPU runtime with the CAGRA index**; the `gpu-runtime` fixture shows the
   split.

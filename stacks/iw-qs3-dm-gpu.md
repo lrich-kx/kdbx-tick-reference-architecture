@@ -21,13 +21,13 @@ In start order.
 | `CHAINED_RDB` | `CHAINED_RDB` | 5017 | internal | intraday-writedown |
 | `QR` | `QR` | 5018 | internal | query-scaling, dual-mode, gpu |
 | `GW` | `GW` | 5013 | public | core, intraday-writedown, query-scaling, query-api, dual-mode, gpu |
-| `RDB_0` | `RDB_N` | 5040 | internal | query-scaling |
+| `RDB_0` | `RDB_N` | 5040 | internal | query-scaling, intraday-writedown |
 | `HDB_0` | `HDB_N` | 5041 | internal | query-scaling, dual-mode, gpu |
 | `QP_0` | `QP_N` | 5042 | internal | query-scaling, dual-mode, gpu |
-| `RDB_1` | `RDB_N` | 5043 | internal | query-scaling |
+| `RDB_1` | `RDB_N` | 5043 | internal | query-scaling, intraday-writedown |
 | `HDB_1` | `HDB_N` | 5044 | internal | query-scaling, dual-mode, gpu |
 | `QP_1` | `QP_N` | 5045 | internal | query-scaling, dual-mode, gpu |
-| `RDB_2` | `RDB_N` | 5046 | internal | query-scaling |
+| `RDB_2` | `RDB_N` | 5046 | internal | query-scaling, intraday-writedown |
 | `HDB_2` | `HDB_N` | 5047 | internal | query-scaling, dual-mode, gpu |
 | `QP_2` | `QP_N` | 5048 | internal | query-scaling, dual-mode, gpu |
 | `REST_GW_0` | `REST_GW_N` | 5019 | public | query-scaling |
@@ -41,7 +41,7 @@ External means an exposed instance provides it, so clients outside the stack can
 | `tickerplant` | TP | RDB -tpPort, HDB -tpPort, FH -tpPort, RTE -tpPort, CHAINED_RDB -tpPort, RDB_0 -tpPort, HDB_0 -tpPort, RDB_1 -tpPort, HDB_1 -tpPort, RDB_2 -tpPort, HDB_2 -tpPort | accepts publishes (.u.upd), logs them and fans them out to the subscribers of each table (.u.sub); drives each end of day (.u.end); keeps the registry of RDBs (.u.regRDB) and of the HDBs to reload after each end-of-day save (.u.registerHdb, .u.hdbList) |  |
 | `hdb` | HDB | GW -hdbPort | serves queries on the partitioned history, and reloads it on .hdb.reload or .hdb.refresh |  |
 | `gateway` | GW (external) | QP_0 -gwPort, QP_1 -gwPort, QP_2 -gwPort, REST_GW_0 -gwPort | answers .kxgw.query[target;query] over q-IPC, and the REST endpoints over HTTP unless -noRest 1 |  |
-| `idb` | IDB | RDB -idbPort, GW -idbPort, QP_0 -idbPort, QP_1 -idbPort, QP_2 -idbPort | serves queries on today's flushed rows, the int-partitions not yet merged into the HDB, and reloads them on .idb.reload |  |
+| `idb` | IDB | RDB -idbPort, GW -idbPort, RDB_0 -idbPort, QP_0 -idbPort, RDB_1 -idbPort, QP_1 -idbPort, RDB_2 -idbPort, QP_2 -idbPort | serves queries on today's flushed rows, the int-partitions not yet merged into the HDB, and reloads them on .idb.reload |  |
 | `rdb` | CHAINED_RDB | GW -rdbPort | serves queries on today's data, held in memory, for every streaming table | RDB is intraday-writedown's replacement of core's, which provided it: the replacement doesn't |
 | `router` | QR | GW -qrPort, QP_0 -qrPort, QP_1 -qrPort, QP_2 -qrPort | accepts requests from the gateway and dispatches each to one registered worker that can serve its target, queueing or rejecting it when none is free |  |
 | `rdb-replica` | RDB_0, RDB_1, RDB_2 | QP_0 -rdbPort, QP_1 -rdbPort, QP_2 -rdbPort | serves queries on today's data as rdb does, a copy for one query worker; as a follower it saves nothing at end of day unless the tickerplant promotes it |  |

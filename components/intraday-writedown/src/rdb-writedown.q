@@ -6,7 +6,11 @@
 // memory, saves the watermark, tells the IDB to reload and relays the watermark through the
 // tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into
 // the day's HDB partition (sorted, p#sym), clears the staging directory and reloads the HDBs and the
-// IDB.
+// IDB. A follower (-role follower) runs the same code, so every writer of the HDB and the staging
+// directory writes them the same way, and acts only while it owns the end-of-day save (MAIN_FLAG,
+// which the tickerplant sets when it promotes it): until then it keeps pace with the owner's watermark,
+// dropping what has been flushed as the chained RDB does, and its end of day clears memory; once
+// promoted it flushes from the watermark on disk and merges at end of day.
 // @param -idbDir {string} the staging directory for the int-partitions and the watermark file
 // @param -idbPort {long} the IDB's port, signalled after each flush
 // @needs idb
@@ -15,11 +19,12 @@
 // @see .rdb.flush
 // @see components/intraday-writedown/README.md
 
-if[not .rdb.role=`writedown; .ra.fatal["rdb-writedown.q requires -role writedown (got ",string[.rdb.role],")"]];
+if[not .rdb.role in `writedown`follower; .ra.fatal["rdb-writedown.q requires -role writedown or follower (got ",string[.rdb.role],")"]];
 {if[not x in key CLI_ARGS; .ra.fatal["rdb-writedown.q requires -",string x]]} each `idbDir`idbPort`flushIntvMin;
 
-// The writedown RDB owns persistence: register with the TP as the leader.
-MAIN_FLAG:1b;
+// The writedown RDB owns persistence: register with the TP as the leader. A follower owns it only once the
+// TP promotes it, by setting MAIN_FLAG; every action below that writes checks MAIN_FLAG when it runs.
+if[.rdb.role=`writedown; MAIN_FLAG:1b];
 
 // @desc IDB endpoint for post-flush `.idb.reload[]` signals
 .rdb.idb:.tls.dial[.cli.host`idbHost; first CLI_ARGS[`idbPort]];
@@ -74,9 +79,15 @@ system "mkdir -p '",(first CLI_ARGS`idbDir),"'";
     @[{h:hopen x; neg[h]".idb.reload[]"; neg[h][]; hclose h}; .rdb.idb; {.log.warn["IDB signal failed: ",x]}]
     };
 
-// @desc Periodic flush — move rows older than the cutoff to disk as a fresh int-partition
+// @desc Push entry point — the TP relays the owner's post-flush watermark here (.u.regShed); only an RDB
+// that does not own the save acts on it, since the owner has already dropped what it flushed
+.rdb.shedTo:{[w] if[not MAIN_FLAG; .rdb.shedBelow w]};
+
+// @desc Periodic flush — move rows older than the cutoff to disk as a fresh int-partition. An RDB that does
+// not own the save keeps pace with the owner's watermark instead, so it never holds a row the IDB serves.
 .rdb.flush:{[]
     if[NO_PERSIST; :()];
+    if[not MAIN_FLAG; :.rdb.applyWatermark[]];
     cutoff:"n"$.z.p - .rdb.flushIntv * 0D00:01;
     .rdb.shedBelow .rdb.readWatermark[];
     idx:count key .rdb.tmp;
@@ -97,11 +108,15 @@ system "mkdir -p '",(first CLI_ARGS`idbDir),"'";
         ];
     };
 
+// @desc core's end of day, which only clears memory in an RDB that does not own the save
+.rdb.i.coreEod:.rdb.eod;
+
 // @desc End of day: final flush, merge int-partitions into the HDB date partition, clean up,
-// signal the registered HDBs and the IDB to reload.
+// signal the registered HDBs and the IDB to reload. An RDB that does not own the save clears memory only.
 //
 // @param x       {date}      Partition date to write under
 .rdb.eod:{[x]
+    if[not MAIN_FLAG; :.rdb.i.coreEod x];
     t:.rdb.persistedTables[];
     if[NO_PERSIST; .log.warn["-noPersist: discarding today's rows without writedown"]; @[`.;t;0#]; @[;`sym;`g#] each t; :()];
     .log.info["Running EOD (final flush + merge of int-partitions)"];
@@ -126,8 +141,11 @@ system "mkdir -p '",(first CLI_ARGS`idbDir),"'";
     .log.info["EOD complete — int-partitions merged into the HDB date partition"];
     };
 
-// After every replay drop everything already persisted so the next flush only writes new rows
-.rdb.hooks.afterReplay[`watermark]:{[] .rdb.applyWatermark[]};
+// After every replay drop everything already persisted so the next flush only writes new rows; an RDB that
+// does not own the save also registers for the owner's watermark relays, as the chained RDB does
+.rdb.hooks.afterReplay[`watermark]:{[]
+    if[not MAIN_FLAG; @[{TP_H ".u.regShed[]"}; ::; {.log.warn["Could not register as a shed target with the TP: ",x]}]];
+    .rdb.applyWatermark[]};
 
 // Flush on the housekeeping timer, which runs every flushIntv minutes in this role
 .timer.funcs[`rdbFlush]:{[] .rdb.flush[]};

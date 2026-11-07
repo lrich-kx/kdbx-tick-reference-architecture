@@ -30,7 +30,7 @@ q $RA_HOME/components/query-scaling/src/qr.q -p 5018 -s 0 -procName QR
 
 ### `RDB_N`: `core/src/rdb.q`
 
-Provides `rdb-replica`; runs `RDB_0`, `RDB_1`, ... as `RA_SCALE` says.
+Provides `rdb-replica`; runs `RDB_0`, `RDB_1`, ... as `RA_SCALE` says; writes `HDB_DIR`.
 
 The script is core's; its card describes it.
 

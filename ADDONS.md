@@ -66,7 +66,7 @@ take their defaults.
 | `provides` | The capabilities this role provides, as symbols (`` `tickerplant ``, `` `rdb ``) |
 | `expose` | `` `internal `` (default), `` `loopback `` (127.0.0.1 on the host), or `` `public `` |
 | `scale` | The setting holding the instance count, for a role named `…_N` |
-| `writes` | Settings naming directories this role writes. Two instances writing one directory is refused |
+| `writes` | Settings naming the shared directories this role may write, even if it rarely does (a follower RDB writes the HDB once promoted). Every writer of one directory must run the same code: writers with different scripts or extension files are refused |
 | `mounts`, `ready`, `env` | Deployment: files made available (`SRC[=DEST][:rw]`), a readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), process environment (`` `NAME!"value" ``) |
 | `image` | The container image, as a setting (`"$PYKX_IMAGE"`), when the instance needs more than q. Default: the renderer's `-image` |
 | `replace` | `1b` makes this role a replacement for an earlier role of the same name; that role's needs go with it |
@@ -100,6 +100,7 @@ it writes `needs.q` beside your `component.q`, and the resolver refuses a stale 
 | `role` | A role name (`` `GW ``, `` `HDB_N ``), a list of them, or `"$SETTING"` holding instance names |
 | `load` | q files loaded into the instance after its script, in order |
 | `args`, `env` | Added to the instance's arguments and environment |
+| `writes` | Shared directories the row's files may write, added to the instance's own (intraday-writedown's `rdb-writedown.q` makes a follower RDB a writer of `IDB_DIR`) |
 | `when` | A setting name: the row applies only when that setting is set and not `0` |
 | `mounts`, `ready`, `expose`, `resources`, `placement`, `image` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
 
@@ -277,7 +278,12 @@ bash runner's processes inherit the whole `stack.env`, as the tools beside a sta
   row with their scale setting, across every row with it (`RDB_0 HDB_0 QP_0 RDB_1 …`). Start order is
   topological over `wait`, stack order breaking ties.
 - **Processes set themselves up**: the HDB and IDB create the HDB root, the TP its log directory, the
-  writedown RDB `IDB_DIR`, a dual-mode reader HDB its index link. `writes` is only the single-writer check.
+  writedown RDB `IDB_DIR`, a dual-mode reader HDB its index link. `writes` creates nothing.
+- **Writers.** An instance's writes are its role's `writes` and those of every extension row applied to it.
+  Every writer of one directory (by value: two settings naming one path count as one) runs the same code: the
+  same script and the same extension files, in any order. Keeping several writers safe is that code's job: an
+  RDB saves the day only while its `MAIN_FLAG` is set, and the TP sets it on one at a time. Writers running
+  different code are refused, naming the two instances and their files.
 
 ### Registration
 
@@ -410,7 +416,7 @@ that fails or returns no string; a `.comp.schemas` entry that is not a directory
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
 is not a number; a bad `port`; a hand-written `.comp.needs` or `.comp.env`; a `.comp.common` outside core; a stale `needs.q`; a need without `arg` or
 `provides`; a need nothing provides (not optional); several matches for a need that takes one; two extensions setting one column on one instance; two instances on one
-port; two instances writing one directory; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
+port; writers of one directory that run different code; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
 for each.
 
 ### Renderers and runners
@@ -512,4 +518,4 @@ and back to 1 under a query load and checks the registrations and an end of day.
 `tests/resolver/golden/` (per instance; `ENV` as dicts; `CMD` after dropping `$RA_HOME/`, order-insensitive
 between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and this page's worked example,
 `catalog.sh` the generated files (every `needs.q` and card, CATALOG.md) and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
-`helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it.
+`helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it. `promote-live.sh` runs iw-qs2 on the bash runner with one-minute flushes, stops the writedown RDB mid-day and checks that the promoted follower flushes on from the watermark and that end of day leaves every row in the HDB once.

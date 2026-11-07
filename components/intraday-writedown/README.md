@@ -105,11 +105,11 @@ memory only.
 ## Composed with
 
 - **query-scaling**: the stack starts and the IDB becomes a third peer of every query
-  worker, so `all` through the router is keyed `rdb`idb`hdb`. The replicas are followers, not
-  chained RDBs: they do not shed on the watermark, so after the first flush a worker's `rdb`
-  tier still holds the flushed rows and `all` counts them twice (`rdb` + `idb`). Query one
-  tier at a time, or treat `rdb` as "all of today" and ignore `idb`, until replicas shed
-  (ARCHITECTURE.md §7).
+  worker, so `all` through the router is keyed `rdb`idb`hdb`. The replicas are query-scaling's
+  follower RDBs, and this component extends them with `rdb-writedown.q`, so every writer of the HDB
+  and the staging directory runs the same code. Until the TP promotes one, a follower sheds to the
+  watermark as the chained RDB does, so a worker's `rdb` and `idb` tiers never overlap; once promoted
+  it flushes from the watermark on disk and merges the int-partitions at end of day.
 - **batch-ingest**, **dual-mode**: no interaction with the flush path; both write and read
   date partitions on the HDB.
 

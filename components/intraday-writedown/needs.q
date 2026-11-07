@@ -3,12 +3,13 @@
 .comp.needsFrom:flip `file`hash!flip (
   ("./src/idb.q";"5a804ed7970642b36a40b8fd7bad5ad9");
   ("core/src/rdb.q";"3179a2328b84a404756ece3d1e9c960f");
-  ("./src/rdb-writedown.q";"beaad38650a355a90cc6594e2bae8251");
+  ("./src/rdb-writedown.q";"0b34d0d24f2992df5eb3222a0b22bd62");
   ("./src/gw-ext.q";"1313225741b23fec83e872cc44c85390"));
 .comp.needs:flip `role`arg`provides`many`optional`pair`wait!flip (
   (`RDB;"-tpPort";`tickerplant;0b;0b;0b;1b);
   (`CHAINED_RDB;"-tpPort";`tickerplant;0b;0b;0b;1b);
   (`RDB;"-idbPort";`idb;0b;0b;0b;1b);
+  (`RDB_N;"-idbPort";`idb;0b;0b;0b;1b);
   (`GW;"-idbPort";`idb;0b;0b;0b;1b));
 .comp.env:flip `file`settings!flip enlist
   ("./src/idb.q";`RA_HOME`RA_CORE`SCHEMA_DIR);

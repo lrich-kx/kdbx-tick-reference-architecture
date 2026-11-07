@@ -79,7 +79,20 @@ Adds a watermark relay to the tickerplant. A subscriber registers for it with .u
 
 ### `RDB`: `components/intraday-writedown/src/rdb-writedown.q`
 
-Adds the writedown role (-role writedown) to the RDB: it subscribes and replays as the core RDB does, but holds rows only until the next flush. Every -flushIntvMin minutes it writes the rows older than the cutoff to a new int-partition, <idbDir>/today/<i>/<table>/, drops them from memory, saves the watermark, tells the IDB to reload and relays the watermark through the tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into the day's HDB partition (sorted, p#sym), clears the staging directory and reloads the HDBs and the IDB.
+Adds the writedown role (-role writedown) to the RDB: it subscribes and replays as the core RDB does, but holds rows only until the next flush. Every -flushIntvMin minutes it writes the rows older than the cutoff to a new int-partition, <idbDir>/today/<i>/<table>/, drops them from memory, saves the watermark, tells the IDB to reload and relays the watermark through the tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into the day's HDB partition (sorted, p#sym), clears the staging directory and reloads the HDBs and the IDB. A follower (-role follower) runs the same code, so every writer of the HDB and the staging directory writes them the same way, and acts only while it owns the end-of-day save (MAIN_FLAG, which the tickerplant sets when it promotes it): until then it keeps pace with the owner's watermark, dropping what has been flushed as the chained RDB does, and its end of day clears memory; once promoted it flushes from the watermark on disk and merges at end of day.
+
+| Flag | Type | Meaning | Needs |
+| --- | --- | --- | --- |
+| `-idbDir` | string | the staging directory for the int-partitions and the watermark file |  |
+| `-idbPort` | long | the IDB's port, signalled after each flush | `idb` |
+| `[-idbHost]` | string | the IDB's host; localhost when absent |  |
+| `-flushIntvMin` | long | the flush interval in minutes, at least 1: the most data a crash can lose |  |
+
+### `RDB_N`: `components/intraday-writedown/src/rdb-writedown.q`
+
+adds `-idbDir $IDB_DIR -flushIntvMin $FLUSH_INTV_MIN`; writes `IDB_DIR`.
+
+Adds the writedown role (-role writedown) to the RDB: it subscribes and replays as the core RDB does, but holds rows only until the next flush. Every -flushIntvMin minutes it writes the rows older than the cutoff to a new int-partition, <idbDir>/today/<i>/<table>/, drops them from memory, saves the watermark, tells the IDB to reload and relays the watermark through the tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into the day's HDB partition (sorted, p#sym), clears the staging directory and reloads the HDBs and the IDB. A follower (-role follower) runs the same code, so every writer of the HDB and the staging directory writes them the same way, and acts only while it owns the end-of-day save (MAIN_FLAG, which the tickerplant sets when it promotes it): until then it keeps pace with the owner's watermark, dropping what has been flushed as the chained RDB does, and its end of day clears memory; once promoted it flushes from the watermark on disk and merges at end of day.
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |

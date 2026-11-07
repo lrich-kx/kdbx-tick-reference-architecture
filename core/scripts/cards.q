@@ -131,6 +131,7 @@
   ad:{x where 0<count each x} (
     $[count x`args;"adds ",.card.c " " sv .card.tok each x`args;""];
     $[99h=type x`env;"sets ",.card.ss key x`env;""];
+    $[count x`writes;"writes ",.card.ss x`writes;""];
     $[null x`when;"";"only when ",(.card.c string x`when)," is set and not 0"];
     {$[count x;"sets the instance's ",", " sv x;""]} string `mounts`ready`expose`resources`placement`image where {not (x~`)|(x~"")|0=count x} each x`mounts`ready`expose`resources`placement`image);
   fs:.needs.abs[.card.home] each x`load;

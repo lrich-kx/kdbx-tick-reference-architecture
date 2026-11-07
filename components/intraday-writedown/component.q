@@ -43,10 +43,15 @@
 // Needs come from the @needs in the scripts and extension files (needs.q, generated): rdb-writedown.q's
 // -idbPort makes the writedown RDB wait for the IDB, which must be live before the first flush signal, and
 // gw-ext.q's makes the GW need it too.
-.comp.extend:flip `role`load!flip (
-  (`TP;          enlist "components/intraday-writedown/src/tp-ext.q");
-  (`RDB;         enlist "components/intraday-writedown/src/rdb-writedown.q");
-  (`GW;          enlist "components/intraday-writedown/src/gw-ext.q");
-  (`CHAINED_RDB; enlist "components/intraday-writedown/src/rdb-chained.q"));
+// A follower RDB (query-scaling's RDB_N, when it is in the stack) runs rdb-writedown.q too: the TP may promote
+// it to own the end-of-day save, and every writer of the HDB and the staging directory writes them the same
+// way. Until then it sheds to the watermark, so the query workers' rdb tier never overlaps the idb tier.
+.comp.extend:flip `role`load`args`writes!flip (
+  (`TP;          enlist "components/intraday-writedown/src/tp-ext.q";      ();                                                 `symbol$());
+  (`RDB;         enlist "components/intraday-writedown/src/rdb-writedown.q"; ();                                               `symbol$());
+  (`RDB_N;       enlist "components/intraday-writedown/src/rdb-writedown.q";
+    ("-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");                                                                 enlist `IDB_DIR);
+  (`GW;          enlist "components/intraday-writedown/src/gw-ext.q";      ();                                                 `symbol$());
+  (`CHAINED_RDB; enlist "components/intraday-writedown/src/rdb-chained.q"; ();                                                 `symbol$()));
 
 .comp.catalog:enlist "components/intraday-writedown/src/catalog-ext.q";

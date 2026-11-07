@@ -60,7 +60,7 @@
   `name`script`port`args`provides`expose`scale`writes`mounts`ready`env`image`replace!
     (`;"";`;();`symbol$();`internal;`;`symbol$();();();();"";0b);
   `role`arg`provides`many`optional`pair`wait!(`;"";`;0b;0b;0b;1b);
-  `role`load`args`env`when`mounts`ready`expose`resources`placement`image!(`;();();();`;();();`;();();""));
+  `role`load`args`env`when`writes`mounts`ready`expose`resources`placement`image!(`;();();();`;`symbol$();();();`;();();""));
 .res.OV:`mounts`ready`expose`resources`placement`image;
 .res.img:{$[-11h=type x;$[null x;"";"$",string x];.res.s x]};            // an image: "$SETTING", or `SETTING
 .res.EXPOSE:`internal`loopback`public;
@@ -87,7 +87,7 @@
   // `load is a q keyword, so the cells are normalised with @ rather than q-sql
   f:$[k=`roles;`script`provides`writes`mounts`args`image!(.res.s;.res.syms;.res.syms;.res.strs;.res.litems;.res.img);
     k=`needs;(enlist `arg)!enlist .res.s;
-    `load`mounts`args`when`image!(.res.strs;.res.strs;.res.litems;{$[10h=type x;`$x;x]};.res.img)];
+    `load`mounts`args`when`writes`image!(.res.strs;.res.strs;.res.litems;{$[10h=type x;`$x;x]};.res.syms;.res.img)];
   {[t;c;f] @[t;c;f each]}/[t;key f;value f]};
 
 .res.TABS:`roles`needs`extend!3#enlist ();
@@ -234,7 +234,10 @@
   cmd:("q";scr),$[count me`token;("-p";me`token);()],.res.items[r`args],(nf 0),(raze .res.items each .res.X[`args] xk),
     ("-s";sf),$[.res.on`TLS_MODE;("-E";.res.env`TLS_MODE);()],("-procName";nm);
   wt:.res.I[`name] asc distinct (nf 1) except i;
-  `cmd`wait`env`from`load`settings!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld;.res.reads[r`script;ld])};
+  // what it writes: its role's directories and every applied extension row's; and the code it runs
+  wr:distinct r[`writes],raze .res.X[`writes] xk;
+  `cmd`wait`env`from`load`settings`writes`code!(.res.s each cmd;wt;ev;distinct (r`comp),(nf 2),.res.X[`comp] xk;ld;
+    .res.reads[r`script;ld];wr;(enlist .needs.abs[.res.home;r`script]),asc distinct .needs.abs[.res.home] each ld)};
 
 // ---- the capability map (-show capabilities, and stack.json's capabilities) ------------------------------
 .res.W:(); .res.repl:();                                                 // each need's matches; each replacement
@@ -254,21 +257,26 @@
     `capability`providers`neededBy`external`meaning`note!(k;pv;nb;any ex[pv] in `loopback`public;.res.meaning k;.res.replNote k)}[ex;W] each ks};
 
 // ---- validation ------------------------------------------------------------------------------------------
-.res.validate:{[]
+.res.validate:{[res]
   I:.res.I; who:{[i] (string .res.I[`name] i)," (",(string .res.R[`comp] .res.I[`r] i),")"};
   // two instances on one port ("rp," reuse ports are exempt)
   k:where (0<count each I`port)&not (I`token) like "rp,*";
   ky:(I[`host] k),'":",'I[`port] k; d:where 1<count each g:group ky;
   if[count d;p:k g first d;
     .res.fail "instances ",(who p 0)," and ",(who p 1)," both bind port ",(I[`port] p 0),"; give one of them another port"];
-  // one writer per directory
-  w:raze {[i] {[i;v] (i;v;.res.env v)}[i] each .res.R[`writes] .res.I[`r] i} each til count I;
+  // every writer of a directory runs the same code (its script and extension files): that code decides which of
+  // them writes when, as the TP's promotion of one RDB does. Writers running different code are refused.
+  w:raze {[res;i] {[i;v] (i;v;.res.env v)}[i] each res[i]`writes}[res] each til count I;
   if[0=count w;:(::)];
   w:w where 0<count each w[;2];
-  d:where 1<count each distinct each w[;0] group w[;2];
-  if[count d;p:w (group w[;2]) first d; p:p (p[;0])?distinct p[;0];
-    .res.fail "instances ",(who p[0;0])," and ",(who p[1;0])," both write the directory ",(p[0;2]),
-      " (",(string p[0;1]),", ",(string p[1;1]),"); only one instance may write a directory"]};
+  cd:{[res;i] res[i]`code}[res];
+  d:where 1<count each distinct each (cd each w[;0]) group w[;2];
+  if[count d;p:w (group w[;2]) first d; c:cd each p[;0]; j:first where not c~\:first c;
+    rp:{h:.res.home,"/"; $[h~(count h)#x;(count h)_x;x]};             // a path from the repo root
+    sh:{[rp;c] (rp first c),$[1<count c;" + ",", " sv rp each 1_c;""]}[rp];
+    .res.fail "instances ",(who p[0;0])," and ",(who p[j;0])," both write the directory ",(p[0;2]),
+      " (",(string p[0;1]),", ",(string p[j;1]),") but run different code (",(sh first c),"; ",(sh c j),
+      "); every writer of a directory runs the same code, which decides which of them writes when: give them the same script and extension files, or let one of them write it"]};
 
 // start order: a topological order over the waits, stack order breaking ties
 .res.order:{[res]
@@ -348,13 +356,13 @@
   .res.I:update token:pt[;0], port:pt[;1], provides:R[`provides] r, host:hs from I;
   .res.bind[];
   res:.res.build each til count .res.I;
-  .res.validate[];
+  .res.validate[res];
   ord:.res.order res;
   // the resolved stack: one row per instance, in start order, with the deployment columns after overrides
   ov:{[c] {[c;i] o:.res.ob[c;i]; $[not null o;.res.X[c] o;c in cols .res.R;.res.R[c] .res.I[`r] i;()]}[c] each til count .res.I} each .res.OV;
   T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`settings`provides`writes!
     (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;res`settings;
-     .res.I`provides;.res.R[`writes] .res.I`r);
+     .res.I`provides;res`writes);
   T:(T,(.res.OV except `expose)!ov 0 1 3 4 5)@\:ord;
   .res.T:T;
   .res.C:.res.capmap T;
