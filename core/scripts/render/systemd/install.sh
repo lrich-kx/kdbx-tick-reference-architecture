@@ -7,9 +7,11 @@
 # sandbox lists and the start order). The target is whichever the directory holds: a .target (systemd) or a .conf
 # (supervisord).
 #   --ra-home DIR  the repo root the stack runs from. Required the first time; recorded after that.
-#   --qhome DIR    the q home: q is DIR/bin/q. Else the recorded one, else the q on PATH. Recorded once found.
-#   --user NAME    the service account the units run as. Required the first time; recorded after that.
-#   --root DIR     install under DIR instead of / (tests). Every file written lands under DIR, and nothing else.
+#   --qhome DIR    the q home: q is DIR/bin/q. Else the recorded one, else $QHOME, else the q on PATH. Recorded once
+#                  found, and written into each unit's ExecStart= (systemd does not run a variable as the program).
+#   --user NAME    the service account the instances run as (default kx). Recorded after the first run.
+#   --root DIR     install under DIR instead of / (tests). Every file and directory written lands under DIR, the
+#                  shared directories included, and nothing else.
 #   --dry-run      print the plan and change nothing.
 #   --apply        carry the plan out with the service manager (below). Without it, nothing is started or stopped.
 # Writes: the project environment file (QHOME, QBIN, RA_HOME, RA_USER), one environment file per instance and the start
@@ -75,7 +77,10 @@ fi
 # the value of KEY in the recorded project environment, or nothing
 recorded() { [ -f "$ENVFILE" ] && sed -n "s/^$1=//p" "$ENVFILE" | head -n 1; }
 # $RA_HOME expanded to the repo root, line by line
-expand() { awk -v ra="$ra_home" '{ i = index($0, "$RA_HOME"); while (i > 0) { $0 = substr($0, 1, i - 1) ra substr($0, i + 8); i = index($0, "$RA_HOME") } print }' "$1"; }
+# (the path goes through the environment: awk -v would read backslashes in it as escapes)
+expand() { RA_X="$ra_home" awk '{ ra = ENVIRON["RA_X"]; i = index($0, "$RA_HOME"); while (i > 0) { $0 = substr($0, 1, i - 1) ra substr($0, i + 8); i = index($0, "$RA_HOME") } print }' "$1"; }
+# a path under the root prefix (itself when the root is /)
+under() { case $root in /) printf '%s' "$1" ;; *) printf '%s%s' "$root" "$1" ;; esac; }
 
 # ---- settings: the flag, else what was recorded, else the q on PATH -------------------------------------------
 [ -n "$ra_home" ] || ra_home=$(recorded RA_HOME)
@@ -85,8 +90,10 @@ case $ra_home in /*) ;; *) die "--ra-home must be an absolute path (got $ra_home
 if [ -n "$qhome" ]; then
   qbin="$qhome/bin/q"
 else
+  env_qhome=${QHOME:-}
   qhome=$(recorded QHOME)
   qbin=$(recorded QBIN)
+  if [ -z "$qbin" ] && [ -n "$env_qhome" ] && [ -x "$env_qhome/bin/q" ]; then qhome=$env_qhome; qbin="$env_qhome/bin/q"; fi
   if [ -z "$qbin" ]; then
     qbin=$(command -v q 2>/dev/null) || qbin=""
     [ -n "$qbin" ] || die "no q on PATH and no q home given: pass --qhome DIR (q is DIR/bin/q)"
@@ -96,7 +103,7 @@ fi
 [ -x "$qbin" ] || die "q is not executable at $qbin (check --qhome)"
 
 [ -n "$user" ] || user=$(recorded RA_USER)
-[ -n "$user" ] || die "--user NAME is required the first time: the service account the units run as"
+[ -n "$user" ] || user=kx
 if [ "$root" = "/" ] && [ "$dry" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then die "run as root (the units go to /etc/systemd/system), or give --root DIR"; fi
 if [ "$root" = "/" ] && ! id "$user" >/dev/null 2>&1; then die "no service account $user on this host (check --user)"; fi
 
@@ -119,7 +126,7 @@ sed 1d "$SRC/$prefix.order" >"$tmp/new"                      # the new instances
 
 for svc in $(cat "$tmp/new"); do
   [ -f "$SRC/$prefix-$svc.env" ] || die "$prefix-$svc.env is missing from $SRC but $prefix.order lists $svc"
-  expand "$SRC/$prefix-$svc.env" >"$stage/etc/$prefix/$svc.env"
+  { echo "$HDR"; expand "$SRC/$prefix-$svc.env"; } >"$stage/etc/$prefix/$svc.env"
   if [ "$target" = systemd ]; then
     unit="$prefix-$svc.service"
     d="etc/systemd/system/$unit.d/ra.conf"; mkst "$d"
@@ -136,12 +143,17 @@ for svc in $(cat "$tmp/new"); do
   fi
 done
 if [ "$target" = systemd ]; then
+  # the program a unit runs cannot be a variable: ExecStart="${QBIN}" gets the q found above, in systemd's quoting
+  qq=$(printf '%s' "$qbin" | sed 's/[\\"]/\\&/g; s/%/%%/g')
   for f in "$SRC/$prefix.target" "$SRC/$prefix"-*.service; do
     [ -f "$f" ] || continue
-    mkst "etc/systemd/system/$(basename "$f")"; cp "$f" "$stage/etc/systemd/system/$(basename "$f")"
+    d="$stage/etc/systemd/system/$(basename "$f")"; mkst "etc/systemd/system/$(basename "$f")"
+    QQ="$qq" awk '{ if (index($0, "ExecStart=\"${QBIN}\"") == 1) $0 = "ExecStart=\"" ENVIRON["QQ"] "\"" substr($0, 20); print }' "$f" >"$d"
   done
 else
-  mkst "etc/supervisor/conf.d/$prefix.conf"; cp "$SRC/$prefix.conf" "$stage/etc/supervisor/conf.d/$prefix.conf"
+  # each program runs as the service account (supervisord itself runs as root)
+  mkst "etc/supervisor/conf.d/$prefix.conf"
+  U="$user" awk '{ print } /^\[program:/ { print "user=" ENVIRON["U"] }' "$SRC/$prefix.conf" >"$stage/etc/supervisor/conf.d/$prefix.conf"
 fi
 
 # ---- refuse before writing anything: a unit, drop-in, config or environment that was not rendered is never overwritten
@@ -165,7 +177,8 @@ if [ "$target" = systemd ]; then
     [ -f "$f" ] || continue
     s=$(basename "$f" .service); s=${s#"$prefix"-}
     [ "$s" = ready ] && continue
-    [ "$(head -n 1 "$f")" = "$HDR" ] && echo "$s" >>"$tmp/old"
+    # this project's units name its environment file: another project whose name starts the same (kdbx-tick-x) does not
+    [ "$(head -n 1 "$f")" = "$HDR" ] && grep -qx "EnvironmentFile=/etc/$prefix/$prefix.env" "$f" && echo "$s" >>"$tmp/old"
   done
 elif [ -f "$CONFDIR/$prefix.conf" ]; then
   sed -n "s/^\[program:$prefix-\(.*\)\]\$/\1/p" "$CONFDIR/$prefix.conf" >"$tmp/old"
@@ -221,8 +234,10 @@ put() { # rel
 
 # the shared directories exist, and the account owns the writable ones
 for svc in $(cat "$tmp/new"); do
-  expand "$SRC/$prefix-$svc.paths" | awk '$1 == "rw" || $1 == "ro" { print $2 }' | while read -r p; do mkdir -p "$p"; done
-  if [ "$(id -u)" -eq 0 ]; then expand "$SRC/$prefix-$svc.paths" | awk '$1 == "rw" { print $2 }' | while read -r p; do chown "$user" "$p"; done; fi
+  expand "$SRC/$prefix-$svc.paths" | awk '$1 == "rw" || $1 == "ro" { print $2 }' | while read -r p; do
+    mkdir -p "$(under "$p")"
+    if [ "$(id -u)" -eq 0 ]; then chown "$user" "$(under "$p")" || die "cannot give $p to $user"; fi
+  done
 done
 
 # ---- the service manager -----------------------------------------------------------------------------------

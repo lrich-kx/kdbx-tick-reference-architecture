@@ -107,6 +107,7 @@ check "supervisord renders no group, so one program's change restarts only that 
 
 : >"$LOG"
 install_sup big --apply >"$WORK/sup-first.log" 2>&1
+check "supervisord: each program runs as the service account" test "$(grep -c '^user=nobody$' "$TREE/etc/supervisor/conf.d/kdbx-tick.conf")" -eq 8
 check "supervisord: the first apply plans every instance in start order" grep -qx "  start:     $WANT" "$WORK/sup-first.log"
 check "supervisord: the first apply rereads and updates" bash -c "grep -qx 'reread' '$LOG' && grep -qx 'update' '$LOG'"
 : >"$LOG"

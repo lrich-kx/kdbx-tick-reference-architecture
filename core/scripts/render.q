@@ -18,7 +18,10 @@ if[`unitPrefix in key a;die"-unitPrefix is now -project (the Compose project and
 if[`dataDir in key a;die"-dataDir is gone: each shared directory is its own volume, mounted at its setting's path (resolve.q -hostMode service puts them under /data)"];
 image:arg[`image;$[target~"helm";"kdbx-ra:app";"kdbx-ra:dev"]];
 raHome:arg[`raHome;"/opt/ra"];prefix:arg[`project;"kdbx-tick"];
-inImage:"1"~arg[`filesInImage;"0"];                   // helm: -image already holds the add-on files (ADDONS.md)
+inImage:"1"~arg[`filesInImage;"0"];
+// systemd, supervisord: seconds each dependent waits for an upstream's readiness before it fails (ADDONS.md, Readiness)
+readyTimeout:arg[`readyTimeout;"300"];
+if[not all readyTimeout in .Q.n; die"-readyTimeout must be a whole number of seconds (got ",readyTimeout,")"];                   // helm: -image already holds the add-on files (ADDONS.md)
 if[(""~inDir)|(""~outDir)|not target in ("compose";"helm";"systemd";"supervisord");die"usage: -in <dir> -target compose|helm|systemd|supervisord -out <dir>"];
 
 // ---- reading stack.json ------------------------------------------------------------------------------
@@ -198,23 +201,32 @@ byName:(svcs`name)!svcs;
 // the readiness check of an upstream as wait-ready.sh's arguments (kind value port), or () for none and no port
 waitArgs:{[u] k:readyOf u; p:$[null u`port;"";string u`port];
   $[count k;(string k 0;k 1;p);not null u`port;("none";"";p);()]};
-waitLine:{[a] "/bin/sh ${RA_HOME}/core/scripts/render/wait-ready.sh ",(" " sv sdq each a,enlist "300")};
+waitLine:{[a] "/bin/sh ${RA_HOME}/core/scripts/render/wait-ready.sh ",(" " sv sdq each a,enlist readyTimeout)};
+// the lines that wait for each of a list of instances, by name (none for an instance with no check and no port)
+waitsOf:{[names] raze {[u] a:waitArgs byName u; $[count a;enlist waitLine a;()]} each names};
+// systemd's start timeout for a unit that runs n waits in turn: each may take the whole readiness timeout
+startTimeout:{[n] "TimeoutStartSec=",string 60+n*"J"$readyTimeout};
+// install.sh, beside the rendered files: it is shared by the systemd and supervisord targets
+copyInstall:{[] f:string .z.f; d:$[any f="/";(last where f="/")#f;"."];
+  system "cp ",d,"/render/systemd/install.sh ",outDir,"/install.sh"};
+gpuKey:`$"nvidia.com/gpu";
 // `resources as systemd limits: cpu (500m -> 50%) to CPUQuota, memory to MemoryMax. A GPU and requests are refused:
 // systemd has no GPU, and no request to set a unit's limit from.
 sdMem:{[v] v:str v; u:("Ki";"Mi";"Gi";"Ti")!("K";"M";"G";"T"); s:-2#v; $[s in key u;(-2_v),u s;v]};
-sdCpu:{[v] v:str v; p:$[v like "*m";100*0.001*"J"$-1_v;100*"J"$v]; string["j"$p],"%"};
+sdCpu:{[v] v:str v; p:$[v like "*m";100*0.001*"F"$-1_v;100*"F"$v]; if[null p;die"systemd: cpu ",v," is not a number of cores or millicores"]; string["j"$p],"%"};
 // a list of lines, where an element is a line or a list of lines (an empty list adds nothing)
 flat:{raze {$[10h=type x;enlist x;x]} each x};
 resOf:{[r] rs:r`resources; if[0=count rs;:()];
   if[`requests in key rs; die"systemd: ",r[`name],"'s resources name requests, which a unit has no equivalent of; set limits"];
   lim:$[`limits in key rs;rs`limits;()!()];
+  if[gpuKey in key lim; die"systemd: ",r[`name],"'s resources ask for a GPU (nvidia.com/gpu), which a unit cannot provide: render it for Compose or Helm"];
   if[count b:(key lim) except `cpu`memory; die"systemd: ",r[`name],"'s resources name ",(string first b),", which a unit has no equivalent of; use cpu or memory"];
   l:$[`cpu in key lim;enlist "CPUQuota=",sdCpu lim`cpu;()],$[`memory in key lim;enlist "MemoryMax=",sdMem lim`memory;()];
   l};
 // The units. Paths here are $RA_HOME (environment), never this machine's.
 unitOf:{[r]
   ups:{prefix,"-",x[`svc],".service"} each byName each r`after;
-  waits:raze {[u] a:waitArgs byName u; $[count a;enlist "ExecStartPre=",waitLine a;()]} each r`after;
+  waits:("ExecStartPre=",) each waitsOf r`after;
   mounts:$[count r`mounts;enlist "# mounts are n/a on this target: every file is on the host";()];
   flat (sdHdr;
    "[Unit]";"Description=",prefix," ",r`name;
@@ -222,7 +234,7 @@ unitOf:{[r]
    "";"[Service]";"Type=simple";
    "EnvironmentFile=/etc/",prefix,"/",prefix,".env";
    "EnvironmentFile=/etc/",prefix,"/",r[`svc],".env";
-   waits;"ExecStart=",execOf r;
+   waits;$[count waits;enlist startTimeout count waits;()];"ExecStart=",execOf r;
    "Restart=on-failure";"RestartSec=5";
    resOf r;
    mounts)};
@@ -232,26 +244,26 @@ envFileOf:{[r] e:(enlist["TZ"]!enlist "UTC"),r`env; {str[x],"=",y}'[key e;value 
 pathsOf:{[r] {$[x`rw;"rw ";"ro "],x`path} each r`vols};
 // the instances in start order (an upstream before what waits on it), one per line: install.sh reads it to start
 // the instances a new render adds and to stop the ones it drops, last started first
-orderOf:{[] flat (sdHdr;(svcs`svc)@iasc supLevel each svcs`name)};
+orderOf:{[] flat (sdHdr;(svcs`svc)@iasc startLevel each svcs`name)};
 renderSystemd:{
   if[0=count svcs;die"systemd: the stack has no instances"];
   out[prefix,".order";orderOf[]];
   svcNames:{x,".service"} each prefix,/:"-",/:svcs`svc;
   // the target: wants the ready unit, which wants the services, so the target is up only when the stack is usable
   out[prefix,".target";flat (sdHdr;"[Unit]";"Description=",prefix," stack";
-     "Wants=",(" " sv enlist[prefix,"-ready.service"],svcNames);"";"[Install]";"WantedBy=multi-user.target")];
+     "Wants=",(" " sv enlist[prefix,"-ready.service"],svcNames);"After=",prefix,"-ready.service";"";"[Install]";"WantedBy=multi-user.target")];
   // the ready unit: a oneshot that waits for each instance's readiness, after all the services start
-  rdy:flat {[r] a:waitArgs r; $[count a;enlist waitLine a;()]} each svcs;
+  rdy:waitsOf svcs`name;
   out[prefix,"-ready.service";flat (sdHdr;"[Unit]";"Description=",prefix," stack is ready";
      "After=",(" " sv svcNames);"Wants=",(" " sv svcNames);"";"[Service]";"Type=oneshot";"RemainAfterExit=yes";
      "EnvironmentFile=/etc/",prefix,"/",prefix,".env";
+     startTimeout count rdy;
      "ExecStart=",/:rdy)];
   {[r] n:prefix,"-",r`svc;
     out[n,".service";unitOf r];
     out[n,".env";envFileOf r];
     out[n,".paths";flat (sdHdr;pathsOf r)]}'[svcs];
-  f:string .z.f; d:$[any f="/";(last where f="/")#f;"."];
-  system "cp ",d,"/render/systemd/install.sh ",outDir,"/install.sh";
+  copyInstall[];
   };
 
 // ---- supervisord ---------------------------------------------------------------------------------------------
@@ -264,13 +276,14 @@ renderSystemd:{
 // any cpu or memory are written as comments: the file says what it does not enforce.
 // Quoting is the systemd target's double-quoted argument (% doubled, which supervisord reads as its own escape too),
 // inside the single quotes of the program's command, which supervisord splits with shell rules.
-supLevel:{[n] u:(byName n)`after; $[0=count u;0;1+max supLevel each u]};
+startLevel:{[n] u:(byName n)`after; $[0=count u;0;1+max startLevel each u]};
 supRes:{[r] rs:r`resources; if[0=count rs;:()];
   b:raze {[rs;k] $[(k in key rs)&99h=type v:rs k;key v;()]}[rs] each `limits`requests;
+  if[gpuKey in b; die"supervisord: ",(r`name),"'s resources ask for a GPU (nvidia.com/gpu), which supervisord cannot provide: render it for Compose or Helm"];
   if[count x:b except `cpu`memory;
     die"supervisord: ",(r`name),"'s resources name ",(string first x),", which supervisord has no equivalent of; use cpu or memory"];
   $[count b;enlist "; resources, not enforced here (supervisord has no limits): ",", " sv string b;()]};
-supWaits:{[r] raze {[u] a:waitArgs byName u; $[count a;enlist waitLine a;()]} each r`after};
+supWaits:{[r] waitsOf r`after};
 supCmd:{[r] s:"set -a; . /etc/",prefix,"/",prefix,".env; . /etc/",prefix,"/",r[`svc],".env; set +a; cd \"${RA_HOME}\"";
   s,:raze (" && ",) each (supWaits r),enlist "exec ",execOf r;
   if["'" in s;die"supervisord: ",(r`name),": an argument has a single quote, which the program's command cannot carry"];
@@ -280,8 +293,8 @@ renderSupervisord:{
   out[prefix,".order";orderOf[]];
   progs:{[r] flat (enlist "[program:",prefix,"-",r[`svc],"]";
       "command=",supCmd r;
-      "priority=",string 10*1+supLevel r`name;
-      "autostart=true";"autorestart=true";
+      "priority=",string 10*1+startLevel r`name;
+      "autostart=true";"autorestart=unexpected";   // as systemd's on-failure: a clean exit stays down
       "stdout_logfile=/var/log/",prefix,"/",r[`svc],".log";
       "stdout_logfile_maxbytes=10MB";"stdout_logfile_backups=5";"redirect_stderr=true";
       supRes r;
@@ -291,8 +304,7 @@ renderSupervisord:{
   out[prefix,".conf";flat (enlist sdHdr;raze progs)];
   // the same environment and shared-directory files as systemd: install.sh writes them on the target
   {[r] n:prefix,"-",r`svc; out[n,".env";envFileOf r]; out[n,".paths";flat (sdHdr;pathsOf r)]}'[svcs];
-  f:string .z.f; d:$[any f="/";(last where f="/")#f;"."];
-  system "cp ",d,"/render/systemd/install.sh ",outDir,"/install.sh";
+  copyInstall[];
   };
 
 // ---- dispatch ------------------------------------------------------------------------------------------

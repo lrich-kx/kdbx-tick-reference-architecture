@@ -18,6 +18,8 @@ usage() { echo "usage: wait-ready.sh q|cmd|http|none VALUE PORT [TIMEOUT]" >&2; 
 kind=$1; value=$2; port=$3; timeout=${4:-300}
 case $kind in q|cmd|http|none) ;; *) echo "wait-ready: unknown readiness kind $kind" >&2; usage ;; esac
 case $timeout in ''|*[!0-9]*) echo "wait-ready: timeout must be a whole number of seconds" >&2; exit 2 ;; esac
+# a check whose tool is missing would only time out: say what to install instead
+if [ "$kind" = http ] && ! command -v curl >/dev/null 2>&1; then echo "wait-ready: an http check needs curl, which is not installed on this host" >&2; exit 2; fi
 
 check() {
   case $kind in
