@@ -28,7 +28,7 @@ install() { # name args...
   local n=$1; shift
   sh "$WORK/out-$n/install.sh" --ra-home "$RA" --qhome "$FQ" --user nobody --root "$TREE" "$@"
 }
-seq_of() { grep "^$1 " "$LOG" | sed "s/^$1 kdbx-tick-//; s/\.service\$//" | tr '\n' ' ' | sed 's/ $//'; }
+seq_of() { grep "^$1 kdbx-tick-" "$LOG" | sed "s/^$1 kdbx-tick-//; s/\.service\$//" | tr '\n' ' ' | sed 's/ $//'; }
 
 render big '.'
 render small '.instances |= map(select(.name != "GW" and .name != "CHAINED_RDB"))'
@@ -50,12 +50,13 @@ install big --apply >"$WORK/first.log" 2>&1
 check "the first apply exits 0" test $? -eq 0
 check "the first apply starts every instance in start order" test "$(seq_of start)" = "$WANT"
 check "the first apply waits for the stack to be ready" grep -qx "restart kdbx-tick-ready.service" "$LOG"
+check "the first apply starts the target last" test "$(tail -1 "$LOG")" = "start kdbx-tick.target"
 check "the first apply says it is applied" grep -q "kdbx-tick is applied" "$WORK/first.log"
 
 # ---- a second apply of the same render does nothing -----------------------------------------------------------
 : >"$LOG"
 install big --apply >"$WORK/again.log" 2>&1
-check "a second apply starts, stops and restarts nothing" bash -c "! grep -Eq '^(start|stop|restart) ' '$LOG'"
+check "a second apply starts, stops and restarts nothing" bash -c "! grep -Eq '^(start|stop|restart) kdbx-tick-' '$LOG'"
 check "a second apply plans every instance untouched" grep -qx "  untouched: $WANT" "$WORK/again.log"
 
 # ---- a smaller render stops the dropped instances, last started first, and touches nothing else ------------------
@@ -63,7 +64,7 @@ check "a second apply plans every instance untouched" grep -qx "  untouched: $WA
 install small --apply >"$WORK/small.log" 2>&1
 check "the smaller apply exits 0" test $? -eq 0
 check "it stops the dropped instances, last started first" test "$(seq_of stop)" = "gw chained-rdb"
-check "it restarts and starts nothing" bash -c "! grep -Eq '^(start|restart) ' '$LOG'"
+check "it restarts and starts nothing" bash -c "! grep -Eq '^(start|restart) kdbx-tick-' '$LOG'"
 check "its plan names what it stops" grep -qx "  stop:      gw chained-rdb" "$WORK/small.log"
 check "a dropped instance's unit is removed" test ! -e "$TREE/etc/systemd/system/kdbx-tick-gw.service"
 check "a dropped instance's drop-in is removed" test ! -e "$TREE/etc/systemd/system/kdbx-tick-gw.service.d"
@@ -88,7 +89,7 @@ check "an added instance's unit is installed" test -f "$TREE/etc/systemd/system/
 : >"$LOG"
 install changed --apply >"$WORK/changed.log" 2>&1
 check "a changed instance is restarted" test "$(seq_of restart | sed 's/ready//' | xargs)" = "rdb"
-check "a changed render starts and stops nothing" bash -c "! grep -Eq '^(start|stop) ' '$LOG'"
+check "a changed render starts and stops nothing" bash -c "! grep -Eq '^(start|stop) kdbx-tick-' '$LOG'"
 check "its plan names what it restarts" grep -qx "  restart:   rdb" "$WORK/changed.log"
 
 # ---- supervisord: the same plan, applied by reread and update ---------------------------------------------------
@@ -120,6 +121,12 @@ install_sup big --apply >/dev/null 2>&1
 install_sup changed --apply >"$WORK/sup-changed.log" 2>&1
 check "supervisord: a changed instance is the only one in the restart plan" grep -qx "  restart:   rdb" "$WORK/sup-changed.log"
 check "supervisord: a changed render stops nothing itself" bash -c "! grep -q '^stop ' '$LOG'"
+check "supervisord: a changed program block is left to update, not restarted again" bash -c "! grep -q '^restart kdbx-tick-rdb' '$LOG'"
+render_sup envonly '.instances |= map(if .name == "RDB" then .env.RA_TEST_ENV = "x" else . end)'
+install_sup big --apply >/dev/null 2>&1
+: >"$LOG"
+install_sup envonly --apply >"$WORK/sup-envonly.log" 2>&1
+check "supervisord: an environment-only change is restarted once, by name" test "$(grep -c '^restart kdbx-tick-rdb$' "$LOG")" -eq 1
 
 # ---- refusals -----------------------------------------------------------------------------------------------
 ( unset SYSTEMCTL SUPERVISORCTL; sh "$WORK/out-big/install.sh" --ra-home "$RA" --qhome "$FQ" --user nobody --root "$WORK/r2" --apply ) >"$WORK/noapply.log" 2>&1

@@ -17,7 +17,9 @@
 # Writes: the project environment file (QHOME, QBIN, RA_HOME, RA_USER), one environment file per instance and the start
 # order under /etc/<project>/, with $RA_HOME expanded; the shared directories. systemd: the units into
 # /etc/systemd/system/ and a drop-in per instance service with the account, the working directory and the sandbox
-# paths. supervisord: the config into /etc/supervisor/conf.d/ and the log directory /var/log/<project>.
+# paths. supervisord: the config where the host's supervisord.conf includes it (/etc/supervisord.d/<project>.ini on
+# RHEL and Rocky, from EPEL; /etc/supervisor/conf.d/<project>.conf on Debian and Ubuntu) and the log directory
+# /var/log/<project>.
 # Requires root (or --root). Refuses to overwrite a unit, drop-in or config it did not render.
 #
 # The plan, printed every run: what is installed is compared with what was rendered. An instance the render adds is
@@ -61,7 +63,19 @@ fi
 ENVDIR="$root/etc/$prefix"
 ENVFILE="$ENVDIR/$prefix.env"
 UNITDIR="$root/etc/systemd/system"
-CONFDIR="$root/etc/supervisor/conf.d"
+# supervisord's include, read from the host's main config: the directory and the extension its [include] files = takes
+# (EPEL: supervisord.d/*.ini under /etc; Debian: /etc/supervisor/conf.d/*.conf, also the default with no main config)
+sup_include() { # main-config -> "dir ext", the first pattern of [include] files =, relative to the config's directory
+  awk '/^\[include\]/ { inc = 1; next } /^\[/ { inc = 0 } inc && /^[ \t]*files[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); split($0, f, /[ \t]+/); print f[1]; exit }' "$1"
+}
+CONFREL="etc/supervisor/conf.d/$prefix.conf"
+for main in "$root/etc/supervisord.conf" "$root/etc/supervisor/supervisord.conf"; do
+  [ -f "$main" ] || continue
+  pat=$(sup_include "$main"); [ -n "$pat" ] || continue
+  case $pat in /*) ;; *) pat="$(dirname "$main")/$pat" ;; esac
+  ext=${pat##*.}; dir=$(dirname "$pat"); dir=${dir#"$root"}; dir=${dir#/}
+  CONFREL="$dir/$prefix.$ext"; break
+done
 LOGDIR="$root/var/log/$prefix"
 
 # the service manager's commands; a test points them at a stand-in, and --apply then works under --root
@@ -152,8 +166,8 @@ if [ "$target" = systemd ]; then
   done
 else
   # each program runs as the service account (supervisord itself runs as root)
-  mkst "etc/supervisor/conf.d/$prefix.conf"
-  U="$user" awk '{ print } /^\[program:/ { print "user=" ENVIRON["U"] }' "$SRC/$prefix.conf" >"$stage/etc/supervisor/conf.d/$prefix.conf"
+  mkst "$CONFREL"
+  U="$user" awk '{ print } /^\[program:/ { print "user=" ENVIRON["U"] }' "$SRC/$prefix.conf" >"$stage/$CONFREL"
 fi
 
 # ---- refuse before writing anything: a unit, drop-in, config or environment that was not rendered is never overwritten
@@ -180,8 +194,8 @@ if [ "$target" = systemd ]; then
     # this project's units name its environment file: another project whose name starts the same (kdbx-tick-x) does not
     [ "$(head -n 1 "$f")" = "$HDR" ] && grep -qx "EnvironmentFile=/etc/$prefix/$prefix.env" "$f" && echo "$s" >>"$tmp/old"
   done
-elif [ -f "$CONFDIR/$prefix.conf" ]; then
-  sed -n "s/^\[program:$prefix-\(.*\)\]\$/\1/p" "$CONFDIR/$prefix.conf" >"$tmp/old"
+elif [ -f "$root/$CONFREL" ]; then
+  sed -n "s/^\[program:$prefix-\(.*\)\]\$/\1/p" "$root/$CONFREL" >"$tmp/old"
 fi
 # the old start order: the recorded one, anything installed that it does not list after it
 : >"$tmp/oldo"
@@ -191,17 +205,19 @@ while read -r s; do has "$tmp/oldo" "$s" || echo "$s" >>"$tmp/oldo"; done <"$tmp
 proj_changed=0
 [ -f "$ENVFILE" ] && ! cmp -s "$stage/etc/$prefix/$prefix.env" "$ENVFILE" && proj_changed=1
 changed_inst() {
+  # supervisord's update restarts a program whose block changed: checked first, so such a program is not restarted twice
+  if [ "$target" = supervisord ] && [ "$(block "$root/$CONFREL" "$1")" != "$(block "$stage/$CONFREL" "$1")" ]; then
+    echo "$1" >>"$tmp/blockchg"; return 0
+  fi
   [ "$proj_changed" -eq 1 ] && return 0
   differs "etc/$prefix/$1.env" && return 0
   if [ "$target" = systemd ]; then
     differs "etc/systemd/system/$prefix-$1.service" && return 0
     differs "etc/systemd/system/$prefix-$1.service.d/ra.conf" && return 0
-  else
-    [ "$(block "$CONFDIR/$prefix.conf" "$1")" = "$(block "$stage/etc/supervisor/conf.d/$prefix.conf" "$1")" ] || return 0
   fi
   return 1
 }
-: >"$tmp/added"; : >"$tmp/changed"; : >"$tmp/same"; : >"$tmp/removed"
+: >"$tmp/added"; : >"$tmp/changed"; : >"$tmp/same"; : >"$tmp/removed"; : >"$tmp/blockchg"
 while read -r s; do
   if ! has "$tmp/old" "$s"; then echo "$s" >>"$tmp/added"
   elif changed_inst "$s"; then echo "$s" >>"$tmp/changed"
@@ -254,7 +270,8 @@ if [ "$apply" -eq 0 ]; then
     echo "nothing was started, stopped or restarted; to carry out the plan, run install.sh --apply"
   fi
   if [ "$target" = systemd ]; then echo "$prefix is in place: start it with: systemctl start $prefix.target"
-  else echo "$prefix is in place: start it with: supervisorctl update"; fi
+  else echo "$prefix is in place: start it with: supervisorctl update"
+       echo "stop it with: supervisorctl stop $(rev <"$tmp/new" | sed "s/^/$prefix-/" | tr '\n' ' ' | sed 's/ $//')"; fi
   exit 0
 fi
 
@@ -277,6 +294,8 @@ if [ "$target" = systemd ]; then
     "$SC" restart "$prefix-ready.service" || fail "$prefix is not ready: see journalctl -u $prefix-ready.service"
     echo "$prefix is ready"
   fi
+  # the target is active once the stack is: systemctl status and stop act on it
+  "$SC" start "$prefix.target" || fail "starting $prefix.target failed"
 else
   # supervisor applies a changed config itself: update stops the programs the config dropped, starts the ones it added
   # and restarts only the programs whose own block changed. The program shells wait for their upstreams' readiness.
@@ -286,7 +305,13 @@ else
     rm -f "$ENVDIR/$s.env"
   done <"$tmp/removed"
   "$SUP" update || fail "update failed"
-  while read -r s; do echo "restarted $s"; done <"$tmp/changed"
+  # update restarted the programs whose block changed; the rest changed only in their environment files
+  while read -r s; do
+    has "$tmp/blockchg" "$s" || "$SUP" restart "$prefix-$s" >/dev/null || fail "restarting $s failed"
+    echo "restarted $s"
+  done <"$tmp/changed"
   while read -r s; do echo "started $s"; done <"$tmp/added"
 fi
 echo "$prefix is applied"
+[ "$target" = supervisord ] && echo "stop it with: supervisorctl stop $(rev <"$tmp/new" | sed "s/^/$prefix-/" | tr '\n' ' ' | sed 's/ $//')"
+exit 0

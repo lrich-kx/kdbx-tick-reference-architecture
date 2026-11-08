@@ -39,9 +39,9 @@ service fixture's output is byte-identical to before the change.
   function (`readyOf`) for all four targets, and tests cover the output of both new targets.
 - `install.sh` changes the host (`/etc`, the service manager). It is the only part that does, and it does not start
   anything.
-- Not yet verified on a Linux host. Open: whether q exits cleanly on SIGTERM (the stop path depends on it), whether
-  the systemd sandbox paths need `ProtectSystem=` (without it they enforce nothing), and a live supervisord run.
-  Ticket 61 covers these.
+- Run end to end in a Rocky 9 VM (systemd 252, EPEL's supervisor 4.2.5) on 2026-11-08: start, readiness order, a
+  killed instance restarted, a clean stop on SIGTERM, and scaling with every untouched instance keeping its pid. Open:
+  whether the units should set `ProtectSystem=`, without which their sandbox paths enforce nothing.
 - Scaling is a re-render and `install.sh --apply`, so the host never needs the resolver. The supervisord output has no
   `[group:]`: supervisor restarts every program of a group when any one changes (checked against supervisor 4.2.5),
   which would restart the whole stack on every scale.

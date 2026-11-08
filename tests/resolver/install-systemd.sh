@@ -72,6 +72,15 @@ T3="$WORK/root3"; mkdir -p "$T3/etc/systemd/system"
 SYSTEMCTL=true sh "$OUT/install.sh" --ra-home "$RA" --qhome "$FQ" --user nobody --root "$T3" --dry-run >"$WORK/other.log" 2>&1
 check "a lookalike project's unit is not in the plan" bash -c "! grep -q 'x-rdb' '$WORK/other.log'"
 
+# ---- an environment value with a space reads the same in systemd and in supervisord's shell ----------------------
+mkdir -p "$WORK/sp"; jq '.instances |= map(if .name == "RDB" then .env.RA_TEST_SPACES = "a b  c" else . end)' "$FIX/stack.json" >"$WORK/sp/stack.json"
+q "$ROOT/core/scripts/render.q" -in "$WORK/sp" -target supervisord -out "$WORK/sp-out" </dev/null >/dev/null 2>&1
+check "a value with spaces is written quoted" grep -qx "RA_TEST_SPACES='a b  c'" "$WORK/sp-out/kdbx-tick-rdb.env"
+check "sourced by a shell, it is the whole value" bash -c "[ \"\$(sh -c 'set -a; . \"$WORK/sp-out/kdbx-tick-rdb.env\"; printf %s \"\$RA_TEST_SPACES\"')\" = 'a b  c' ]"
+mkdir -p "$WORK/sq"; jq '.instances |= map(if .name == "RDB" then .env.RA_TEST_QUOTE = "it'"'"'s" else . end)' "$FIX/stack.json" >"$WORK/sq/stack.json"
+q "$ROOT/core/scripts/render.q" -in "$WORK/sq" -target systemd -out "$WORK/sq-out" </dev/null >"$WORK/sq.log" 2>&1
+check "a value with a single quote is refused" grep -q "has a single quote, which an environment file cannot carry" "$WORK/sq.log"
+
 # ---- the renderer's refusals for one host ------------------------------------------------------------------
 mkdir -p "$WORK/gpu"; jq '.instances |= map(if .name == "RDB" then .resources = {"limits":{"nvidia.com/gpu":1}} else . end)' "$FIX/stack.json" >"$WORK/gpu/stack.json"
 for t in systemd supervisord; do

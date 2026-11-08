@@ -230,6 +230,8 @@ unitOf:{[r]
   mounts:$[count r`mounts;enlist "# mounts are n/a on this target: every file is on the host";()];
   flat (sdHdr;
    "[Unit]";"Description=",prefix," ",r`name;
+   // stopping or restarting the target stops or restarts every instance; an upstream's stop still leaves its dependents
+   "PartOf=",prefix,".target";
    $[count ups;"Wants=",(" " sv ups);()];$[count ups;"After=",(" " sv ups);()];
    "";"[Service]";"Type=simple";
    "EnvironmentFile=/etc/",prefix,"/",prefix,".env";
@@ -239,7 +241,14 @@ unitOf:{[r]
    resOf r;
    mounts)};
 // The environment of one instance: the stack's settings it reads and its own env, in KEY=value lines
-envFileOf:{[r] e:(enlist["TZ"]!enlist "UTC"),r`env; {str[x],"=",y}'[key e;value e]};
+// The service manager keeps each instance's output (the journal on systemd, a rotated file per program on
+// supervisord), as a container runtime does: console only, no log files under PROCESS_LOG_DIR (.comp.serviceDefaults)
+// Each value is single-quoted: systemd's EnvironmentFile= strips the quotes, and supervisord's program shell, which
+// sources the file, takes the value whole (unquoted, RA_EXT_GW=a b would set nothing and run b). A value with a single
+// quote in it cannot be written either way, so it is refused.
+envFileOf:{[r] e:(enlist["TZ"]!enlist "UTC"),r`env; e,:("LOG_STDOUT";"LOG_FILE")!("1";"0");
+  if[count b:where {"'" in x} each value e; die target,": ",(r`name),"'s setting ",(str first key[e] b)," has a single quote, which an environment file cannot carry"];
+  {str[x],"='",y,"'"}'[key e;value e]};
 // its shared directories, as the sandbox install.sh writes into a drop-in: rw or ro, then the path ($RA_HOME)
 pathsOf:{[r] {$[x`rw;"rw ";"ro "],x`path} each r`vols};
 // the instances in start order (an upstream before what waits on it), one per line: install.sh reads it to start
@@ -254,7 +263,7 @@ renderSystemd:{
      "Wants=",(" " sv enlist[prefix,"-ready.service"],svcNames);"After=",prefix,"-ready.service";"";"[Install]";"WantedBy=multi-user.target")];
   // the ready unit: a oneshot that waits for each instance's readiness, after all the services start
   rdy:waitsOf svcs`name;
-  out[prefix,"-ready.service";flat (sdHdr;"[Unit]";"Description=",prefix," stack is ready";
+  out[prefix,"-ready.service";flat (sdHdr;"[Unit]";"Description=",prefix," stack is ready";"PartOf=",prefix,".target";
      "After=",(" " sv svcNames);"Wants=",(" " sv svcNames);"";"[Service]";"Type=oneshot";"RemainAfterExit=yes";
      "EnvironmentFile=/etc/",prefix,"/",prefix,".env";
      startTimeout count rdy;
