@@ -230,8 +230,12 @@ unitOf:{[r]
 envFileOf:{[r] e:(enlist["TZ"]!enlist "UTC"),r`env; {str[x],"=",y}'[key e;value e]};
 // its shared directories, as the sandbox install.sh writes into a drop-in: rw or ro, then the path ($RA_HOME)
 pathsOf:{[r] {$[x`rw;"rw ";"ro "],x`path} each r`vols};
+// the instances in start order (an upstream before what waits on it), one per line: install.sh reads it to start
+// the instances a new render adds and to stop the ones it drops, last started first
+orderOf:{[] flat (sdHdr;(svcs`svc)@iasc supLevel each svcs`name)};
 renderSystemd:{
   if[0=count svcs;die"systemd: the stack has no instances"];
+  out[prefix,".order";orderOf[]];
   svcNames:{x,".service"} each prefix,/:"-",/:svcs`svc;
   // the target: wants the ready unit, which wants the services, so the target is up only when the stack is usable
   out[prefix,".target";flat (sdHdr;"[Unit]";"Description=",prefix," stack";
@@ -251,7 +255,8 @@ renderSystemd:{
   };
 
 // ---- supervisord ---------------------------------------------------------------------------------------------
-// One config file: a program per instance, in a group named by the project. A program is a shell that loads the
+// One config file: a program per instance. There is deliberately no [group:] (supervisor restarts every program of a group when
+// any of them changes, so a scale or a one-instance change would restart the whole stack). A program is a shell that loads the
 // environment files (install.sh writes them on the target), waits for each upstream's readiness, then replaces itself
 // with q, so the process supervisord tracks is q. A program's priority is its level in the start order (no upstream
 // is 10, one that waits on a level-0 instance is 20, and so on). Each instance logs to a file under /var/log/<project>,
@@ -272,7 +277,7 @@ supCmd:{[r] s:"set -a; . /etc/",prefix,"/",prefix,".env; . /etc/",prefix,"/",r[`
   "/bin/sh -c '",s,"'"};
 renderSupervisord:{
   if[0=count svcs;die"supervisord: the stack has no instances"];
-  names:{prefix,"-",x} each svcs`svc;
+  out[prefix,".order";orderOf[]];
   progs:{[r] flat (enlist "[program:",prefix,"-",r[`svc],"]";
       "command=",supCmd r;
       "priority=",string 10*1+supLevel r`name;
@@ -283,7 +288,7 @@ renderSupervisord:{
       $[count r`mounts;enlist "; mounts are n/a on this target: every file is on the host";()];
       $[count v:pathsOf r;enlist "; shared directories, not enforced here: ",(", " sv v);()];
       "")}'[svcs];
-  out[prefix,".conf";flat (enlist sdHdr;raze progs;"[group:",prefix,"]";"programs=",("," sv names))];
+  out[prefix,".conf";flat (enlist sdHdr;raze progs)];
   // the same environment and shared-directory files as systemd: install.sh writes them on the target
   {[r] n:prefix,"-",r`svc; out[n,".env";envFileOf r]; out[n,".paths";flat (sdHdr;pathsOf r)]}'[svcs];
   f:string .z.f; d:$[any f="/";(last where f="/")#f;"."];

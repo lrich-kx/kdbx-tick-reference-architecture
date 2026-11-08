@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # render-check.sh [stack-dir ...] -- render Compose and Helm from <stack-dir>/stack.json and validate each
-# with the target's own tooling (the bash runner reads stack.tsv and has no renderer).
+# with the target's own tooling (the bash runner reads stack.tsv and has no renderer); then run the systemd and
+# supervisord checks (tests/resolver/{wait-ready,install-systemd,install-scale,systemd-check,supervisord-check}.sh).
 # Default: both fixtures under tests/resolver/render-fixtures/.
 # Prints PASS/FAIL per (stack, target); exits non-zero if any FAIL.
 #
@@ -79,4 +80,9 @@ assert 'cpus: "0.25"' in gw, "the 250m cpu request is not cpus: 0.25"
 PY
   report "service/compose renders http readiness and resources" $? "$log"
 fi
+# The systemd and supervisord targets: each has its own script (the wait script, install.sh under a temporary root, its
+# plan and apply, and the service managers' own parsers), run here so one command checks every target
+for s in wait-ready install-systemd install-scale systemd-check supervisord-check; do
+  log="$WORK/$s.log"; bash "$HERE/$s.sh" >"$log" 2>&1; report "targets/$s" $? "$log"
+done
 [ $FAILS -eq 0 ] && echo "ALL PASS" || { echo "$FAILS FAILED"; exit 1; }

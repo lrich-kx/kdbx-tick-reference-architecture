@@ -21,8 +21,10 @@ with open("/tmp/supervisord.conf", "w") as f:
 o = ServerOptions()
 o.realize(args=["-c", "/tmp/supervisord.conf"])
 groups = o.process_group_configs
-assert len(groups) == 1 and groups[0].name == "kdbx-tick", "expected one group named kdbx-tick"
-procs = groups[0].process_configs
+# no [group:], on purpose: supervisor restarts every program of a group when one changes, so each program is its own
+procs = [pc for g in groups for pc in g.process_configs]
+assert all(len(g.process_configs) == 1 for g in groups), "a program shares a group: a scale would restart the stack"
+assert all(p.name.startswith("kdbx-tick-") for p in procs), "a program is not named after the project"
 assert len(procs) == 8, "expected 8 programs, got %d" % len(procs)
 for p in procs:
     assert p.autorestart, p.name + " does not restart"
