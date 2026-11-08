@@ -1,15 +1,19 @@
 #!/bin/bash
 # core/scripts/stack.sh — run a resolved stack on this host: the bash runner of stack.tsv (ADDONS.md, Reference).
 #
-#   stack.sh up|down|status|print|env [-c components] [-m scale] [-e envfile] [-x extra-component-dirs]
-#   stack.sh restart <NAME> [-e envfile]
-#   stack.sh scale <SETTING>=<n> [--dry-run] [-e envfile]
+#   stack.sh up|down|status|summary|print|env [-c components] [-m scale] [-e envfile] [-x extra-component-dirs] [--force]
+#   stack.sh restart <NAME> [-e envfile] [--force]
+#   stack.sh scale <SETTING>=<n> [--dry-run] [--force] [-e envfile]
 #
 #   up       resolve, install the stack in $PROCESS_LOG_DIR/.stack, start every instance not already running
 #            (after the ports it waits for), then wait until every instance passes its ready check (or listens, when
 #            it has none), up to RA_READY_TIMEOUT seconds (120), and report [OK], [NOT READY] or [DEAD] for each
-#   down     stop the installed stack's instances, last first, and leave the watchdog pause flag (monitor.sh)
+#   down     stop the installed stack's instances, last first, and leave the watchdog pause flag (monitor.sh). An instance
+#            gets SIGTERM, then SIGKILL if it is still running after RA_STOP_TIMEOUT seconds (10); --force (here, and on
+#            restart and scale, which also stop instances) sends SIGKILL at once. Each is reported Stopped or Killed
 #   status   [OK]/[DEAD] per installed instance (alive or not, as monitor.sh restarts it); exits with the number dead
+#   summary  one table of the installed stack: each instance's port, pid, up or DEAD, how long it has run, and what it
+#            starts after, then the count up and dead; exits with the number dead, as status does
 #   restart  stop and start one installed instance
 #   scale    re-resolve the installed stack with SETTING=n (RA_SCALE, REST_GW_COUNT, ...), then stop the instances it
 #            no longer has, restart those whose row changed, and start the new ones; --dry-run prints that and stops.
@@ -29,7 +33,7 @@ export RA_HOME="${RA_HOME:-$(dirname "$RA_CORE")}"
 US=$'\x1f'; TAB=$'\t'
 action=${1:-}; [ $# -gt 0 ] && shift
 target=""; case $action in restart|scale) target=${1:-}; [ $# -gt 0 ] && shift ;; esac
-comps=""; extra=""; envfile=""; scale=""; fresh=""; dry=""
+comps=""; extra=""; envfile=""; scale=""; fresh=""; dry=""; force=""
 ORIG_ENV=$(export -p)   # the caller's environment, before any settings file: scale re-resolves from it
 abs() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
 while [ $# -gt 0 ]; do
@@ -39,12 +43,13 @@ while [ $# -gt 0 ]; do
     -e) [ -f "$2" ] || { echo "Config file not found: $2" >&2; exit 1; }; envfile=$(abs "$2"); shift 2 ;;
     -x) for d in ${2//,/ }; do d=$(cd "$d" && pwd) || exit 1; extra="${extra:+$extra,}$d"; done; fresh=1; shift 2 ;;
     --dry-run) dry=1; shift ;;
+    --force) force=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
-usage="Usage: stack.sh up|down|status|print|env [-c comps] [-m scale] [-e envfile] [-x dirs] | stack.sh restart NAME [-e envfile] | stack.sh scale SETTING=n [--dry-run] [-e envfile]"
+usage="Usage: stack.sh up|down|status|summary|print|env [-c comps] [-m scale] [-e envfile] [-x dirs] [--force] | stack.sh restart NAME [-e envfile] [--force] | stack.sh scale SETTING=n [--dry-run] [--force] [-e envfile]"
 case $action in
-  up|down|status|print|env) ;;
+  up|down|status|summary|print|env) ;;
   restart) [ -n "$target" ] || { echo "$usage" >&2; exit 2; } ;;
   scale) case $target in [A-Za-z_]*=*) v=${target#*=}; case $v in ''|*[!0-9]*) echo "$usage" >&2; exit 2 ;; esac ;;
            *) echo "$usage" >&2; exit 2 ;; esac ;;
@@ -127,13 +132,24 @@ pids_of() {   # NAME PORT
   done
 }
 alive_one() { [ -n "$(pids_of "$1" "$2")" ]; }
+# SIGTERM first, so q runs .z.exit and closes its files; whatever is still running after RA_STOP_TIMEOUT seconds (10)
+# is killed with SIGKILL, and --force skips the wait
 stop_one() {   # NAME PORT
-  local pids; pids=$(pids_of "$1" "$2")
+  local pids left i=0 how=Stopped
+  pids=$(pids_of "$1" "$2")
   rm -f "$PID_DIR/$1"
   [ -n "$pids" ] || return 1
+  left=$pids
+  if [ -z "$force" ]; then
+    # shellcheck disable=SC2086
+    kill -TERM $pids 2>/dev/null
+    while left=$(pids_of "$1" "$2"); [ -n "$left" ] && [ "$i" -lt "$((${RA_STOP_TIMEOUT:-10}*5))" ]; do sleep 0.2; i=$((i+1)); done
+  fi
   # shellcheck disable=SC2086
-  kill -9 $pids 2>/dev/null && printf '  Killed %-12s [%s]\n' "$1" "$(echo $pids | tr ' ' ',')"
-  sleep 0.3
+  if [ -n "$left" ]; then kill -9 $left 2>/dev/null; how=Killed; fi
+  printf '  %s %-12s [%s]\n' "$how" "$1" "$(echo $pids | tr ' ' ',')"
+  [ "$how" = Killed ] && sleep 0.3
+  return 0
 }
 wait_port() {   # PORT SECS
   local i=0
@@ -247,6 +263,19 @@ case $action in
     exit 0 ;;
 
   status) status; exit $? ;;
+
+  summary)
+    printf '%-14s %-6s %-7s %-5s %-11s %s\n' NAME PORT PID STATE UP AFTER
+    n_up=0; n_dead=0
+    for line in "${ROWS[@]}"; do
+      read_row "$line"
+      pids=$(pids_of "$F_NAME" "$(port_digits "$F_PORT")"); pid=${pids%% *}
+      if [ -n "$pid" ]; then state=up; n_up=$((n_up+1)); et=$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ')
+      else state=DEAD; n_dead=$((n_dead+1)); pid=-; et=-; fi
+      printf '%-14s %-6s %-7s %-5s %-11s %s\n' "$F_NAME" "${F_PORT:--}" "$pid" "$state" "${et:--}" "${F_AFTER//$US/ }"
+    done
+    printf '\n%d instances: %d up, %d dead\n' "${#ROWS[@]}" "$n_up" "$n_dead"
+    exit "$n_dead" ;;
 
   scale)
     [ -f "$STACK_DIR/stack.args" ] || { echo "No stack installed under $STACK_DIR (or it predates scale): run stack.sh up first" >&2; exit 1; }
