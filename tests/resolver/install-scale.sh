@@ -51,9 +51,13 @@ check "the first apply exits 0" test $? -eq 0
 check "the first apply starts every instance in start order" test "$(seq_of start)" = "$WANT"
 check "the first apply waits for the stack to be ready" grep -qx "restart kdbx-tick-ready.service" "$LOG"
 check "the first apply starts the target last" test "$(tail -1 "$LOG")" = "start kdbx-tick.target"
+check "without --boot the target is not enabled" bash -c "! grep -q '^enable ' '$LOG'"
 check "the first apply says it is applied" grep -q "kdbx-tick is applied" "$WORK/first.log"
 
 # ---- a second apply of the same render does nothing -----------------------------------------------------------
+: >"$LOG"
+install big --apply --boot >/dev/null 2>&1
+check "--boot enables the target" grep -qx "enable kdbx-tick.target" "$LOG"
 : >"$LOG"
 install big --apply >"$WORK/again.log" 2>&1
 check "a second apply starts, stops and restarts nothing" bash -c "! grep -Eq '^(start|stop|restart) kdbx-tick-' '$LOG'"
