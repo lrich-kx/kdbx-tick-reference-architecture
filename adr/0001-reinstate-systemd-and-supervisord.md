@@ -42,7 +42,7 @@ service fixture's output is byte-identical to before the change.
 - Run end to end in a Rocky 9 VM (systemd 252, EPEL's supervisor 4.2.5) on 2026-11-08: start, readiness order, a
   killed instance restarted, a clean stop on SIGTERM, and scaling with every untouched instance keeping its pid. Open:
   whether the units should set `ProtectSystem=`, without which their sandbox paths enforce nothing.
-- `install.sh` enables the systemd target at boot only with `--boot`: boot waits for the stack to be ready, and in the
+- `install.sh` enables the systemd target at boot only with `--boot` (decided 2026-11-08): boot waits for the stack to be ready, and in the
   VM a stack that could not get ready held boot at `starting`.
 - Scaling is a re-render and `install.sh --apply`, so the host never needs the resolver. The supervisord output has no
   `[group:]`: supervisor restarts every program of a group when any one changes (checked against supervisor 4.2.5),
