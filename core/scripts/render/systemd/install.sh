@@ -86,9 +86,12 @@ LOGDIR="$root/var/log/$prefix"
 SC=${SYSTEMCTL:-systemctl}; SUP=${SUPERVISORCTL:-supervisorctl}
 manager=0
 if [ "$root" = "/" ] || [ -n "${SYSTEMCTL:-}${SUPERVISORCTL:-}" ]; then manager=1; fi
+# systemd is the service manager only where it booted the host (sd_booted: /run/systemd/system exists). A container or
+# a chroot may have systemctl installed without systemd running; a stand-in (SYSTEMCTL) counts as running.
+sd_running() { [ -n "${SYSTEMCTL:-}" ] || { command -v "$SC" >/dev/null 2>&1 && [ -d /run/systemd/system ]; }; }
 if [ "$apply" -eq 1 ]; then
   [ "$manager" -eq 1 ] || die "--apply needs the service manager, which is not touched under --root (set SYSTEMCTL or SUPERVISORCTL to a stand-in to test)"
-  if [ "$target" = systemd ]; then command -v "$SC" >/dev/null 2>&1 || die "--apply: $SC is not installed on this host"
+  if [ "$target" = systemd ]; then sd_running || die "--apply: systemd is not running on this host (no /run/systemd/system)"
   else command -v "$SUP" >/dev/null 2>&1 || die "--apply: $SUP is not installed on this host"; fi
 fi
 
@@ -263,13 +266,13 @@ done
 # ---- the service manager -----------------------------------------------------------------------------------
 fail() { die "$*; the plan stopped here, rerun after fixing it (what was done is not undone)"; }
 if [ "$apply" -eq 0 ]; then
-  if [ "$manager" -eq 1 ] && [ "$target" = systemd ] && command -v "$SC" >/dev/null 2>&1; then
+  if [ "$manager" -eq 1 ] && [ "$target" = systemd ] && sd_running; then
     "$SC" daemon-reload || fail "daemon-reload failed"
     [ "$boot" -eq 1 ] && { "$SC" enable "$prefix.target" >/dev/null && echo "enabled $prefix.target at boot"; }
   elif [ "$manager" -eq 1 ] && [ "$target" = supervisord ] && command -v "$SUP" >/dev/null 2>&1; then
     "$SUP" reread
   else
-    echo "skipped the service manager (root prefix $root, or it is not installed)"
+    echo "skipped the service manager (root prefix $root, or it is not installed or not running)"
   fi
   if [ -s "$tmp/added" ] || [ -s "$tmp/removed" ] || [ -s "$tmp/changed" ]; then
     echo "nothing was started, stopped or restarted; to carry out the plan, run install.sh --apply"
