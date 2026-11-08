@@ -46,7 +46,8 @@ args:.Q.opt .z.x;
 .ut.i.trunc:{[s] $[300<count s; (300#s),"..."; s]};
 .ut.i.eval:{[input] $[10h=type input; value input; type[input] within 100 112h; input (::); input]};
 .ut.i.rec:{[name;status;msg;ms]
-    `.ut.REPORT upsert (.ut.file; .ut.FEATURE; .ut.i.str name; status; .ut.i.trunc msg; ms);
+    // a one-row table: q 5.0 rejects a bare list of strings as a row ('length)
+    `.ut.REPORT upsert enlist `file`feature`name`status`msg`ms!(.ut.file; .ut.FEATURE; .ut.i.str name; status; .ut.i.trunc msg; ms);
     status
  };
 .ut.i.ms:{[t0] `float$(.z.p-t0)%1000000};
@@ -63,7 +64,7 @@ args:.Q.opt .z.x;
     .ut.i.run[name;input;{[e;r] $[r~e;(1b;"");(0b;"expected ",.Q.s1[e],", got ",.Q.s1 r)]}[expected]]};
 // equal under = (atoms, same-shape lists; shape or type mismatch is a fail, not an error)
 .ut.eq:{[name;input;expected]
-    .ut.i.run[name;input;{[e;r] ok:@[{all raze x=y}; (r;e); {0b}];
+    .ut.i.run[name;input;{[e;r] ok:.[{all raze x=y}; (r;e); {0b}];
         $[ok;(1b;"");(0b;"expected ",.Q.s1[e],", got ",.Q.s1 r)]}[expected]]};
 .ut.true:{[name;input]
     .ut.i.run[name;input;{$[x~1b;(1b;"");(0b;"expected 1b, got ",.Q.s1 x)]}]};
@@ -104,7 +105,7 @@ setenv[`RA_HOME; .ut.root];
 .ut.resultsDir:.ut.root,"/tests/unit/results";
 system"mkdir -p ",.ut.resultsDir;
 // Suites that load core files log through kx.log: console only, into the per-suite log
-if[0=count getenv`LOG_FILE; setenv[`LOG_FILE;"0"]];
+if[0=count getenv`LOG_FILE; setenv[`LOG_FILE;enlist"0"]];
 if[0=count getenv`PROCESS_LOG_DIR; setenv[`PROCESS_LOG_DIR; .ut.resultsDir,"/proclogs"]];
 .ut.timeout:$[`timeout in key args; "J"$first args`timeout; 120];
 .ut.junit:$[`junit in key args; first args`junit; .ut.resultsDir,"/junit.xml"];
@@ -125,22 +126,32 @@ if[0=count .ut.suites; -2 "no suites found",$[count .ut.filter; " matching ",.ut
 
 // "// @args ..." directive on any line of the suite: extra CLI args for its child q
 .ut.i.suiteArgs:{[f] ls:read0 hsym `$.ut.root,"/",f; ls:ls where ls like "// @args *"; $[count ls; 9_first ls; ""]};
-.ut.i.alive:{[pid] "0"~first system"kill -0 ",string[pid]," 2>/dev/null; echo $?"};
+.ut.i.alive:{[pid] (enlist"0")~first system"kill -0 ",string[pid]," 2>/dev/null; echo $?"};   // "0" alone is a char atom, never equal to the string
 .ut.i.safeName:{[f] ssr[ssr[f;"/";"__"];".q";""]};
 
 .ut.runSuite:{[f]
     nm:.ut.i.safeName f;
     out:.ut.resultsDir,"/",nm,".res"; logf:.ut.resultsDir,"/",nm,".log";
     system"rm -f ",out;
-    cmd:"q ",.ut.runner," -file ",f," -out ",out," ",.ut.i.suiteArgs[f]," -q < /dev/null > ",logf," 2>&1 & echo $!";
-    pid:"J"$first system cmd;
+    // the child's pid goes to a file: q 5.0's system returns nothing, and lets the pid print to the console, when the
+    // command redirects stdin; the pid is read back once the shell has written it
+    pidf:.ut.resultsDir,"/",nm,".pid";
+    cmd:"q ",.ut.runner," -file ",f," -out ",out," ",.ut.i.suiteArgs[f]," -q < /dev/null > ",logf," 2>&1 & echo $! > ",pidf;
+    system"rm -f ",pidf;
+    system cmd;
+    // system returns before the backgrounded shell has written it
+    n:0; while[(n<100)&0=count @[read0;hsym `$pidf;()]; system"sleep 0.05"; n+:1];
+    pid:"J"$first read0 hsym `$pidf;
     t0:.z.p; timedOut:0b;
-    while[.ut.i.alive pid;
+    // done when the child exits, or when its report is written: in a container whose PID 1 does not reap, an exited
+    // child stays a zombie, which kill -0 still finds alive
+    while[.ut.i.alive[pid] and ()~key hsym `$out;
         if[.ut.timeout<(.z.p-t0)%1000000000; timedOut:1b; system"kill -9 ",string[pid]," 2>/dev/null"; system"sleep 0.2"; :.ut.i.timeoutRow[f;logf]];
         system"sleep 0.1"];
     if[()~key hsym `$out;
         :enlist `file`feature`name`status`msg`ms!(f;"";"<run>";`error;"child q wrote no report (crashed or exited early) — see ",logf;.ut.i.ms t0)];
-    r:get hsym `$out;
+    // the report may be mid-write when it first appears: read it again after a moment if it does not load
+    r:{[o] @[get;o;{[o;e] system"sleep 0.3"; get o}[o]]} hsym `$out;
     if[0=count r; r:enlist `file`feature`name`status`msg`ms!(f;"";"<run>";`error;"suite made no assertions";0f)];
     r
  };
@@ -148,9 +159,11 @@ if[0=count .ut.suites; -2 "no suites found",$[count .ut.filter; " matching ",.ut
     enlist `file`feature`name`status`msg`ms!(f;"";"<timeout>";`timeout;"exceeded ",string[.ut.timeout],"s budget, killed — see ",logf;1000f*.ut.timeout)};
 
 // ── JUnit XML ───────────────────────────────────────────────────────────
-.ut.i.esc:{[s] s:.ut.i.str s; ssr/[s; ("&";"<";">";"\"");("&amp;";"&lt;";"&gt;";"&quot;")]};
+.ut.i.esc:{[s] s:.ut.i.str s; ssr/[s; (enlist"&";enlist"<";enlist">";enlist"\"");("&amp;";"&lt;";"&gt;";"&quot;")]};
 .ut.i.attr:{[k;v] " ",string[k],"=\"",.ut.i.esc[v],"\""};
 .ut.i.secs:{[ms] string ms%1000};
+// a counts dictionary's values as strings (a string, like the time, stays whole; `string` would split it)
+.ut.i.vals:{[c] {$[10h=type x;x;string x]} each value c};
 .ut.i.case:{[r]
     body:$[r[`status]=`pass; "";
         r[`status]=`skip; "<skipped",.ut.i.attr[`message;r`msg],"/>";
@@ -161,14 +174,14 @@ if[0=count .ut.suites; -2 "no suites found",$[count .ut.filter; " matching ",.ut
 .ut.i.counts:{[t] `tests`failures`errors`skipped`time!(count t; sum t[`status]=`fail; sum t[`status] in `error`timeout; sum t[`status]=`skip; .ut.i.secs sum t`ms)};
 .ut.i.suiteXml:{[t]
     c:.ut.i.counts t;
-    ("  <testsuite",.ut.i.attr[`name;first t`file],raze .ut.i.attr'[key c;string value c],">"),
-    .ut.i.case each t,
+    (enlist "  <testsuite",.ut.i.attr[`name;first t`file],raze .ut.i.attr'[key c;.ut.i.vals c],">"),
+    (.ut.i.case each t),
     enlist "  </testsuite>"
  };
 .ut.junitXml:{[R]
     c:.ut.i.counts R;
     (enlist "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"),
-    (enlist "<testsuites",raze .ut.i.attr'[key c;string value c],">"),
+    (enlist "<testsuites",raze .ut.i.attr'[key c;.ut.i.vals c],">"),
     (raze .ut.i.suiteXml each R group R`file),
     enlist "</testsuites>"
  };

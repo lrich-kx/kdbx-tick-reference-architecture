@@ -1,8 +1,40 @@
-# Documentation site (GitLab Pages). Built from every markdown file in the repository through
-# the symlinked docs/ tree (see mkdocs.yml and scripts/gen-docs-symlinks.sh). Publishes only
-# from the default branch so feature-branch pipelines never overwrite the live site.
+# Two jobs: the q unit suites on every merge request and on the default branch, and the documentation site
+# (GitLab Pages). The site is built from every markdown file in the repository through the symlinked docs/ tree
+# (see mkdocs.yml and scripts/gen-docs-symlinks.sh), and published only from the default branch so feature-branch
+# pipelines never overwrite the live site.
 stages:
+  - test
   - deploy
+
+# The unit suites (tests/unit/run-unit.q: every *-test.q under tests/unit/ and components/*/tests/unit/), on the
+# kdbx-docker q image the stack's own images build from (core/scripts/render/docker/Dockerfile, Q_IMAGE). Needs two
+# CI/CD variables, set by a maintainer: KX_LICENSE_B64 (a KDB-X licence, kc.lic, base64-encoded; masked) and
+# DOCKER_AUTH_CONFIG (credentials for portal.dl.kx.com). Without the licence the job is skipped, not failed.
+unit:
+  stage: test
+  image:
+    name: portal.dl.kx.com/kdbx-q:5.0.20260723-rocky9-r1
+    entrypoint: [""]
+    docker:
+      user: root   # the image runs as kx, which cannot write the checkout's tests/unit/results
+  variables:
+    QLIC: $CI_PROJECT_DIR/.kx-licence
+  script:
+    - mkdir -p "$QLIC" && printf '%s' "$KX_LICENSE_B64" | base64 -d > "$QLIC/kc.lic"
+    - q tests/unit/run-unit.q -q
+  after_script:
+    - rm -rf "$CI_PROJECT_DIR/.kx-licence"
+  artifacts:
+    when: always
+    reports:
+      junit: tests/unit/results/junit.xml
+    paths:
+      - tests/unit/results/
+  rules:
+    - if: $KX_LICENSE_B64 == null || $KX_LICENSE_B64 == ""
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 pages:
   stage: deploy
