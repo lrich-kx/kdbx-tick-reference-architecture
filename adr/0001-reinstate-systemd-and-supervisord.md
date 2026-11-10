@@ -48,6 +48,9 @@ service fixture's output is byte-identical to before the change.
   `[group:]`: supervisor restarts every program of a group when any one changes (checked against supervisor 4.2.5),
   which would restart the whole stack on every scale.
 
+- Both targets run a stack on one host. [ADR 0002](0002-no-service-discovery-single-host-bare-metal.md) records why that
+  stays so, and why the stack needs no discovery service.
+
 ## When to retire them again
 
 Proposed, for review. Retire either target again if:
