@@ -558,3 +558,8 @@ between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and th
 `catalog.sh` the generated files (every `needs.q` and card, CATALOG.md) and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
 `helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it. `promote-live.sh` runs iw-qs2 on the bash runner with one-minute flushes, stops the writedown RDB mid-day and checks that the promoted follower flushes on from the watermark and that end of day leaves every row in the HDB once. `bash-runner-live.sh` runs the core stack and checks `summary`, a graceful
 `down`, an instance whose `.z.exit` hangs (killed after `RA_STOP_TIMEOUT`) and `down --force`.
+
+A component's pure functions have q unit suites, `*-test.q` under `tests/unit/` or `components/<name>/tests/unit/`,
+written against `.ut` (`tests/unit/run-unit.q` documents it). `q tests/unit/run-unit.q -q` runs every suite, each in its own
+q process under a time budget, and writes `tests/unit/results/junit.xml`. CI runs them on every merge request
+(`.gitlab-ci.yml`), once a maintainer sets `KX_LICENSE_B64` and `DOCKER_AUTH_CONFIG`.
