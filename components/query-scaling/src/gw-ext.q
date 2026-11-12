@@ -4,13 +4,16 @@
 // through the router: each request gets an id and goes to the router asynchronously, and the client's
 // response is suspended (-30!) until a worker's .kxgw.callback resumes it, so the gateway never
 // blocks. Requests not answered within -reqTimeout fail with a timeout, and losing the router fails
-// every request in flight. q-IPC clients and the REST adapters share this path.
+// every request in flight. q-IPC clients and the REST adapters share this path. Every reply passes through
+// .kxgw.resume, and .kxgw.submit sends a request without suspending, for clients that are not sync.
 // @param -qrPort {long} the router's port
 // @needs router
 // @param [-qrHost] {string} the router's host; localhost when absent
 // @param [-reqTimeout] {string} the request timeout, in seconds ("45") or as a timespan
 // ("0D00:00:45"); 60 seconds when absent
 // @see .kxgw.callback
+// @see .kxgw.resume
+// @see .kxgw.submit
 
 if[not `qrPort in key CLI_ARGS; .ra.fatal["gw-ext.q (query-scaling) requires -qrPort"]];
 
@@ -49,13 +52,29 @@ REQ_TIMEOUT:.gw.i.parseTimeout CLI_ARGS[`reqTimeout];
 QR_H:.gw.connectQRWithRetry[10];
 .log.info[("Connected to QR on port [%s]";first CLI_ARGS[`qrPort])];
 
-// @desc The deferred-sync dispatch strategy (replaces the core's synchronous one)
-.kxgw.dispatch:{[target;query]
+// @kind function
+// @name .kxgw.submit
+// @category extension-point
+// @fileoverview Send a request to the router and track it, without suspending anyone: the request's
+// reply goes through .kxgw.resume when a worker answers, it times out, it is cancelled or the router is
+// lost. The deferred dispatch below is submit then -30!; a component whose client cannot be suspended
+// (an async caller, such as KX Dashboards) submits directly and answers it from .kxgw.resume.
+// @param target {symbol} a registered tier, `all, or a component's target
+// @param query {*} the query, or for `all a tier!query dictionary
+// @returns {guid} the request's id, or an `error`msg dictionary when the router is not connected
+.kxgw.submit:{[target;query]
     if[(null QR_H) or QR_H=0i; .log.warn["QR not connected"]; :`error`msg!("QR not connected";"")];
     reqID:first -1?0Ng;
     `REQUESTS upsert (reqID; .z.w; .z.P; `inflight);
     .log.info[("Received query [%s] target [%s] from client [%s]";string reqID;string target;string .z.w)];
     neg[QR_H] (`.qr.dispatch; reqID; query; target); neg[QR_H][];
+    reqID
+ };
+
+// @desc The deferred-sync dispatch strategy (replaces the core's synchronous one)
+.kxgw.dispatch:{[target;query]
+    r:.kxgw.submit[target;query];
+    if[99h=type r; :r];
     -30!(::)
  };
 
@@ -64,12 +83,27 @@ QR_H:.gw.connectQRWithRetry[10];
     @[-30!; (handle; isError; result); {.log.warn["Failed to resume deferred response (client likely gone): ",x]}]
  };
 
-// @desc Callback from a QP — resume the suspended client
+// @kind function
+// @name .kxgw.resume
+// @category extension-point
+// @fileoverview Every reply to a submitted request passes through here: a worker's result, a cancel, a
+// timeout, and the failure of every request in flight when the router is lost. By default it resumes the
+// suspended sync client with -30!. A component that submits requests of its own (.kxgw.submit) reassigns
+// it, answers those, and passes every other request to the previous definition.
+// @param req {dict} the request: reqID, clientHandle, ts, status
+// @param isError {boolean} 1b when result is an error message (cancel, timeout, router loss)
+// @param result {*} the result, or the error message
+.kxgw.resume:{[req;isError;result] .gw.i.resume[req`clientHandle; isError; result]};
+
+// @desc The request row for reqID, as a dictionary with its reqID
+.gw.i.req:{[reqID] (enlist[`reqID]!enlist reqID),REQUESTS reqID};
+
+// @desc Callback from a QP — reply to the request through .kxgw.resume
 .kxgw.callback:{[reqID;result]
     req:REQUESTS[reqID];
     if[null req`clientHandle; .log.warn["Callback for unknown reqID: ",string reqID]; :()];
     .log.info[("Returning result for reqID [%s] to client [%s]";string reqID;string req`clientHandle)];
-    .gw.i.resume[req`clientHandle; 0b; result];
+    .kxgw.resume[.gw.i.req reqID; 0b; result];
     ![`REQUESTS; enlist (=;`reqID;reqID); 0b; `symbol$()];
  };
 
@@ -77,7 +111,7 @@ QR_H:.gw.connectQRWithRetry[10];
 .kxgw.cancel:{[reqID]
     req:REQUESTS[reqID];
     if[null req`clientHandle; :`error`msg!("Unknown reqID";"")];
-    .gw.i.resume[req`clientHandle; 1b; "Request cancelled"];
+    .kxgw.resume[.gw.i.req reqID; 1b; "Request cancelled"];
     ![`REQUESTS; enlist (=;`reqID;reqID); 0b; `symbol$()];
     if[not null QR_H; neg[QR_H] (`.qr.dequeue; enlist reqID); neg[QR_H][]];
     .log.info[("Cancelled request [%s]";string reqID)];
@@ -93,7 +127,7 @@ QR_H:.gw.connectQRWithRetry[10];
     if[count stale;
         staleIDs:exec reqID from stale;
         .log.warn[("Timing out %d stale request(s)";count stale)];
-        .gw.i.resume[;1b;"Request timed out"] each exec clientHandle from stale;
+        .kxgw.resume[;1b;"Request timed out"] each .gw.i.req each staleIDs;
         ![`REQUESTS; enlist (in;`reqID;enlist staleIDs); 0b; `symbol$()];
         if[not null QR_H; neg[QR_H] (`.qr.dequeue; staleIDs); neg[QR_H][]];
     ];
@@ -107,7 +141,7 @@ QR_H:.gw.connectQRWithRetry[10];
         inflight:select from REQUESTS where status=`inflight;
         if[count inflight;
             .log.warn[("Failing %d inflight request(s) due to QR disconnect";count inflight)];
-            .gw.i.resume[;1b;"QR disconnected, request failed"] each exec clientHandle from inflight;
+            .kxgw.resume[;1b;"QR disconnected, request failed"] each .gw.i.req each exec reqID from inflight;
             ![`REQUESTS; enlist (=;`status;`inflight); 0b; `symbol$()]];
     ];
     stale:exec reqID from REQUESTS where clientHandle=h;
@@ -122,8 +156,8 @@ QR_H:.gw.connectQRWithRetry[10];
         if[not null QR_H; .log.info["Reconnected to QR"]]];
  };
 
-// @desc Async message handler — the QP callbacks arrive asynchronously
-.z.ps:{value x};
+// The QP and QR callbacks arrive as async messages, which q evaluates when no .z.ps is set. This extension
+// sets none, so a handler an earlier component installed stays in place whatever the -c order.
 
 // Timer tick must be well below REQ_TIMEOUT for timeouts to fire promptly
 system"t 1000";

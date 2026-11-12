@@ -59,7 +59,8 @@ Nothing in `core/` is edited. `component.q` declares:
 
 - a **QR** the GW waits for, because the GW dials it at load;
 - attaches `src/gw-ext.q` to the GW (`RA_EXT_GW`): reassigns `.kxgw.dispatch`, installs
-  `REQUESTS`, `.kxgw.callback`, `.kxgw.cancel`, the timeout sweep and QR reconnection; gives
+  `REQUESTS`, `.kxgw.submit`, `.kxgw.resume`, `.kxgw.callback`, `.kxgw.cancel`, the timeout sweep and
+  QR reconnection (it sets no `.z.ps`, so another component's async handler survives any `-c` order); gives
   the GW `-qrPort -reqTimeout` and, with REST adapters, `-noRest 1`;
 - attaches `src/tp-ext.q` to the TP: `.u.failoverRDB` on the close hook chain;
 - worker HDBs that register themselves with the TP (`-tpPort`, as each QP registers with the
@@ -85,6 +86,13 @@ REST client ─HTTP─> REST_GW_j ─sync .kxgw.query─> GW (same path)
 `-30!(::)`; the GW returns to its event loop. The worker's `.kxgw.callback` resumes the
 client's handle with the result. A client that disconnects, a request older than
 `REQ_TIMEOUT`, or a QR disconnect each resolve the suspended handle with an error.
+
+**Extension points.** `.kxgw.dispatch` is `.kxgw.submit` (record the request, send it to the QR,
+return its id) followed by `-30!(::)`. Every reply (a worker's result, a cancel, a timeout, QR loss)
+goes through `.kxgw.resume[req;isError;result]`, whose default resumes the suspended client. A
+component whose client can't be suspended (an async caller, which `-30!` refuses with "Nothing to
+defer") calls `.kxgw.submit` itself, reassigns `.kxgw.resume` to answer its own requests, and passes
+every other request to the previous definition. KX Dashboards on a query-scaling stack works this way.
 
 **Routing.** The QR keeps `WORKERS` (handle, ports, capability names, alive, in-flight) and
 a FIFO `QUEUE`. A request goes to the next idle eligible worker (round-robin), is queued when

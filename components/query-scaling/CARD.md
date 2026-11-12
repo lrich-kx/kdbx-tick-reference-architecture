@@ -127,7 +127,7 @@ Added to other components' roles, in load order.
 
 adds `-reqTimeout $REQ_TIMEOUT`.
 
-Replaces the gateway's synchronous dispatch (.kxgw.dispatch) with a deferred one through the router: each request gets an id and goes to the router asynchronously, and the client's response is suspended (-30!) until a worker's .kxgw.callback resumes it, so the gateway never blocks. Requests not answered within -reqTimeout fail with a timeout, and losing the router fails every request in flight. q-IPC clients and the REST adapters share this path.
+Replaces the gateway's synchronous dispatch (.kxgw.dispatch) with a deferred one through the router: each request gets an id and goes to the router asynchronously, and the client's response is suspended (-30!) until a worker's .kxgw.callback resumes it, so the gateway never blocks. Requests not answered within -reqTimeout fail with a timeout, and losing the router fails every request in flight. q-IPC clients and the REST adapters share this path. Every reply passes through .kxgw.resume, and .kxgw.submit sends a request without suspending, for clients that are not sync.
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |

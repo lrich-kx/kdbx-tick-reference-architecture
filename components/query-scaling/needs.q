@@ -6,7 +6,7 @@
   ("core/src/hdb.q";"2ed6cf47382b3eae23b864e0a69a9eab");
   ("./src/qp.q";"3035826575af1af5ae5a6dcade3543dc");
   ("./src/rest-gw.q";"f78b55fb1332e104d8f98d2d9c1f58d1");
-  ("./src/gw-ext.q";"eb420ff319750f6bf27a6bed8d730f0c"));
+  ("./src/gw-ext.q";"d4ceca653eeb221a2200eeef2f75c154"));
 .comp.needs:flip `role`arg`provides`many`optional`pair`wait!flip (
   (`RDB_N;"-tpPort";`tickerplant;0b;0b;0b;1b);
   (`HDB_N;"-tpPort";`tickerplant;0b;1b;0b;1b);

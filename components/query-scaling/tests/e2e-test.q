@@ -72,6 +72,16 @@ tiers:gwh ".kxgw.tiers[]";
 .t.check["single-tier query returns a table"; {98h=type x}; .t.q[`rdb; "select from energy"]];
 .t.check["all with an atom query is keyed by every tier (worker fan-out)"; {(99h=type x) and (key x)~tiers}; .t.q[`all; "count energy"]];
 .t.check["all with a dictionary runs per-tier queries"; {(key x)~`rdb`hdb}; .t.q[`all; `rdb`hdb!("count energy";"count weather")]];
+// .kxgw.submit and .kxgw.resume: a request submitted without suspending is answered through a reassigned
+// resume, and every other request still reaches the default one. query-scaling sets no .z.ps, so a handler
+// another component installs survives whatever the -c order.
+.t.check["query-scaling leaves .z.ps unset on the GW"; {x~`unset}; gwh "@[get;`.z.ps;{`unset}]"];
+gwh ".t.prevResume:.kxgw.resume; .t.mine:0#0Ng; .t.got:(0#0Ng)!(); .kxgw.resume:{[req;e;r] $[req[`reqID] in .t.mine; .t.got[req`reqID]:(e;r); .t.prevResume[req;e;r]]}";
+subID:gwh "id:.kxgw.submit[`rdb;\"1+1\"]; .t.mine,:id; id";
+.t.check["submit returns a request id"; {-2h=type x}; subID];
+.t.check["a submitted request is answered through the reassigned resume"; {x}; .t.waitFor[{(0b;2)~gwh (`.t.got; subID)}; 10]];
+.t.check["a sync query still reaches the default resume"; {98h=type x}; .t.q[`rdb; "select from energy"]];
+gwh ".kxgw.resume:.t.prevResume";
 .t.check["all dictionary with an unknown tier is an error"; .t.isErr; .t.q[`all; `nope`rdb!("1";"1")]];
 .t.check["all with a failing query keeps per-tier error slots"; {((key x)~tiers) and all .t.isErr each value x}; .t.q[`all; "select from nosuchtable"]];
 .t.check["unknown target rejected by the GW"; .t.isErr; .t.q[`invalid; "1"]];
