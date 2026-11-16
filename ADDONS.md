@@ -83,7 +83,7 @@ take their defaults.
 
 **A file names the settings it reads.** A file that reads a setting with `getenv` says so with an `@env`
 line in its header, beside the `@param`s. A container gets only the settings its files name, so a setting a
-file reads without an `@env` is missing on Compose and Helm (the lint refuses it). Name a setting that
+file reads without an `@env` is missing on Compose and Helm (the lint refuses it). A readiness check's script is not one of those files (see [Readiness](#readiness)). Name a setting that
 something the file loads reads too, such as q itself or a Python library:
 
 ```q
@@ -514,6 +514,10 @@ vector workers' QPs (`DM_VECTOR_QPS`) also need `vectorCapable` in the capabilit
 | `` (`q;expr) `` | `q core/scripts/ready.q -port P -expr expr` | that command, as a `healthcheck` | that command, as an `exec` readiness probe |
 | `` (`cmd;line) `` | `sh -c line`, with the instance's environment | `CMD-SHELL line` | `sh -c line` |
 | `` (`http;path) `` | `curl` on the instance's port | `curl` on its own port, as a `healthcheck` | an `httpGet` probe |
+
+A check's line is not one of the instance's files, so the resolver reads no `@env` from a script the check runs,
+and the container gets no setting for it. Put what the check needs on its line as `$SETTING`, which the resolver
+expands: `` (`cmd;"q checks/ready.q -q -port $GW_PORT -creds $CREDS_FILE") ``.
 
 `core/scripts/ready.q` asks the instance on its own port for `expr` and exits 0 only on `1b`. `stack.sh up`
 starts every instance, then waits until each passes its check or dies, `RA_READY_TIMEOUT` seconds (120) in all,
