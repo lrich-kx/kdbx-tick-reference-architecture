@@ -11,12 +11,15 @@
 // connect succeeds without a QR); then the seams gw-ext.q exposes are stubbed — .gw.i.send
 // records what would go to the QR, .gw.i.suspend (-30!(::)) returns a marker, .gw.i.resume
 // records what the client would receive. A client's sync message is simulated by calling the
-// installed .z.pg with the message, as q-IPC would.
+// installed .z.pg with the message, as q-IPC would. A .z.pg is installed before the extension loads,
+// to show gw-ext.q chains to it rather than replacing it.
 // Run through: q tests/unit/run-unit.q -suite routing -q
 // @args -noRest 1 -rdbPort 1 -hdbPort 2 -analyticsDir samples/analytics -qrPort 3 -reqTimeout 1
 home:$[count h:getenv`RA_HOME; h; first system"pwd"];
 setenv[`RA_EXT_GW; ""];
 system"l ",home,"/core/src/gw.q";
+PREVPG:();
+.z.pg:{[x] PREVPG,:enlist x; value x};           / an earlier component's sync handler
 realDial:.tls.dial;
 .tls.dial:{[host;port] `:/dev/null};
 system"l ",home,"/components/query-scaling/src/gw-ext.q";
@@ -24,13 +27,14 @@ system"l ",home,"/components/query-scaling/src/gw-ext.q";
 
 SENT:(); RESUMED:(); FALLBACK:0b; WARNS:();
 .gw.i.send:{[reqID;query;target] SENT,:enlist (reqID;query;target)};
+DEQUEUED:(); .gw.i.dequeue:{[ids] DEQUEUED,:ids};
 .gw.i.suspend:{[] `suspended};
 .gw.i.resume:{[handle;isError;result] RESUMED,:enlist (handle;isError;result)};
 .kxgw.i.one:{[tier;query] (`sync;tier;query)};
 realWarn:.log.warn;
 .log.warn:{[m] WARNS,:enlist $[10h=type m; m; " " sv {$[10h=type x; x; .Q.s1 x]} each m]};
 warned:{[s] any 0<count each WARNS ss\: s};        / did a warning mention s?
-reset:{SENT::(); RESUMED::(); FALLBACK::0b; WARNS::(); delete from `REQUESTS;};
+reset:{SENT::(); DEQUEUED::(); RESUMED::(); FALLBACK::0b; WARNS::(); delete from `REQUESTS;};
 withQRDown:{[f] h:QR_H; QR_H::0N; r:@[f; ::; {[e] QR_H::h; 'e}]; QR_H::h; r};
 msg:{[x] .z.pg x};                                / a client's sync message
 lastReq:{first last SENT};                        / reqID of the last request sent to the QR
@@ -40,6 +44,8 @@ flagsClear:{not any (.gw.i.inLocal; .gw.i.inSync; .gw.i.suspended; .gw.i.canDefe
 .ut.feature "the strategies were replaced";
 .ut.true["gw-ext.q replaced .kxgw.dispatch and kept the core's as .gw.i.syncDispatch"; {not .kxgw.dispatch ~ .gw.i.syncDispatch}];
 .ut.true["gw-ext.q installed .z.pg"; {`pg in key .z}];
+.ut.match["... and every sync message still reaches the handler installed before it"; {PREVPG::(); r:.z.pg "1+1"; (r; PREVPG)}; (2; enlist "1+1")];
+.ut.false["gw-ext.q sets no .z.ps"; {`ps in key .z}];
 .ut.true["QR_H looks live after the load"; {(not null QR_H) and QR_H>0i}];
 .ut.match["REQUESTS starts empty, with a continuation column"; {(count REQUESTS; cols REQUESTS)}; (0; `reqID`clientHandle`ts`status`cont)];
 .ut.true["every per-message flag starts clear"; flagsClear];
@@ -174,15 +180,32 @@ flagsClear:{not any (.gw.i.inLocal; .gw.i.inSync; .gw.i.suspended; .gw.i.canDefe
 .ut.feature "timeout, cancel and QR loss clean the continuation up";
 // the dequeue notice to the QR is skipped while QR_H is null, so these run with the handle
 // parked (the /dev/null handle cannot take an async list)
+// a continuation is handed the error as an `error`msg value and its value is the client's reply
 qrOff:{[] h:QR_H; QR_H::0N; h}; qrOn:{[h] QR_H::h};
-.ut.match["the timeout sweep fails a stale continuation request and drops its row"; {reset[]; msg (`.kxgw.query; `then; "cq"); h:qrOff[]; update ts:.z.P-0D00:01 from `REQUESTS; .timer.funcs[`gwTimeout][]; qrOn h; (RESUMED; count REQUESTS)}; (enlist (0i;1b;"Request timed out"); 0)];
+tagged:{[m] (0i;0b;(`composed;`error`msg!(m;"")))};
+.ut.match["the timeout sweep hands a stale continuation the error, replies with its value, drops the row"; {reset[]; msg (`.kxgw.query; `then; "cq"); h:qrOff[]; update ts:.z.P-0D00:01 from `REQUESTS; .timer.funcs[`gwTimeout][]; qrOn h; (RESUMED; count REQUESTS)}; (enlist tagged "Request timed out"; 0)];
 .ut.match["... a late worker answer is then ignored"; {id:lastReq[]; .kxgw.callback[id; 1]; count RESUMED}; 1];
-.ut.match["cancel fails the client and drops the row"; {reset[]; msg (`.kxgw.query; `then; "cq"); h:qrOff[]; r:.kxgw.cancel lastReq[]; qrOn h; (r; RESUMED; count REQUESTS)}; (`ok; enlist (0i;1b;"Request cancelled"); 0)];
-.ut.match["QR loss fails every in-flight continuation and drops the rows"; {reset[]; msg (`.kxgw.query; `then; "cq"); h:QR_H; .hooks.pc[`gwQr] h; r:(RESUMED; count REQUESTS); qrOn h; r}; (enlist (0i;1b;"QR disconnected, request failed"); 0)];
+.ut.match["cancel hands the continuation the error and drops the row"; {reset[]; msg (`.kxgw.query; `then; "cq"); h:qrOff[]; r:.kxgw.cancel lastReq[]; qrOn h; (r; RESUMED; count REQUESTS)}; (`ok; enlist tagged "Request cancelled"; 0)];
+.ut.match["QR loss hands every in-flight continuation the error and drops the rows"; {reset[]; msg (`.kxgw.query; `then; "cq"); h:QR_H; .hooks.pc[`gwQr] h; r:(RESUMED; count REQUESTS); qrOn h; r}; (enlist tagged "QR disconnected, request failed"; 0)];
+.kxgw.addTarget[`retry; {[q] .kxgw.queryThen[`rdb; q; {[q;r] $[`error`msg~key r; .kxgw.queryThen[`hdb; q; {[r] (`retried; r)}]; r]}[q]]}];
+.ut.match["a timed-out continuation may chain a retry for the same client"; {reset[]; msg (`.kxgw.query; `retry; "cq"); update ts:.z.P-0D00:01 from `REQUESTS; .timer.funcs[`gwTimeout][]; (count RESUMED; count REQUESTS; exec clientHandle from REQUESTS; 1_last SENT)}; (0; 1; enlist 0i; ("cq";`hdb))];
+.ut.match["... and the retry's answer is the reply"; {answer 7; (RESUMED; count REQUESTS)}; (enlist (0i;0b;(`retried;7)); 0)];
+.ut.match["a plain request that times out resumes the client with the error as a signal"; {reset[]; msg (`.kxgw.query; `rdb; "cq"); h:qrOff[]; update ts:.z.P-0D00:01 from `REQUESTS; .timer.funcs[`gwTimeout][]; qrOn h; RESUMED}; enlist (0i;1b;"Request timed out")];
 .ut.match["a departing client's in-flight continuation is dropped without a resume"; {reset[]; msg (`.kxgw.query; `then; "cq"); .hooks.pc[`gwQr] 0i; (count RESUMED; count REQUESTS)}; (0;0)];
 
 .ut.feature "callback for a plain request";
 .ut.match["a callback for a tracked reqID resumes the client with the result and drops the row";
     {reset[]; msg (`.kxgw.query; `rdb; "cq"); answer 42; (RESUMED; count REQUESTS)}; (enlist (0i;0b;42); 0)];
 .ut.match["a callback for an unknown reqID is ignored"; {reset[]; .kxgw.callback[first -1?0Ng; 1]; count RESUMED}; 0];
+
+.ut.feature ".kxgw.submit and a reassigned .kxgw.resume";
+prevResume:.kxgw.resume; MINE:0#0Ng; GOT:();
+mine:{[id] MINE::MINE,id; id};
+.kxgw.resume:{[req;e;r] $[req[`reqID] in MINE; GOT,:enlist (req`reqID;e;r); prevResume[req;e;r]]};
+.ut.true["submit sends without suspending and returns the request id"; {reset[]; id:mine .kxgw.submit[`rdb;"cq"]; (-2h=type id) and (1=count SENT) and not .gw.i.suspended}];
+.ut.match["the submitted request is answered through the reassigned resume, not the client"; {GOT::(); answer 5; (GOT~enlist (last MINE;0b;5); count RESUMED; count REQUESTS)}; (1b; 0; 0)];
+.ut.match["a submitted request that times out reaches the reassigned resume with the error"; {GOT::(); reset[]; id:mine .kxgw.submit[`rdb;"cq"]; update ts:.z.P-0D00:01 from `REQUESTS; .timer.funcs[`gwTimeout][]; (GOT~enlist (id;1b;"Request timed out"); count RESUMED; DEQUEUED~enlist id)}; (1b; 0; 1b)];
+.ut.match["every other request still reaches the definition it replaced"; {reset[]; msg (`.kxgw.query; `rdb; "cq"); answer 9; RESUMED}; enlist (0i;0b;9)];
+.ut.match["submit while the QR is down returns the error dictionary, nothing tracked"; {reset[]; (withQRDown {.kxgw.submit[`rdb;"cq"]}; count REQUESTS)}; (`error`msg!("QR not connected";""); 0)];
+.kxgw.resume:prevResume;
 .log.warn:realWarn;

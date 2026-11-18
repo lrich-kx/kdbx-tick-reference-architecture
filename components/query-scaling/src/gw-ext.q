@@ -4,13 +4,16 @@
 // through the router: each request gets an id and goes to the router asynchronously, and the client's
 // response is suspended (-30!) until a worker's .kxgw.callback resumes it, so the gateway never
 // blocks. Requests not answered within -reqTimeout fail with a timeout, and losing the router fails
-// every request in flight. q-IPC clients and the REST adapters share this path.
+// every request in flight. q-IPC clients and the REST adapters share this path. Every reply passes through
+// .kxgw.resume, and .kxgw.submit sends a request without suspending, for clients that are not sync.
 // @param -qrPort {long} the router's port
 // @needs router
 // @param [-qrHost] {string} the router's host; localhost when absent
 // @param [-reqTimeout] {string} the request timeout, in seconds ("45") or as a timespan
 // ("0D00:00:45"); 60 seconds when absent
 // @see .kxgw.callback
+// @see .kxgw.resume
+// @see .kxgw.submit
 
 if[not `qrPort in key CLI_ARGS; .ra.fatal["gw-ext.q (query-scaling) requires -qrPort"]];
 
@@ -96,11 +99,15 @@ QR_H:.gw.connectQRWithRetry[10];
       0b]
  };
 
-// @desc Every sync message passes here: decide whether it may be suspended, evaluate it as the
-// default .z.pg (value) would, clear the per-message state even when it signals
+// @desc The sync handler installed before this extension (q's default, value, when there was none);
+// captured once, so loading the file again does not wrap the wrapper
+if[not `prevPg in key .gw.i; .gw.i.prevPg:@[get; `.z.pg; {[e] value}]];
+
+// @desc Every sync message passes here: decide whether it may be suspended, hand it to the handler
+// installed before (.gw.i.prevPg), clear the per-message state even when it signals
 .z.pg:{[x]
     .gw.i.inSync::1b; .gw.i.suspended::0b; .gw.i.canDefer::.gw.i.directCall x;
-    r:@[value; x; {[e] .gw.i.resetMsg[]; 'e}];
+    r:@[.gw.i.prevPg; x; {[e] .gw.i.resetMsg[]; 'e}];
     .gw.i.resetMsg[];
     r
  };
@@ -117,6 +124,10 @@ QR_H:.gw.connectQRWithRetry[10];
 
 // @desc Hand a request to the QR (async, flushed) — the seam a unit test stubs for QR_H
 .gw.i.send:{[reqID;query;target] neg[QR_H] (`.qr.dispatch; reqID; query; target); neg[QR_H][]};
+
+// @desc Tell the QR to drop requests from its queue (async, flushed; skipped while the QR is down) — the
+// seam a unit test stubs
+.gw.i.dequeue:{[ids] if[not null QR_H; neg[QR_H] (`.qr.dequeue; (),ids); neg[QR_H][]]};
 
 // @desc Suspend the client's sync response until .kxgw.callback resumes it (seam for -30!)
 .gw.i.suspend:{[] -30!(::)};
@@ -137,10 +148,26 @@ QR_H:.gw.connectQRWithRetry[10];
     if[count why:.gw.i.syncReason[];
         .log.warn[("Synchronous .kxgw.query to [%s] (%s): it blocks the GW and bypasses the workers; compose with .kxgw.queryThen in a GW-local target or an .api.* entry point"; string target; why)];
         :.gw.i.syncDispatch[target;query]];
-    if[(null QR_H) or QR_H=0i; .log.warn["QR not connected"]; :`error`msg!("QR not connected";"")];
-    reqID:.gw.i.track[target;query;.z.w;::];
+    r:.kxgw.submit[target;query];
+    if[99h=type r; :r];
     .gw.i.suspended::1b;
     .gw.i.suspend[]
+ };
+
+// @kind function
+// @name .kxgw.submit
+// @category extension-point
+// @fileoverview Send a request to the router and track it for the calling handle (.z.w), without
+// suspending anyone: its reply goes through .kxgw.resume when a worker answers, it times out, it is
+// cancelled or the router is lost. The deferred dispatch is submit then -30!; a component whose client
+// cannot be suspended (an async caller, such as KX Dashboards) submits directly and answers the
+// request from its own .kxgw.resume.
+// @param target {symbol} a registered tier, `all, or a routed target
+// @param query {*} the query, or for `all a tier!query dictionary
+// @returns {guid} the request's id, or an `error`msg dictionary when the router is not connected
+.kxgw.submit:{[target;query]
+    if[(null QR_H) or QR_H=0i; .log.warn["QR not connected"]; :`error`msg!("QR not connected";"")];
+    .gw.i.track[target;query;.z.w;::]
  };
 
 // @desc Record a request and hand it to the QR; cont is :: or the continuation
@@ -185,44 +212,66 @@ QR_H:.gw.connectQRWithRetry[10];
  };
 
 // @desc Resume a suspended client under protected evaluation (-30! signals if the client is
-// gone); a request with no client (console, timer) has nothing to resume
+// gone); a request with no client (console, timer) has nothing to resume. The seam a unit test stubs.
 .gw.i.resume:{[handle;isError;result]
     if[null handle; :()];
     @[-30!; (handle; isError; result); {.log.warn["Failed to resume deferred response (client likely gone): ",x]}]
  };
 
-// @desc Callback from a QP — run the continuation if there is one, then resume the suspended
-// client with the reply. The row is dropped first, so a chained .kxgw.queryThen in the
-// continuation creates a fresh row for the same client and nothing resumes twice. A
-// continuation that signals resumes the client with isError=1b and the signal text (what the
-// synchronous strategy would have raised); one that returns .kxgw.deferred has chained.
-.kxgw.callback:{[reqID;result]
-    req:REQUESTS[reqID];
-    if[null req`ts; .log.warn["Callback for unknown reqID: ",string reqID]; :()];
-    ![`REQUESTS; enlist (=;`reqID;reqID); 0b; `symbol$()];
-    client:req`clientHandle; cont:req`cont;
+// @desc The request row for reqID, as a dictionary that carries its reqID
+.gw.i.req:{[reqID] (enlist[`reqID]!enlist reqID),REQUESTS reqID};
+
+// @desc Drop request rows
+.gw.i.drop:{[ids] ![`REQUESTS; enlist (in;`reqID;enlist (),ids); 0b; `symbol$()]};
+
+// @kind function
+// @name .kxgw.resume
+// @category extension-point
+// @fileoverview Every reply to a tracked request passes through here, once: a worker's result, a cancel,
+// a timeout, and the failure of every request in flight when the router is lost. The row is already
+// dropped, so a continuation that chains creates a fresh one. A request with a continuation
+// (.kxgw.queryThen) runs it on the result, or on an `error`msg dictionary for a cancel, timeout or router
+// loss (a value, never a signal), and the continuation's value is what the client gets; a continuation
+// that signals sends the client the signal, one that returns .kxgw.deferred has chained. A plain request
+// resumes the client with the result, or with the error as a signal. A component that submits requests
+// of its own (.kxgw.submit) reassigns this, answers those, and passes every other request to the
+// definition it replaced.
+// @param req {dict} the request: reqID, clientHandle, ts, status, cont
+// @param isError {boolean} 1b when result is an error message (cancel, timeout, router loss)
+// @param result {*} the worker's result, or the error message
+.kxgw.resume:{[req;isError;result]
+    client:req`clientHandle; cont:req`cont; id:string req`reqID;
     if[(::)~cont;
-        .log.info[("Returning result for reqID [%s] to client [%s]";string reqID;string client)];
-        :.gw.i.resume[client; 0b; result]];
+        .log.info[("Returning %s for reqID [%s] to client [%s]";$[isError;"error";"result"];id;string client)];
+        :.gw.i.resume[client; isError; result]];
+    saved:(.gw.i.inCont; .gw.i.client);
     .gw.i.inCont::1b; .gw.i.client::client;
-    r:.[{[c;x] (0b; c x)}; (cont;result); {[e] (1b; e)}];
-    .gw.i.inCont::0b; .gw.i.client::0Ni;
+    r:.[{[c;x] (0b; c x)}; (cont; $[isError; `error`msg!(result;""); result]); {[e] (1b; e)}];
+    .gw.i.inCont::saved 0; .gw.i.client::saved 1;
     if[r 0;
-        .log.warn[("Continuation for reqID [%s] failed: %s"; string reqID; r 1)];
+        .log.warn[("Continuation for reqID [%s] failed: %s"; id; r 1)];
         :.gw.i.resume[client; 1b; r 1]];
-    if[.kxgw.isDeferred r 1; .log.info[("Continuation for reqID [%s] chained a further query for client [%s]"; string reqID; string client)]; :()];
-    .log.info[("Returning continuation result for reqID [%s] to client [%s]";string reqID;string client)];
+    if[.kxgw.isDeferred r 1; .log.info[("Continuation for reqID [%s] chained a further query for client [%s]"; id; string client)]; :()];
+    .log.info[("Returning continuation result for reqID [%s] to client [%s]";id;string client)];
     .gw.i.resume[client; 0b; r 1];
  };
 
-// @desc Cancel an in-flight request: error to the client, dequeue at the QR
+// @desc Callback from a QP: drop the row, then reply through .kxgw.resume
+.kxgw.callback:{[reqID;result]
+    if[null REQUESTS[reqID;`ts]; .log.warn["Callback for unknown reqID: ",string reqID]; :()];
+    req:.gw.i.req reqID;
+    .gw.i.drop reqID;
+    .kxgw.resume[req; 0b; result];
+ };
+
+// @desc Cancel an in-flight request: dequeue at the QR, reply with the error through .kxgw.resume
 .kxgw.cancel:{[reqID]
-    req:REQUESTS[reqID];
-    if[null req`ts; :`error`msg!("Unknown reqID";"")];
-    .gw.i.resume[req`clientHandle; 1b; "Request cancelled"];
-    ![`REQUESTS; enlist (=;`reqID;reqID); 0b; `symbol$()];
-    if[not null QR_H; neg[QR_H] (`.qr.dequeue; enlist reqID); neg[QR_H][]];
+    if[null REQUESTS[reqID;`ts]; :`error`msg!("Unknown reqID";"")];
+    req:.gw.i.req reqID;
+    .gw.i.drop reqID;
+    .gw.i.dequeue reqID;
     .log.info[("Cancelled request [%s]";string reqID)];
+    .kxgw.resume[req; 1b; "Request cancelled"];
     `ok
  };
 
@@ -235,9 +284,10 @@ QR_H:.gw.connectQRWithRetry[10];
     if[count stale;
         staleIDs:exec reqID from stale;
         .log.warn[("Timing out %d stale request(s)";count stale)];
-        .gw.i.resume[;1b;"Request timed out"] each exec clientHandle from stale;
-        ![`REQUESTS; enlist (in;`reqID;enlist staleIDs); 0b; `symbol$()];
-        if[not null QR_H; neg[QR_H] (`.qr.dequeue; staleIDs); neg[QR_H][]];
+        reqs:.gw.i.req each staleIDs;
+        .gw.i.drop staleIDs;
+        .gw.i.dequeue staleIDs;
+        .kxgw.resume[;1b;"Request timed out"] each reqs;
     ];
  };
 
@@ -246,12 +296,12 @@ QR_H:.gw.connectQRWithRetry[10];
     if[h~QR_H;
         .log.warn["Lost connection to QR"];
         QR_H::0N;
-        inflight:select from REQUESTS where status=`inflight;
-        if[count inflight;
-            .log.warn[("Failing %d inflight request(s) due to QR disconnect";count inflight)];
-            .gw.i.resume[;1b;"QR disconnected, request failed"] each exec clientHandle from inflight;
-            / enlist: a bare `inflight in a parse tree is a column reference, not the literal
-            ![`REQUESTS; enlist (=;`status;enlist `inflight); 0b; `symbol$()]];
+        ids:exec reqID from REQUESTS where status=`inflight;
+        if[count ids;
+            .log.warn[("Failing %d inflight request(s) due to QR disconnect";count ids)];
+            reqs:.gw.i.req each ids;
+            .gw.i.drop ids;
+            .kxgw.resume[;1b;"QR disconnected, request failed"] each reqs];
     ];
     stale:exec reqID from REQUESTS where clientHandle=h;
     if[count stale;
@@ -265,8 +315,8 @@ QR_H:.gw.connectQRWithRetry[10];
         if[not null QR_H; .log.info["Reconnected to QR"]]];
  };
 
-// @desc Async message handler — the QP callbacks arrive asynchronously
-.z.ps:{value x};
+// The QP and QR callbacks arrive as async messages, which q evaluates when no .z.ps is set. This extension
+// sets none, so a handler an earlier component installed stays in place whatever the -c order.
 
 // Timer tick must be well below REQ_TIMEOUT for timeouts to fire promptly
 system"t 1000";

@@ -6,7 +6,7 @@
 // isolation to the query path without changing the streaming path.
 .comp.name:`$"query-scaling";
 .comp.requires:`symbol$();
-.comp.version:"0.2.0";
+.comp.version:"0.3.0";
 .comp.core:"2.0.0";
 .comp.modules:enlist `kx.rest;
 

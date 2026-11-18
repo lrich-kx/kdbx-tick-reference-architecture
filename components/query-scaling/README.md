@@ -67,8 +67,9 @@ Nothing in `core/` is edited. `component.q` declares:
 
 - a **QR** the GW waits for, because the GW dials it at load;
 - `src/gw-ext.q` on the GW (a `.comp.extend` row with `-reqTimeout`): reassigns `.kxgw.dispatch`
-  and `.kxgw.dispatchThen`, installs `.z.pg` (the direct-call rule), `REQUESTS`, `.kxgw.callback`,
-  `.kxgw.cancel`, the timeout sweep and QR reconnection; the GW finds the QR by the `router`
+  and `.kxgw.dispatchThen`, wraps `.z.pg` (the direct-call rule), installs `REQUESTS`, `.kxgw.submit`,
+  `.kxgw.resume`, `.kxgw.callback`, `.kxgw.cancel`, the timeout sweep and QR reconnection (it sets
+  no `.z.ps`); the GW finds the QR by the `router`
   capability (`-qrPort`), and a second row gives it `-noRest 1` when `REST_GW_COUNT` is not 0;
 - `src/tp-ext.q` on the TP: wraps `.u.regRDB` and `.u.rdbReady` (the election,
   `.u.qs.elect` / `.u.qs.settle`), puts `.u.failoverRDB` on the close hook chain, and replaces
@@ -98,7 +99,8 @@ REST client ─HTTP─> REST_GW_j ─sync .kxgw.query─> GW (same path)
 **Deferred sync.** `.kxgw.dispatch` records the request, sends it to the QR and calls
 `-30!(::)`; the GW returns to its event loop. The worker's `.kxgw.callback` resumes the
 client's handle with the result. A client that disconnects, a request older than
-`REQ_TIMEOUT`, or a QR disconnect each resolve the suspended handle with an error. The GW's
+`REQ_TIMEOUT`, or a QR disconnect each resolve the suspended handle with an error (a continuation
+gets it as a value, below). The GW's
 `.z.pg` decides per message whether it may be suspended at all: only a direct call of an entry
 point (`.kxgw.entryPoints`: `.kxgw.query`, `.kxgw.queryThen`, `.restgw.query`, plus what
 query-api and dual-mode register with `.kxgw.addEntryPoint`) qualifies, as a symbol-headed
@@ -109,6 +111,21 @@ strategy over the GW's own `rdb`/`hdb` connections: correct value, GW blocked fo
 duration, workers bypassed, one warning in the GW log naming `.kxgw.queryThen`. A suspension
 defers the whole reply of the message, so without this rule such a client received the
 worker's raw result in place of its own (`reports/2026-11-04-gw-routing-fix.md`).
+The GW's `.z.pg` wraps the handler installed before it (q's `value` when there was none), and
+query-scaling sets no `.z.ps`: q evaluates the workers' async callbacks without one, so another
+component's handlers survive any `-c` order.
+
+**Extension points.** `.kxgw.submit[target;query]` records a request for the calling handle, sends it
+to the QR and returns its id without suspending anyone; `.kxgw.dispatch` is `.kxgw.submit` then
+`-30!(::)`. Every reply, once, goes through `.kxgw.resume[req;isError;result]`: a worker's result, a
+cancel, a timeout, and each request in flight when the QR is lost. `req` is the request row with its
+`reqID`, already dropped from `REQUESTS`. By default a request with a continuation runs it on the
+result, or on `` `error`msg!(message;"") `` for a cancel, timeout or QR loss (a value, never a signal),
+and the client gets the continuation's value; a plain request resumes the client with the result, or
+with the error as a signal. A component whose client can't be suspended (an async caller, which `-30!`
+refuses with "Nothing to defer") calls `.kxgw.submit` itself, reassigns `.kxgw.resume` to answer its
+own requests, and passes every other request to the definition it replaced. KX Dashboards on a
+query-scaling stack works this way.
 
 **Routing.** The QR keeps `WORKERS` (handle, ports, capability names, alive, in-flight) and
 a FIFO `QUEUE`. A request goes to the next idle eligible worker (round-robin), is queued when
@@ -138,7 +155,8 @@ stays suspended, the worker runs the query, and `.kxgw.callback` runs `cb` on th
 resumes the client with `cb`'s value. `cb` may return another `.kxgw.queryThen` (a chain; each
 step is its own `REQUESTS` row, so `REQ_TIMEOUT` is per step). A signal inside `cb` resumes the
 client with the same error text the core's synchronous strategy would raise; a worker error
-dictionary is passed to `cb` like any result. A plain `.kxgw.query` nested in a handler still
+dictionary is passed to `cb` like any result, and so is the `` `error`msg `` of a timeout, cancel or
+QR loss, so `cb` decides what the client gets (a retry, a fallback, the error). A plain `.kxgw.query` nested in a handler still
 works as a safety net, but runs synchronously over the GW's own `rdb`/`hdb` connections (the
 leader RDB and the core HDB), blocks the GW and bypasses the workers, with a warning in the
 log. `.kxgw.query` or `.kxgw.queryThen` from the GW's own console or a timer runs synchronously
@@ -301,8 +319,9 @@ every message shape, GW-local handlers running in the GW without touching `QR_H`
 targets, tiers and `all` reaching the QR and suspending the client, `.kxgw.queryThen` single
 steps and chains (worker error dictionaries reach the continuation, a signal in it resumes
 the client with an error once, duplicate callbacks are ignored), the synchronous safety net
-with its warning for nested, console and composing-lambda calls, and timeout, cancel, QR-loss
-and client-gone cleanup. `failover-test.q` covers `tp-ext.q`: the election order, leadership
+with its warning for nested, console and composing-lambda calls, timeout, cancel, QR-loss
+and client-gone cleanup (a continuation gets the error as a value and may retry), `.kxgw.submit`
+answered through a reassigned `.kxgw.resume`, and `.z.pg` chaining to the handler installed before. `failover-test.q` covers `tp-ext.q`: the election order, leadership
 following readiness, the strict-priority preemption rule, stale rows superseded, promotion,
 the fenced `.u.end` / `.u.eodAck` / `.u.eodConfirmed`
 protocol, the re-issue of an unconfirmed day to the next leader, the ack timeout, and the
