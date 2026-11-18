@@ -3,6 +3,9 @@
 // @fileoverview The tickerplant. It loads every table schema and checks them against the deployment
 // catalog, logs each publish to the day's TP log, fans publishes out to each table's subscribers, and at
 // midnight rolls the day over: it calls .u.end on every subscriber and opens the next day's log.
+// On boot the date, and so the log, comes from the newest log for the prefix when that log is dated today
+// or later, otherwise from the calendar (.u.bootDate): a restart after a forced .u.endofday[] resumes the
+// post-EOD day instead of reopening the day the RDB already saved.
 // Extension files load after u.q and before .u.tick boots, so an extension can add tables, hooks or
 // relays before the subscription map is built.
 // @param -schemaDir {string} the directories of table schema files (.q), separated by colons
@@ -36,9 +39,14 @@ if[not system"p";system"p 5010"];
 
 system"l ",.ra.corePath"src/u.q";
 
-// The tickerplant's state, in .u: w, each table's subscribers as (handle;syms); i, the messages in
-// the log file; j, every message, the log's and those still buffered; t, the table names; L, the
-// log file's name (`:./sym2008.09.11); l, its handle; d, the date.
+// The tickerplant's state, in .u (an extension defines nothing under these names: the boot reassigns them):
+//   .u.w - dictionary of tables->(handle;syms)
+//   .u.i - msg count in log file
+//   .u.j - total msg count (log file plus those held in buffer)
+//   .u.t - table names
+//   .u.L - tp log filename, e.g. `:./sym2008.09.11
+//   .u.l - handle to tp log file
+//   .u.d - date
 \d .u
 
 // @desc Open or rotate the tickerplant log for date `x`
@@ -49,16 +57,37 @@ ld:{if[not type key L::`$(-10_string L),string x;.[L;();:;()]];
     hopen L
     };
 
+// @desc The date to boot on: the newest `<prefix><yyyy.mm.dd>` log among file names `y`
+// when it is dated today (`z`) or later, otherwise today.
+// The date a TP is on is durable state, not the wall clock: after a forced `.u.endofday[]` the
+// TP is a day ahead of the calendar with a fresh log, and the RDB has saved the previous day to
+// the HDB. A restart that took `.z.D` would reopen the saved day's log, the RDB would replay a
+// day already on disk and the post-EOD rows would fall out of its memory (N1). Yesterday's log
+// (a restart after midnight) does not count: today starts a new log as before. Files that are
+// not exactly `<prefix><yyyy.mm.dd>` (a `.bak`, another prefix) are ignored.
+//
+// @param x       {string}    TP log file prefix (e.g. "sym")
+// @param y       {symbol[]}  File names in the log directory (`key` of it; () when missing)
+// @param z       {date}      Today
+// @return        {date}
+bootDate:{[x;y;z] if[0=count y:(),y; :z]; n:count x; f:string y where (y like x,"????.??.??") and (n+10)=count each string y; max z,ds where not null ds:"D"$n _/:f};
+
 // @desc Bootstrap the tickerplant — initialize pub/sub state, validate schema, open log
 // Validates that every published table starts with `time,sym (else throws 'timesym),
-// applies `g#sym` to in-memory tables, sets the date, and opens the TP log when y is non-empty.
+// applies `g#sym` to in-memory tables, sets the date (see `bootDate`; today when logging is
+// off), and opens the TP log when y is non-empty.
+//
+// Clock: the TP's day is the LOCAL date (.z.D), it rolls at local midnight (`ts`, from .z.P),
+// and a row that arrives without a time is stamped with the local time of day ("n"$.z.P).
+// Everything downstream that stamps or cuts by time of day (the feeds' .z.N, the
+// intraday-writedown cutoff and watermark) uses the same local clock, never .z.n / .z.p.
 //
 // @param x       {string}    TP log file prefix (e.g. "sym")
 // @param y       {string}    Log directory ("" disables on-disk logging)
 tick:{init[];
     if[not min(`time`sym~2#key flip value@)each t;'`timesym];
     @[;`sym;`g#]each t;
-    d::.z.D;
+    d::$[count y;bootDate[x;key hsym`$":",y;.z.D];.z.D];
     if[l::count y;L::`$":",y,"/",x,10#".";l::ld d]
     };
 

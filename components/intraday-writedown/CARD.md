@@ -4,7 +4,7 @@
 
 Loads `components/intraday-writedown/src/catalog-ext.q` in every process.
 
-In the root stacks `iw`, `iw-qs2`, `iw-qs3-dm`, `iw-qs3-dm-gpu`.
+In the root stacks `iw`.
 
 ## In a stack
 
@@ -46,15 +46,16 @@ The script is core's; its card describes it.
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 | `-hdbDir` | string | the HDB root, which the end-of-day save writes |  |
 | `[-schemaDir]` | string | the schema directories, read only when the tickerplant is unreachable; SCHEMA_DIR when absent |  |
-| `[-role]` | symbol | leader (the default) saves the day and reloads the HDBs; follower clears its memory at end of day unless the tickerplant promotes it; any other value is a component's, whose extension file reassigns .rdb.eod |  |
+| `[-role]` | symbol | leader (the default) asks to save the day, with priority 0; follower clears or holds the day at end of day, with priority 100, unless the tickerplant makes it the leader; any other value is a component's, whose extension file reassigns .rdb.eod, with no priority |  |
+| `[-eodPriority]` | long | the end-of-day priority this RDB announces, in place of its role's |  |
 | `[-noPersist]` | long | 1: no end-of-day save |  |
 
-Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`, `TP_RECONNECT_MS`, `RDB_EOD_PRIORITY`, `RDB_EOD_ACK_TIMEOUT_MS`.
 
 In `iw`, `RDB` runs:
 
 ```
-q $RA_HOME/core/src/rdb.q -p 5011 -T 60 -hdbDir $RA_HOME/app/hdb -schemaDir $RA_HOME/samples/schemas -role writedown -idbDir $RA_HOME/app/idb -flushIntvMin 5 -tpPort 5010 -idbPort 5015 -s 0 -procName RDB
+q $RA_HOME/core/src/rdb.q -p 5011 -T 60 -hdbDir $RA_HOME/app/hdb -schemaDir $RA_HOME/samples/schemas -role writedown -idbDir $RA_HOME/app/idb -flushIntvMin 5 -tplogDir $RA_HOME/app/tplogs -tpPort 5010 -idbPort 5015 -s 0 -procName RDB
 ```
 
 ### `CHAINED_RDB`: `core/src/rdb.q`
@@ -79,7 +80,7 @@ Adds a watermark relay to the tickerplant. A subscriber registers for it with .u
 
 ### `RDB`: `components/intraday-writedown/src/rdb-writedown.q`
 
-Adds the writedown role (-role writedown) to the RDB: it subscribes and replays as the core RDB does, but holds rows only until the next flush. Every -flushIntvMin minutes it writes the rows older than the cutoff to a new int-partition, <idbDir>/today/<i>/<table>/, drops them from memory, saves the watermark, tells the IDB to reload and relays the watermark through the tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into the day's HDB partition (sorted, p#sym), clears the staging directory and reloads the HDBs and the IDB. A follower (-role follower) runs the same code, so every writer of the HDB and the staging directory writes them the same way, and acts only while it owns the end-of-day save (MAIN_FLAG, which the tickerplant sets when it promotes it): until then it keeps pace with the owner's watermark, dropping what has been flushed as the chained RDB does, and its end of day clears memory; once promoted it flushes from the watermark on disk and merges at end of day.
+Adds the writedown role (-role writedown) to the RDB: it subscribes and replays as the core RDB does, but holds rows only until the next flush, and is the only saver of the stack. While it leads (MAIN_FLAG), every -flushIntvMin minutes it writes the rows older than the cutoff (local time of day, floored at midnight) to a new int-partition, <idbDir>/today/<i>/<table>/, drops them from memory, saves the watermark, tells the IDB to reload and relays the watermark through the tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into the day's HDB partition (sorted, p#sym), clears the staging directory, fills every partition and reloads every registered HDB (.rdb.reloadHdbs) and the IDB. Staging is stamped with its day, so a day this RDB did not close is moved aside, not merged into today; when this RDB was down at an end of day, nobody saves, and the tickerplant re-issues the day when it returns (.rdb.eodPast): it merges the staged int-partitions and recovers the un-flushed tail from that day's TP log.
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
@@ -87,19 +88,19 @@ Adds the writedown role (-role writedown) to the RDB: it subscribes and replays 
 | `-idbPort` | long | the IDB's port, signalled after each flush | `idb` |
 | `[-idbHost]` | string | the IDB's host; localhost when absent |  |
 | `-flushIntvMin` | long | the flush interval in minutes, at least 1: the most data a crash can lose |  |
+| `[-tplogDir]` | string | the TP log directory, from which a re-issued day's un-flushed tail is recovered; without it that tail is lost |  |
 
-### `RDB_N`: `components/intraday-writedown/src/rdb-writedown.q`
+Reads the settings `TPLOG_NAME`.
 
-adds `-idbDir $IDB_DIR -flushIntvMin $FLUSH_INTV_MIN`; writes `IDB_DIR`.
+### `RDB_N`: `components/intraday-writedown/src/rdb-chained.q`
 
-Adds the writedown role (-role writedown) to the RDB: it subscribes and replays as the core RDB does, but holds rows only until the next flush. Every -flushIntvMin minutes it writes the rows older than the cutoff to a new int-partition, <idbDir>/today/<i>/<table>/, drops them from memory, saves the watermark, tells the IDB to reload and relays the watermark through the tickerplant (.u.broadcastWatermark). Its .rdb.eod flushes the rest, merges the int-partitions into the day's HDB partition (sorted, p#sym), clears the staging directory and reloads the HDBs and the IDB. A follower (-role follower) runs the same code, so every writer of the HDB and the staging directory writes them the same way, and acts only while it owns the end-of-day save (MAIN_FLAG, which the tickerplant sets when it promotes it): until then it keeps pace with the owner's watermark, dropping what has been flushed as the chained RDB does, and its end of day clears memory; once promoted it flushes from the watermark on disk and merges at end of day.
+adds `-idbDir $IDB_DIR`.
+
+Adds the query roles to the RDB: -role chained (the CHAINED_RDB) and -role follower (a query-scaling replica, RDB_N, when both components are in the stack). It holds only the rows the writedown RDB has not flushed yet, so the rdb and idb tiers never overlap on any path. When the tickerplant relays a flush watermark (.rdb.shedTo), it drops the rows older than it; on its timer and after each replay it rereads the watermark file, in case a relay was missed. It writes nothing to disk and can never save a whole day, so it never leads end of day: its priority is null unless pinned, and its leader action refuses rather than write a partial day. The writedown RDB is responsible for durability, including the tail these processes hold when it is down at an end of day (.rdb.eodPast recovers it from the TP log).
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
-| `-idbDir` | string | the staging directory for the int-partitions and the watermark file |  |
-| `-idbPort` | long | the IDB's port, signalled after each flush | `idb` |
-| `[-idbHost]` | string | the IDB's host; localhost when absent |  |
-| `-flushIntvMin` | long | the flush interval in minutes, at least 1: the most data a crash can lose |  |
+| `-idbDir` | string | the staging directory, which holds the watermark file |  |
 
 ### `GW`: `components/intraday-writedown/src/gw-ext.q`
 
@@ -112,7 +113,7 @@ Adds the idb tier to the gateway, so .kxgw.query[`idb;...] and `all reach the ID
 
 ### `CHAINED_RDB`: `components/intraday-writedown/src/rdb-chained.q`
 
-Adds the chained role (-role chained) to the RDB: it holds only the rows the writedown RDB has not flushed yet, so the rdb and idb tiers never overlap. When the tickerplant relays a flush watermark (.rdb.shedTo), it drops the rows older than it; on its timer and after each replay it rereads the watermark file, in case a relay was missed. It writes nothing to disk: end of day clears memory.
+Adds the query roles to the RDB: -role chained (the CHAINED_RDB) and -role follower (a query-scaling replica, RDB_N, when both components are in the stack). It holds only the rows the writedown RDB has not flushed yet, so the rdb and idb tiers never overlap on any path. When the tickerplant relays a flush watermark (.rdb.shedTo), it drops the rows older than it; on its timer and after each replay it rereads the watermark file, in case a relay was missed. It writes nothing to disk and can never save a whole day, so it never leads end of day: its priority is null unless pinned, and its leader action refuses rather than write a partial day. The writedown RDB is responsible for durability, including the tail these processes hold when it is down at an end of day (.rdb.eodPast recovers it from the TP log).
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |

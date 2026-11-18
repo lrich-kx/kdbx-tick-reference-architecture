@@ -4,7 +4,7 @@
 
 KDB-X modules `kx.rest`.
 
-In the root stacks `qs2`, `iw-qs2`, `iw-qs3-dm`, `iw-qs3-dm-gpu`.
+In the root stacks `qs2`.
 
 ## In a stack
 
@@ -40,10 +40,11 @@ The script is core's; its card describes it.
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 | `-hdbDir` | string | the HDB root, which the end-of-day save writes |  |
 | `[-schemaDir]` | string | the schema directories, read only when the tickerplant is unreachable; SCHEMA_DIR when absent |  |
-| `[-role]` | symbol | leader (the default) saves the day and reloads the HDBs; follower clears its memory at end of day unless the tickerplant promotes it; any other value is a component's, whose extension file reassigns .rdb.eod |  |
+| `[-role]` | symbol | leader (the default) asks to save the day, with priority 0; follower clears or holds the day at end of day, with priority 100, unless the tickerplant makes it the leader; any other value is a component's, whose extension file reassigns .rdb.eod, with no priority |  |
+| `[-eodPriority]` | long | the end-of-day priority this RDB announces, in place of its role's |  |
 | `[-noPersist]` | long | 1: no end-of-day save |  |
 
-Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`, `TP_RECONNECT_MS`, `RDB_EOD_PRIORITY`, `RDB_EOD_ACK_TIMEOUT_MS`.
 
 In `qs2`, `RDB_0` runs:
 
@@ -103,7 +104,7 @@ q $RA_HOME/components/query-scaling/src/qp.q -p 5042 -T 60 -qrPort 5018 -gwPort 
 
 Provides `rest-adapter`; runs `REST_GW_0`, `REST_GW_1`, ... as `REST_GW_COUNT` says; exposed public.
 
-The REST adapter. It serves the REST endpoints the files in -analyticsDir define (.endpoints); each handler calls .restgw.query, a synchronous q-IPC call to the gateway, so the gateway's queueing, backpressure, timeout and cancellation apply unchanged. Errors come back tagged, so a client can tell BUSY (retry) from TIMEOUT and UNAVAIL (transient) from QUERY (the query's own); a malformed required date is BAD_REQUEST (HTTP 400). Several adapters can share one HTTP port (-p rp,PORT). Extension files load after the endpoints are registered and before the timer starts.
+The REST adapter. It serves the REST endpoints the files in -analyticsDir define (.endpoints); each handler calls .restgw.query, a synchronous q-IPC call to the gateway, so the gateway's queueing, backpressure, timeout and cancellation apply unchanged. Errors come back with the status and tag core/utils/rest.q assigns, as on the core gateway's own listener: BAD_REQUEST 400, UNAVAIL and BUSY 503 (retry), TIMEOUT 504, QUERY 500 (the query's own). An `all result in which only some tiers failed is a 200 with the error dictionaries in their slots. Several adapters can share one HTTP port (-p rp,PORT). Extension files load after the endpoints are registered and before the timer starts.
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
@@ -141,12 +142,14 @@ adds `-noRest 1`; only when `REST_GW_COUNT` is set and not 0.
 
 ### `TP`: `components/query-scaling/src/tp-ext.q`
 
-Adds RDB leader failover to the tickerplant: when the leader RDB's connection closes, it promotes the first live follower (-role follower) by setting its MAIN_FLAG, so that follower owns the end-of-day save. A restarted leader registers as a leader again, so two RDBs then save the same partition (the last write wins).
+Adds a leader election and a fenced end of day to the tickerplant, so one RDB of the stack saves each day. The tickerplant's registry (.u.RDB_CONNECTIONS) is the one source of who leads. Election: among the RDBs that are alive, ready (.u.rdbReady, sent once the replay succeeded) and have a priority, the lowest priority leads, then the shortest name, then the handle. It is applied after every registration, readiness announcement and close: the old leader is demoted before the new one is promoted; an equal priority never preempts a sitting leader; a returning RDB with a lower priority (the core leader, the writedown RDB) reclaims the role; and having no eligible RDB is an error. Fenced end of day: every alive RDB is sent .u.endAs[date;isLeader]; the leader saves and confirms with .u.eodAck, and the others hold the day until the tickerplant relays .u.eodConfirmed. A leader that fails the save, or dies before confirming, is replaced, and the new leader saves from its held copy. A save that is only slow is never reissued, since two writers would corrupt the partition: after RDB_EOD_ACK_TIMEOUT_MS the wait is reported (tp_eod_unconfirmed), and the operator confirms or saves by hand. The HDBs the leader reloads are the ones registered with the tickerplant (.u.hdbList), so a promoted RDB needs no list handed to it. Helpers and state live under .u.qs, never under the tickerplant's own .u.i .u.j .u.L .u.l .u.d .u.t .u.w, which tick.q assigns when it boots.
+
+Reads the settings `RDB_EOD_ACK_TIMEOUT_MS`.
 
 ## Capabilities it provides
 
 - `router`: accepts requests from the gateway and dispatches each to one registered worker that can serve its target, queueing or rejecting it when none is free
-- `rdb-replica`: serves queries on today's data as rdb does, a copy for one query worker; as a follower it saves nothing at end of day unless the tickerplant promotes it
+- `rdb-replica`: serves queries on today's data as rdb does, a copy for one query worker; as a follower it saves nothing at end of day unless the tickerplant makes it the leader
 - `hdb-replica`: serves queries on the partitioned history as hdb does, a copy of the same root for one query worker
 - `rest-adapter`: serves the REST endpoints over HTTP, answering each through the gateway
 

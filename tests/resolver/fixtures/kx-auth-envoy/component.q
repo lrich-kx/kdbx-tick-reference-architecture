@@ -6,7 +6,7 @@
 // --nocompile: the real auth-ext.q applies its requirements table to the GW's analytics itself.
 // expose `loopback: the demo's CLI checks assert identity over raw qIPC from the host; a deployment says `internal.
 .comp.name:`$"kx-auth-envoy";
-.comp.core:"1.0.0";
+.comp.core:"2.0.0";
 .comp.extend:flip `role`load`args`env`expose`ready`mounts!flip enlist (
   `GW;
   enlist .comp.dir,"/auth-ext.q";
