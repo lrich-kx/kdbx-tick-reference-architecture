@@ -7,7 +7,7 @@
 .comp.name:`$"query-scaling";
 .comp.requires:`symbol$();
 .comp.version:"0.3.0";
-.comp.core:"2.0.0";
+.comp.core:"2.1.0";
 .comp.modules:enlist `kx.rest;
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------

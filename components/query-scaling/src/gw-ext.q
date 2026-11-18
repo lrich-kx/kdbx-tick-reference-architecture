@@ -129,8 +129,9 @@ if[not `prevPg in key .gw.i; .gw.i.prevPg:@[get; `.z.pg; {[e] value}]];
 // seam a unit test stubs
 .gw.i.dequeue:{[ids] if[not null QR_H; neg[QR_H] (`.qr.dequeue; (),ids); neg[QR_H][]]};
 
-// @desc Suspend the client's sync response until .kxgw.callback resumes it (seam for -30!)
-.gw.i.suspend:{[] -30!(::)};
+// @desc Suspend the client's sync response until .kxgw.callback resumes it (seam for -30!); returns
+// .kxgw.deferred, so .kxgw.final applies no reply to the suspended message
+.gw.i.suspend:{[] -30!(::); .kxgw.deferred};
 
 // @desc Why a request runs synchronously, or "" when it may be deferred
 .gw.i.syncReason:{[]
@@ -233,7 +234,8 @@ if[not `prevPg in key .gw.i; .gw.i.prevPg:@[get; `.z.pg; {[e] value}]];
 // (.kxgw.queryThen) runs it on the result, or on an `error`msg dictionary for a cancel, timeout or router
 // loss (a value, never a signal), and the continuation's value is what the client gets; a continuation
 // that signals sends the client the signal, one that returns .kxgw.deferred has chained. A plain request
-// resumes the client with the result, or with the error as a signal. A component that submits requests
+// resumes the client with the result, or with the error as a signal. A result or continuation value
+// passes through the core's .kxgw.reply once (.kxgw.final), as on the synchronous path. A component that submits requests
 // of its own (.kxgw.submit) reassigns this, answers those, and passes every other request to the
 // definition it replaced.
 // @param req {dict} the request: reqID, clientHandle, ts, status, cont
@@ -243,10 +245,10 @@ if[not `prevPg in key .gw.i; .gw.i.prevPg:@[get; `.z.pg; {[e] value}]];
     client:req`clientHandle; cont:req`cont; id:string req`reqID;
     if[(::)~cont;
         .log.info[("Returning %s for reqID [%s] to client [%s]";$[isError;"error";"result"];id;string client)];
-        :.gw.i.resume[client; isError; result]];
+        :.gw.i.resume[client; isError; $[isError; result; .kxgw.final[{x}; enlist result]]]];
     saved:(.gw.i.inCont; .gw.i.client);
     .gw.i.inCont::1b; .gw.i.client::client;
-    r:.[{[c;x] (0b; c x)}; (cont; $[isError; `error`msg!(result;""); result]); {[e] (1b; e)}];
+    r:.[{[c;x] (0b; .kxgw.final[c; enlist x])}; (cont; $[isError; `error`msg!(result;""); result]); {[e] (1b; e)}];
     .gw.i.inCont::saved 0; .gw.i.client::saved 1;
     if[r 0;
         .log.warn[("Continuation for reqID [%s] failed: %s"; id; r 1)];

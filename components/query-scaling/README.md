@@ -122,7 +122,9 @@ cancel, a timeout, and each request in flight when the QR is lost. `req` is the 
 `reqID`, already dropped from `REQUESTS`. By default a request with a continuation runs it on the
 result, or on `` `error`msg!(message;"") `` for a cancel, timeout or QR loss (a value, never a signal),
 and the client gets the continuation's value; a plain request resumes the client with the result, or
-with the error as a signal. A component whose client can't be suspended (an async caller, which `-30!`
+with the error as a signal. The result or the continuation's value passes through the core's
+`.kxgw.reply` once (`.kxgw.final`), as on the synchronous path, so a cap or audit installed there holds
+here too; an error sent as a signal does not. A component whose client can't be suspended (an async caller, which `-30!`
 refuses with "Nothing to defer") calls `.kxgw.submit` itself, reassigns `.kxgw.resume` to answer its
 own requests, and passes every other request to the definition it replaced. KX Dashboards on a
 query-scaling stack works this way.

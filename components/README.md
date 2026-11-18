@@ -57,8 +57,8 @@ The core exposes its version to every process as `.ra.coreVersion`. Bump `.comp.
 a component changes what it declares or exposes; bump `.comp.core` when it starts relying on a
 newer core hook. A component whose `.comp.core` major does not match the running core is
 refused by the resolver with a message naming both versions. Only the major is compared:
-`core/VERSION` is 2.0.0 (2.0.0 replaced the bash launcher with the resolver and `component.q`
-contract tables; within 1.x, 1.1.0 added `.kxgw.addRoutedTarget`, 1.2.0 `.kxgw.queryThen`,
+`core/VERSION` is 2.1.0 (2.0.0 replaced the bash launcher with the resolver and `component.q`
+contract tables, 2.1.0 added `.kxgw.reply` and `.kxgw.final`; within 1.x, 1.1.0 added `.kxgw.addRoutedTarget`, 1.2.0 `.kxgw.queryThen`,
 `.kxgw.addEntryPoint` and `.rdb.fillPartitions`, 1.3.0 the priority election and fenced end of
-day, 1.4.0 the shared TP subscriber `core/utils/sub.q`) and every shipped manifest pins
-`.comp.core:"2.0.0"`.
+day, 1.4.0 the shared TP subscriber `core/utils/sub.q`). The shipped manifests pin
+`.comp.core:"2.0.0"`, except query-scaling, which uses `.kxgw.final` and pins `"2.1.0"`.

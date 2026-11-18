@@ -174,12 +174,48 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
     .kxgw.i.one[target;query]
  };
 
-// @desc Query dispatch entry point — the public API for q clients and REST handlers
+// @kind function
+// @name .kxgw.reply
+// @category extension-point
+// @fileoverview Every result passes through here once on its way to the client: the value of the outermost
+// .kxgw.query or .kxgw.queryThen (a query nested in a handler or a continuation is not a reply), and under a
+// deferring strategy the result or continuation value the client is resumed with (query-scaling's
+// .kxgw.resume). The identity by default; a component reassigns it to cap, reshape or audit results. A
+// reply that signals answers `error`msg instead. An error sent to a client as a signal does not pass here.
+// @param res {*} the result, or an `error`msg dictionary; for `all a tier!result dictionary
+// @returns {*} what the client receives
+.kxgw.reply:{[res] res};
+
+// @desc How many .kxgw.final calls are running: a reply is applied only when the count is back to 0
+.kxgw.i.depth:0;
+
+// @kind function
+// @name .kxgw.final
+// @category extension-point
+// @fileoverview Run f over args as a client's reply: its value goes through .kxgw.reply once, unless the call
+// is nested in another .kxgw.final (a handler's own query, a query inside a continuation) or the value is
+// .kxgw.deferred (the client is suspended, and the reply passes here when it is resumed). .kxgw.query and
+// .kxgw.queryThen run through it; a deferring strategy runs each continuation, and applies the reply to
+// each plain result, through it. A signal from f reaches the caller unchanged.
+// @param f {fn} the function whose value is the reply
+// @param args {list} its arguments
+// @returns {*} the reply, .kxgw.deferred, or f's value when nested
+.kxgw.final:{[f;args]
+    .kxgw.i.depth+:1;
+    r:.[f; args; {[e] .kxgw.i.depth-:1; 'e}];
+    .kxgw.i.depth-:1;
+    if[(0<.kxgw.i.depth) or .kxgw.isDeferred r; :r];
+    @[.kxgw.reply; r; {[e] .log.warn["Reply failed: ",e]; `error`msg!("Reply failed";e)}]
+ };
+
+// @desc Query dispatch entry point — the public API for q clients and REST handlers; its value is the
+// client's reply (.kxgw.final)
 //
 // @param target  {symbol}    A registered tier, `all, or a component target
 // @param query   {*}         String / parse-tree, or (for `all) a tier!query dictionary
 // @returns        {*}         Query result, or `error`msg dictionary on failure
-.kxgw.query:{[target;query]
+.kxgw.query:{[target;query] .kxgw.final[.kxgw.i.query; (target;query)]};
+.kxgw.i.query:{[target;query]
     if[not target in .kxgw.targets;
         :`error`msg!("Unknown target: ",string[target],"; expected one of ",", " sv string .kxgw.targets;"")];
     .kxgw.dispatch[target;query]
@@ -229,7 +265,8 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 // to compose on a tier result; under query-scaling the GW is not blocked while the worker runs.
 // A chain is a cb that returns another .kxgw.queryThen. An unknown target reaches cb as the
 // same `error`msg dictionary .kxgw.query returns.
-.kxgw.queryThen:{[target;query;cb]
+.kxgw.queryThen:{[target;query;cb] .kxgw.final[.kxgw.i.queryThen; (target;query;cb)]};
+.kxgw.i.queryThen:{[target;query;cb]
     if[not target in .kxgw.targets;
         :cb `error`msg!("Unknown target: ",string[target],"; expected one of ",", " sv string .kxgw.targets;"")];
     .kxgw.dispatchThen[target;query;cb]

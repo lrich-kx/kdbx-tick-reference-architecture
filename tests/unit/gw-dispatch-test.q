@@ -86,3 +86,18 @@ system"l ",home,"/core/src/gw.q";
 .ut.match["queryThen onto a GW-local target runs the handler, then the continuation"; {.kxgw.queryThen[`echo; 7; {[r] (`cb; r)}]}; (`cb;(`echo2;7))];
 .ut.match["a GW-local handler built on queryThen returns the continuation's value"; {.kxgw.addTarget[`thenWrap; {[q] .kxgw.queryThen[`rdb; q; {[r] (`wrapped; r)}]}]; .kxgw.query[`thenWrap; "cq"]}; (`wrapped;(`rdb;"cq"))];
 .ut.true["dispatchThen is replaceable: a strategy that returns the marker is seen by queryThen"; {saved:.kxgw.dispatchThen; .kxgw.dispatchThen:{[t;q;cb] .kxgw.deferred}; r:.kxgw.queryThen[`rdb; 1; {[r] r}]; .kxgw.dispatchThen:saved; .kxgw.isDeferred r}];
+
+.ut.feature ".kxgw.reply: every result once (core 2.1.0)";
+REPLIES:();
+.kxgw.reply:{[r] REPLIES,:enlist r; (`replied; r)};
+.ut.match["a .kxgw.query result passes through .kxgw.reply"; {REPLIES::(); r:.kxgw.query[`echo; 1]; (r; REPLIES)}; ((`replied;(`echo2;1)); enlist (`echo2;1))];
+.kxgw.addTarget[`nested; {[q] r:.kxgw.query[`echo; q]; (`outer; r)}];
+.ut.match["a query nested in a handler is not a reply: only the outer value passes, once"; {REPLIES::(); r:.kxgw.query[`nested; 2]; (r; REPLIES)}; ((`replied;(`outer;(`echo2;2))); enlist (`outer;(`echo2;2)))];
+.ut.match["a .kxgw.queryThen continuation's value passes, once"; {REPLIES::(); r:.kxgw.queryThen[`echo; 3; {[r] (`cb; r)}]; (r; REPLIES)}; ((`replied;(`cb;(`echo2;3))); enlist (`cb;(`echo2;3)))];
+.ut.match["an unknown target's error dictionary passes too"; {REPLIES::(); .kxgw.query[`nope; 1]; (count REPLIES; (first REPLIES)[`error] like "Unknown target: nope*")}; (1; 1b)];
+.ut.match["a deferred marker is not a reply"; {REPLIES::(); saved:.kxgw.dispatch; .kxgw.dispatch:{[t;q] .kxgw.deferred}; r:.kxgw.query[`rdb; 1]; .kxgw.dispatch:saved; (.kxgw.isDeferred r; count REPLIES)}; (1b; 0)];
+.ut.err["a signalling handler's signal reaches the caller without a reply"; {REPLIES::(); .kxgw.addTarget[`bang; {[q] 'bang}]; .kxgw.query[`bang; 1]}; "bang"];
+.ut.match["... and the nesting count is back to 0"; {(.kxgw.i.depth; count REPLIES)}; (0; 0)];
+.kxgw.reply:{[r] 'capfail};
+.ut.match["a reply that signals answers an `error`msg dictionary"; {.kxgw.query[`echo; 1]}; `error`msg!("Reply failed";"capfail")];
+.kxgw.reply:{[res] res};

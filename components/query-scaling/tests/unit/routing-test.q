@@ -28,7 +28,7 @@ system"l ",home,"/components/query-scaling/src/gw-ext.q";
 SENT:(); RESUMED:(); FALLBACK:0b; WARNS:();
 .gw.i.send:{[reqID;query;target] SENT,:enlist (reqID;query;target)};
 DEQUEUED:(); .gw.i.dequeue:{[ids] DEQUEUED,:ids};
-.gw.i.suspend:{[] `suspended};
+.gw.i.suspend:{[] .kxgw.deferred};                / as the real seam returns after -30!(::)
 .gw.i.resume:{[handle;isError;result] RESUMED,:enlist (handle;isError;result)};
 .kxgw.i.one:{[tier;query] (`sync;tier;query)};
 realWarn:.log.warn;
@@ -76,7 +76,7 @@ flagsClear:{not any (.gw.i.inLocal; .gw.i.inSync; .gw.i.suspended; .gw.i.canDefe
 
 .ut.feature "routed target";
 .kxgw.addRoutedTarget[`rt; {[q] FALLBACK::1b; `fallbackRan}];
-.ut.match["the client is suspended, not answered"; {reset[]; msg (`.kxgw.query; `rt; 7)}; `suspended];
+.ut.match["the client is suspended, not answered"; {reset[]; msg (`.kxgw.query; `rt; 7)}; .kxgw.deferred];
 .ut.match["one request went to the QR"; {count SENT}; 1];
 .ut.match["... carrying the query and the target"; {1_first SENT}; (7;`rt)];
 .ut.type["... keyed by a guid reqID"; {first first SENT}; -2h];
@@ -86,12 +86,12 @@ flagsClear:{not any (.gw.i.inLocal; .gw.i.inSync; .gw.i.suspended; .gw.i.canDefe
 .ut.match[".kxgw.inflight[] shows the row"; {count .kxgw.inflight[]}; 1];
 
 .ut.feature "tier targets as direct calls";
-.ut.match["a tier target is suspended"; {reset[]; msg (`.kxgw.query; `rdb; "cq")}; `suspended];
+.ut.match["a tier target is suspended"; {reset[]; msg (`.kxgw.query; `rdb; "cq")}; .kxgw.deferred];
 .ut.match["... and sent to the QR with its target"; {1_first SENT}; ("cq";`rdb)];
-.ut.match["a string message that is a direct call is suspended too"; {reset[]; msg ".kxgw.query[`rdb;\"cq\"]"}; `suspended];
+.ut.match["a string message that is a direct call is suspended too"; {reset[]; msg ".kxgw.query[`rdb;\"cq\"]"}; .kxgw.deferred];
 .ut.match["... and reaches the QR"; {1_first SENT}; ("cq";`rdb)];
-.ut.match["the pykx string-head form is suspended"; {reset[]; msg (".kxgw.query"; `rdb; "cq")}; `suspended];
-.ut.match["all is suspended"; {reset[]; msg (`.kxgw.query; `all; "cq")}; `suspended];
+.ut.match["the pykx string-head form is suspended"; {reset[]; msg (".kxgw.query"; `rdb; "cq")}; .kxgw.deferred];
+.ut.match["all is suspended"; {reset[]; msg (`.kxgw.query; `all; "cq")}; .kxgw.deferred];
 .ut.match["... and sent to the QR as all"; {last first SENT}; `all];
 .ut.match["a tier!query dictionary rides to the QR unchanged"; {reset[]; msg (`.kxgw.query; `all; `rdb`hdb!("rq";"hq")); SENT[0;1]}; `rdb`hdb!("rq";"hq")];
 .ut.true["an unknown target is refused before the QR"; {reset[]; (((msg (`.kxgw.query; `nope; 1))`error) like "Unknown target: nope*") and 0=count SENT}];
@@ -106,7 +106,7 @@ flagsClear:{not any (.gw.i.inLocal; .gw.i.inSync; .gw.i.suspended; .gw.i.canDefe
 .ut.true["... and a warning named .kxgw.queryThen"; {warned["not a direct call"] and warned["queryThen"]}];
 .ut.match["a lambda running two queries gets both"; {reset[]; msg ({(.kxgw.query[`rdb;x]; .kxgw.query[`hdb;y])}; "a"; "b")}; (41;41)];
 .ut.match["count of a result is the count"; {reset[]; .kxgw.i.one:{[t;q] 1 2 3}; r:msg "count .kxgw.query[`rdb;\"t\"]"; .kxgw.i.one:{[t;q] 41}; r}; 3];
-.ut.match["a direct call right after is deferred again"; {reset[]; msg (`.kxgw.query; `rdb; "cq")}; `suspended];
+.ut.match["a direct call right after is deferred again"; {reset[]; msg (`.kxgw.query; `rdb; "cq")}; .kxgw.deferred];
 .ut.match[".kxgw.query from the console (no sync message) runs synchronously, no 'domain"; {reset[]; .kxgw.query[`rdb; "cq"]}; 41];
 .ut.match["... sending nothing to the QR"; {count SENT}; 0];
 .kxgw.i.one:{[tier;query] (`sync;tier;query)};
@@ -160,7 +160,7 @@ flagsClear:{not any (.gw.i.inLocal; .gw.i.inSync; .gw.i.suspended; .gw.i.canDefe
 .ut.match["a handler that dispatches again after suspending runs the second query synchronously (one suspension per message)";
     {reset[]; r:msg (`.kxgw.query; `thenTwice; "cq"); (.kxgw.isDeferred r 0; r 1; count SENT; warned "Synchronous .kxgw.query ")}; (1b; (`sync;`hdb;"cq"); 1; 1b)];
 .ut.match["a client message that suspends and then dispatches again runs the second query synchronously";
-    {reset[]; .kxgw.addEntryPoint[`twoCalls]; twoCalls::{[q] (.kxgw.query[`rdb;q]; .kxgw.query[`hdb;q])}; r:msg (`twoCalls; "cq"); (r; count SENT; warned "already suspended")}; (((`sync;`rdb;"cq");`suspended); 1; 1b)];   / q evaluates the list right to left: hdb suspends first
+    {reset[]; .kxgw.addEntryPoint[`twoCalls]; twoCalls::{[q] (.kxgw.query[`rdb;q]; .kxgw.query[`hdb;q])}; r:msg (`twoCalls; "cq"); (r; count SENT; warned "already suspended")}; (((`sync;`rdb;"cq");.kxgw.deferred); 1; 1b)];   / q evaluates the list right to left: hdb suspends first
 
 .ut.feature ".kxgw.queryThen onto a GW-local target that defers";
 .kxgw.addTarget[`outer; {[q] .kxgw.queryThen[`then; q; {[r] (`outer; r)}]}];
@@ -208,4 +208,18 @@ mine:{[id] MINE::MINE,id; id};
 .ut.match["every other request still reaches the definition it replaced"; {reset[]; msg (`.kxgw.query; `rdb; "cq"); answer 9; RESUMED}; enlist (0i;0b;9)];
 .ut.match["submit while the QR is down returns the error dictionary, nothing tracked"; {reset[]; (withQRDown {.kxgw.submit[`rdb;"cq"]}; count REQUESTS)}; (`error`msg!("QR not connected";""); 0)];
 .kxgw.resume:prevResume;
+.ut.feature ".kxgw.reply on the deferred path: every result once (core 2.1.0)";
+REPLIES:();
+.kxgw.reply:{[r] REPLIES,:enlist r; (`replied; r)};
+.ut.match["a suspended direct call applies no reply when it suspends"; {reset[]; REPLIES::(); msg (`.kxgw.query; `rdb; "cq"); count REPLIES}; 0];
+.ut.match["the worker's result passes through .kxgw.reply once and the client gets its value"; {answer 42; (REPLIES; RESUMED)}; (enlist 42; enlist (0i;0b;(`replied;42)))];
+.ut.match["a continuation's value passes once"; {reset[]; REPLIES::(); msg (`.kxgw.query; `then; "cq"); answer 5; (REPLIES; RESUMED)}; (enlist (`composed;5); enlist (0i;0b;(`replied;(`composed;5))))];
+.ut.match["a chain passes only its final value, once"; {reset[]; REPLIES::(); msg (`.kxgw.query; `chain; "cq"); answer 1; r:count REPLIES; answer 2; (r; REPLIES)}; (0; enlist (`steps;1;2))];
+.ut.match["a continuation handed a timeout passes its value once"; {reset[]; REPLIES::(); msg (`.kxgw.query; `then; "cq"); update ts:.z.P-0D00:01 from `REQUESTS; .timer.funcs[`gwTimeout][]; (REPLIES; RESUMED)}; (enlist (`composed;`error`msg!("Request timed out";"")); enlist (0i;0b;(`replied;(`composed;`error`msg!("Request timed out";"")))))];
+.ut.match["a plain request's timeout goes to the client as a signal, not through the reply"; {reset[]; REPLIES::(); msg (`.kxgw.query; `rdb; "cq"); update ts:.z.P-0D00:01 from `REQUESTS; .timer.funcs[`gwTimeout][]; (count REPLIES; RESUMED)}; (0; enlist (0i;1b;"Request timed out"))];
+.ut.match["a synchronous fallback (composing lambda) passes the .kxgw.query value once"; {reset[]; REPLIES::(); r:msg ({count .kxgw.query[`rdb; x]}; "cq"); (r; count REPLIES)}; (2; 1)];
+.kxgw.reply:{[r] 'capfail};
+.ut.match["a reply that signals still resumes the client, with an `error`msg dictionary"; {reset[]; msg (`.kxgw.query; `rdb; "cq"); answer 1; RESUMED}; enlist (0i;0b;`error`msg!("Reply failed";"capfail"))];
+.kxgw.reply:{[res] res};
+.ut.match["the nesting count is 0 after the deferred cases"; {.kxgw.i.depth}; 0];
 .log.warn:realWarn;
