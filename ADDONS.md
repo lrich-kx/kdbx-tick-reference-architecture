@@ -29,6 +29,9 @@ needs. You never edit the RA's files.
 | **Writer** | An instance that may write a shared directory (the HDB root, the TP log) | Every writer of one directory runs the same code, and that code decides which of them writes when: the TP promotes one RDB to save the day. Anything that may write is a writer, even if it rarely does |
 | **Reader** | An instance that reads a shared directory and never writes it | Reads what the directory's writers write; a deployment lets it read only |
 
+A flag for an instance's current state (degraded, ready, healthy) is its status, not a capability. Leadership
+and end-of-day saving keep their components' own terms: the leader and follower RDBs, the writedown RDB.
+
 **The file.** `component.q` sets `.comp.name` (shown in `-show`), `.comp.core` (the core version it was
 written against, `"1.0.0"`; a different major version is refused), and optionally `.comp.requires` (a
 symbol list of other components it needs: `` enlist `$"dual-mode" ``) and `.comp.modules` (KDB-X modules
@@ -131,6 +134,13 @@ starting `'[` parses as a signal:
 .my.guard:{[f;a] .my.check[]; f . a};      / a: the call's arguments, as a list
 .gw.query:(')[.my.guard .gw.query;enlist];
 ```
+
+**Names an extension leaves alone.** `tick.q` loads the TP's extensions before `.u.tick` boots, and the boot
+assigns the TP's state: `.u.i`, `.u.j`, `.u.L`, `.u.l`, `.u.d`, `.u.t` and `.u.w`. Anything an extension defines
+under those names is replaced, so put its own names under a namespace the component owns (query-scaling's
+are under `.u.qs`). The RDB-to-TP protocol is the core's: wrap `.u.regRDB`, `.u.rdbReady` and `.u.eodAck`,
+and never redefine them or the RDB's `.u.endAs`. In any process, never assign `.z.ts`, `.z.pc` or a root
+`upd`: add to `.timer.funcs` and `.hooks.pc`, and subscribe with `.sub.add` (`core/utils/sub.q`).
 
 **Seeing the result.** `q core/scripts/resolve.q -show -components a,b -extra <dir>,…` prints the resolved
 stack: one row per instance, with its port, exposure, contributing components, loaded files and command

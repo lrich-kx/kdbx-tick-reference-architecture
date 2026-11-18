@@ -1,10 +1,10 @@
 # Question tree — dual-mode search (unstructured data beside the tick tables)
 
 Scope: attaching `dual-mode` (and, as the answers demand, `query-scaling`, `doc-ingest`, `gpu`,
-`mcp`) to a Tick-X deployment. Derived from `components/dual-mode/component.env`,
+`mcp`) to a Tick-X deployment. Derived from `components/dual-mode/component.q` (`.comp.defaults`),
 `src/gw-ext.q`, `src/hdb-ext.q`, `src/catalog-ext.q`, `schemas/dual-mode-schemas.q`,
-`config/catalog.q`, `components/{gpu,query-scaling,doc-ingest,mcp}/component.env` and the
-component READMEs. Re-read those when a setting below looks stale; the files win.
+`config/catalog.q`, `components/{gpu,query-scaling,doc-ingest,mcp}/component.q`, each component's
+`CARD.md` and the component READMEs. Re-read those when a setting below looks stale; the files win.
 
 Facts to look up before round 1 (never ask the user): `q` on PATH with `kx.ai` (`q -c "use
 kx.ai"` style probe per the dual-mode README), `components/dual-mode/.venv` present and the model
@@ -14,7 +14,8 @@ what `config/catalog.q` and the deployment `.env` already define, which componen
 Fixed by the architecture (state, do not ask): the text contract is two role tables, `content`
 (one row per text record, `vectorID` list backfilled) and `vectors` (one row per chunk:
 `denseVector` float32 of `EMBED_DIMS`, `tokens` bag), both hdb-only date partitions
-(`catalog-ext.q`); indexes live on the HDB (`AIUROOT=<parent of HDB_DIR>/aiu/<procName>`);
+(`catalog-ext.q`); indexes live on the HDB (`<AIU_DIR>/<procName>`, `AIU_DIR` defaulting to
+`<parent of HDB_DIR>/aiu`);
 `hnsw0` and `bm25` are always built on the vector writer; searches are `.api.searchVec` /
 `.api.searchTokens` / `.api.listIndexes` on the GW; `.api.searchConfig[]` tells a client the
 parameter mode. `dual-mode` requires `query-api` and `batch-ingest` (resolved automatically).
@@ -114,12 +115,14 @@ should structured queries be isolated from them?**
 **Q8 MCP exposure — will LLM clients (Claude, agents) query this through the MCP server?**
 - Yes → add `mcp` to `-c` (requires query-api; search tools register when `.api.searchVec`
   exists); `MCP_HOST` (127.0.0.1, `0.0.0.0` for remote clients), `MCP_PORT` (8000),
-  `MCP_TRANSPORT` (streamable-http | stdio), `MCP_TOON_OUTPUT`, `MCP_AUTOSTART`, `MCP_UV`,
+  `MCP_TRANSPORT` (streamable-http | stdio), `MCP_TOON_OUTPUT`, `MCP_UV`,
   `EMBED_DEVICE` (cpu | cuda for the server's own query embedding). The server embeds with
   `EMBED_MODEL` (Q3) and always names table and index, so it is unaffected by Q1's mode; it reads
   `.api.searchConfig[]` if it wants to tell the model the defaults.
 - No → q/IPC and REST clients call `.api.searchVec` directly; in strict mode they must pass
   `table` and `index`.
+  The server is not a q process: on the bash runner `components/mcp/scripts/mcp.sh start -e <env>`
+  runs it after `stack.sh up`; on Compose, `components/mcp/compose.yaml`.
 - Default: yes when the request mentions agents, RAG or Claude; otherwise no. Setting: `-c mcp`,
   `MCP_*`, `EMBED_DEVICE`.
 
@@ -141,9 +144,9 @@ concurrency figure):
 - `python3 tests/oracle/run_oracle.py [--with-mcp]` — the reference's own suites against the
   composed stack (honours `SEARCH_PARAM_MODE`).
 - `python3 -m unittest discover -s tests` — component contract.
-- Operator check after `startup.sh`: `.api.listIndexes[]` shows `hnsw0`/`bm25` (and `cagra0`),
-  `.api.searchConfig[]` shows the chosen mode, `monitor.sh status` shows every vector HDB
-  `vectorCapable`.
+- Operator check after `stack.sh up` (which waits for the `vectorCapable` readiness check: the
+  HDB's unscaled, the vector workers' QPs' with query-scaling): `.api.listIndexes[]` shows `hnsw0`/`bm25` (and `cagra0`),
+  `.api.searchConfig[]` shows the chosen mode, `stack.sh summary` shows every instance up.
 
 **Q12 Anything assumed?** Read back every default accepted silently (mode, model, size band,
 no GPU, no MCP) and ask for a final yes.
@@ -155,7 +158,7 @@ no GPU, no MCP) and ask for a final yes.
 export SEARCH_PARAM_MODE=permissive|strict                      # Q1
 export EMBED_MODEL=... EMBED_DIMS=... EMBED_METRIC=CS|L2|IP      # Q3 (+ EMBED_*_PREFIX for asymmetric models)
 export EMBED_HNSW_M= EMBED_HNSW_EFC= EMBED_HNSW_EFSEARCH=        # Q4/Q10, only when chosen
-export VECTOR_HDB_COUNT=N INDEX_PER_HDB=0|1                      # Q6 (with query-scaling; -m N on startup.sh)
+export VECTOR_HDB_COUNT=N INDEX_PER_HDB=0|1                      # Q6 (with query-scaling; -m N on stack.sh up)
 export INGEST_PORT= INGEST_TOKENIZE=1|0 INGEST_PYTHON=           # Q2/Q5 (with doc-ingest)
 export CUVS_HDB_COUNT= CUVS_GPU_ID= CUVS_LIB_PATH= CAGRA_DIR=   # Q7 (with gpu)
 export MCP_HOST= MCP_PORT= MCP_TRANSPORT= EMBED_DEVICE=          # Q8 (with mcp)

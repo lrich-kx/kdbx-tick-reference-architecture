@@ -35,10 +35,11 @@ Rules of thumb:
    use your own port range so concurrent agents don't collide. The core harness takes `--port` and `--port-range`.
 7. Don't weaken a test to make it pass. If an assertion is wrong, say why in your report.
 8. Held work needs the owner's go before anyone builds it. Held as of 2026-11-17: the `ai_utilities.q`
-   replacement (`hdb-index.q`), `RA_COMPONENT_PATH`/`RA_APP`, unit coverage items 3 and 4 (qp/qr and core process
-   bodies), and migrating the RDB, writedown RDB and chained RDB onto the subscriber helper. Released on
-   2026-11-17: the subscriber helper (RTE only), the remaining unit findings and coverage items 1 and 2. A brief
-   names what it is released to do; anything else on the hold list stays unstarted.
+   replacement (`hdb-index.q`), unit coverage items 3 and 4 (qp/qr and core process bodies), and migrating the
+   RDB, writedown RDB and chained RDB onto the subscriber helper. Released on 2026-11-17: the subscriber helper
+   (RTE only), the remaining unit findings and coverage items 1 and 2. Components outside the repo, once held as
+   `RA_COMPONENT_PATH`/`RA_APP`, are add-ons attached with `stack.sh -x <dir>` (ADDONS.md). A brief names what it
+   is released to do; anything else on the hold list stays unstarted.
 9. Reports go in `reports/` (kept local, not pushed). A subagent may be refused permission to write `.md`
    files, so the final message must contain the whole report and the delegating session saves it.
 10. Report outcomes faithfully: failing tests with their output, skipped steps as skipped, unverified claims as
@@ -54,7 +55,8 @@ Do it inline only when it is a handful of tool calls on a file you already know.
 1. The delegating session splits the batch into tasks that don't edit the same files. Tasks that must touch
    the same file go to one agent.
 2. `fable` agents make changes and run the unit layer (`q tests/unit/run-unit.q -q`) and
-   `python3 -m unittest discover -s tests`.
+   `python3 -m unittest discover -s tests`; after a change to a `component.q` or to a script's qdoc header, also
+   `core/scripts/catalog.sh` and `tests/resolver/run.sh`.
 3. When the changes have landed, an `opus` agent runs the e2e suites that cover them and the regression sweep
    (see `OPERATIONS.md` and `tests/unit/README.md` for the commands), then the oracle
    (`tests/oracle/run_oracle.py --with-mcp`) and, for GPU or Linux-sensitive changes, the Linux host.
@@ -72,8 +74,7 @@ means (tests to run, counts that must not drop).
 
 ## 5. Private copies on macOS
 
-- `/tmp` is a symlink to `/private/tmp`. The launcher now resolves its root physically, so a copy reached
-  through `/tmp/<name>` works, but prefer creating and running it from the physical path `/private/tmp/<name>`.
+- `/tmp` is a symlink to `/private/tmp`. Create and run a copy from the physical path `/private/tmp/<name>`.
 - Make the copy with `COPYFILE_DISABLE=1 tar` so no `._*` AppleDouble files appear in it.
 - macOS `openrsync` ignores unanchored `--exclude` patterns; use `tar` with `--exclude` (`app/`, `.git`, `.venv`,
   `site`) instead of `rsync`.

@@ -1,9 +1,11 @@
 // components/<name>/src/subscriber.q — a stateful process that subscribes to the tickerplant
 // through the shared helper (core/utils/sub.q, core 1.4.0). Commented example: copy it,
-// uncomment, rename `.alerts` to your namespace, and launch it from scripts/hooks.sh with
-//   launch_q ALERTS "$RA_HOME/components/<name>/src/subscriber.q" -p "$ALERTS_PORT" -tpPort "$TICK_PORT" -schemaDir "$SCHEMA_DIR"
-// (see CONTRIBUTING.md §2.5 and §4; core/tests/fixtures/sub-fixture.q is the same thing with
-// the test's bookkeeping, proven against the RDB by core/tests/run_sub_e2e.py).
+// uncomment, rename `.alerts` to your namespace, and run it as a role: a row in the component's
+// .comp.roles, e.g. (`ALERTS; "components/<name>/src/subscriber.q"; `ALERTS_PORT; ("-schemaDir";"$SCHEMA_DIR")).
+// Its flags are documented in a qdoc header (ADDONS.md, Script qdoc): an @param per flag, and
+// `@needs tickerplant` below -tpPort, so the resolver fills -tpPort from the TP's port; then run
+// core/scripts/catalog.sh. See CONTRIBUTING.md §2.5 and §4; core/tests/fixtures/sub-fixture.q is
+// the same thing with the test's bookkeeping, proven against the RDB by core/tests/run_sub_e2e.py.
 //
 // // Every core and component process starts the same way: main.q gives you CLI_ARGS, logging,
 // // the timer and hook chains, .tls.dial, metrics, the catalog and the subscriber helper.
@@ -11,8 +13,8 @@
 // system"l ",.ra.i.core,"/utils/main.q";
 // .log.info["Initializing ALERTS"];
 //
-// // The tables the handler inserts into: the shared schemas (and your own directory appended to
-// // SCHEMA_DIR by the env hook). The helper's default reset empties the SUBSCRIBED tables before
+// // The tables the handler inserts into: the shared schemas (and your own directory, listed in
+// // .comp.schemas, which the resolver joins onto SCHEMA_DIR). The helper's default reset empties the SUBSCRIBED tables before
 // // a replay; derived state of your own (thresholds, running aggregates) needs your reset below.
 // .main.loadDir["Schema"; first CLI_ARGS`schemaDir];
 // .alerts.thresholds:(`symbol$())!`float$();

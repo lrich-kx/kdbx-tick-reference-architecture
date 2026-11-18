@@ -337,7 +337,7 @@ assert["overwrite mode replaced the partition (2 rows)"; 2=count select from con
         rb = batch_load(work / 'missing.csv', 'energy', D3)
         check('batch loader rejects missing file (nonzero exit)', rb.returncode != 0, rb.stdout[-300:] + rb.stderr[-200:])
         rb = run(['bash', BI / 'scripts/batch-load.sh', '-f', energy_custom, '-t', 'energy', '-d', D3, '-e', '/nonexistent.env'])
-        # Tick-X's launcher says "Config file not found" where the reference said "Env file not found"
+        # stack.sh, which batch-load.sh asks for the stack's settings, says "Config file not found" where the reference said "Env file not found"
         check('batch-load.sh argument validation reaches the env-file check on this OS (grep -P is Linux-only)',
               rb.returncode != 0 and re.search(r'(Env|Config) file not found', rb.stdout + rb.stderr) is not None, (rb.stdout + rb.stderr).strip()[-200:])
 
@@ -725,7 +725,7 @@ hclose h;
 
         # ── Phase 9: MCP server over streamable-http ────────────────────────
         if WITH_MCP:
-            log('Phase 9: MCP server (started by the mcp component hooks)')
+            log('Phase 9: MCP server (started with components/mcp/scripts/mcp.sh start)')
             mcp_port = int(E['MCP_PORT'])
             url = f'http://127.0.0.1:{mcp_port}/mcp'
             # PYTHONPATH: the venv's editable .pth points at the checkout it was built in; a private copy
@@ -791,7 +791,7 @@ asyncio.run(main(sys.argv[1]))
             check('MCP kdbx://schemas reports live placement and roles', 'content' in r.stdout and 'Allowed read tiers' in r.stdout and 'vectors' in r.stdout, r.stdout[-400:] + r.stderr[-200:])
             (OUT / 'mcp-schemas.out').write_text(r.stdout)
             # TOON default output: the stack env pins MCP_TOON_OUTPUT=0, so restart the server from a copy
-            # of the env file with it set to 1 (mcp.sh reads the topology from the same PROCESS_LOG_DIR)
+            # of the env file with it set to 1 (mcp.sh reads the installed stack's settings, stack.sh env, from the same PROCESS_LOG_DIR)
             toon_env = work / 'env-toon'
             toon_env.write_text(re.sub(r'^export MCP_TOON_OUTPUT=.*$', 'export MCP_TOON_OUTPUT=1', Path(ENV_FILE).read_text(), flags=re.M))
             r = run([ROOT / 'components/mcp/scripts/mcp.sh', 'restart', '-e', toon_env], timeout=300)
