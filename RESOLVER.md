@@ -99,12 +99,13 @@ HDB with the tickerplant (`-tpPort`, `.u.registerHdb`). The newcomer needs the p
 with, which is fixed; that process's command line names no newcomer, so adding an instance changes and
 restarts nothing that is running.
 
-The HDBs register with the TP rather than with the end-of-day owner because the owner is not fixed: the TP
-promotes a follower when the leader goes, and the followers are scaled. Making each HDB need every RDB that
+The HDBs register with the TP rather than with the end-of-day owner because the owner is not fixed: under
+query-scaling the TP elects the leader by priority among the RDBs that are ready, and the followers are scaled. Making each HDB need every RDB that
 could own the save (`-eodPort`, `many`) puts the scaled followers on every HDB's command line, so scaling
 `RA_SCALE` restarted every HDB; on the bash runner that dropped the only worker for a few seconds (23 of 132
 queries failed in `scale-live.sh`). The TP is fixed, it drives every end of day and it chooses the owner, so
-the owner, whichever it is, reads the one list from it.
+the owner, whichever it is, reads the one list from it (`.rdb.reloadHdbs`). An RDB that becomes the leader
+is handed nothing.
 
 One mechanism, not two. The leader RDB and doc-ingest's INGEST used to need every `hdb-store` as well, so
 the HDBs present at start-up came from their command lines and later ones from a script. Now both read the
@@ -149,10 +150,11 @@ the old model and no wrong turns on the model.
 These are limits of the q application or of the model's scope:
 - **doc-ingest's INGEST and the RDB both write `HDB_DIR`**, with different code, so the same-code writer rule refuses a doc-ingest
   stack until one owns it.
-- **A leader RDB that comes back stays a leader.** query-scaling's TP promotes a follower when the leader's
-  connection closes, but a restarted leader registers as a leader again (`components/query-scaling/src/tp-ext.q`),
-  so two RDBs own the end-of-day save; with intraday-writedown both also flush int-partitions. The writer rule
-  can't see it: both run the same code, and that code is what has to hand ownership back.
+- **intraday-writedown with query-scaling is refused.** query-scaling's replicas (`RDB_N`) declare that they
+  write `HDB_DIR`, since one may be elected to save the day. With intraday-writedown they run `rdb-chained.q`
+  and never save (the writedown RDB is the only saver), but an extension row can only add writes, so the
+  writer rule sees two writers of `HDB_DIR` running different code and refuses iw-qs2, iw-qs3-dm and
+  iw-qs3-dm-gpu. How the contract says "this role no longer writes it" is open.
 - **No shard routing in the GW, and `qp.q` takes one `-gwPort`.**
 - **`components/gpu` bundles the GPU runtime with the CAGRA index**; the `gpu-runtime` fixture shows the
   split.

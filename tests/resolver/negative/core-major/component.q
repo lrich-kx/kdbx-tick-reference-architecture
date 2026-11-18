@@ -1,2 +1,2 @@
 // written for another core
-.comp.core:"2.0.0";
+.comp.core:"3.0.0";

@@ -7,7 +7,8 @@ description: Requirements interview that precedes any Tick-X construction. Use w
 
 Interview the user until the deployment is fully specified, then hand back a **build brief**.
 Nothing is constructed, edited or started during the interview; the brief is what construction
-starts from (`core/scripts/startup.sh -e <env> -c <list>`, the component READMEs, OPERATIONS.md).
+starts from (`core/scripts/stack.sh up -e <env> -c <list> [-m N] [-x <add-on dirs>]`, the component
+READMEs and cards, ADDONS.md for anything new, OPERATIONS.md).
 
 ## How to run the interview
 
@@ -29,7 +30,7 @@ Format a round like so:
 ```
 
 Word each question so "yes" accepts the recommendation. Every question states the concrete
-setting the answer drives (an env var in the deployment's `.env`, a `config/catalog.q` line, a
+setting the answer drives (a setting in the deployment's `.env`, a `config/catalog.q` line, a
 component in the `-c` list, a harness command), so the user sees the cost of each choice.
 
 Each answer reshapes the tree: settled decisions push the frontier outward and unblock the
@@ -39,7 +40,8 @@ answer depends on one still open in this round belongs to a later round.
 Finding **facts** is your job, never the user's: whether `q` has `kx.ai`, whether the host has
 an NVIDIA device and `kx.cuvs`, whether `components/dual-mode/.venv` exists with the model
 cached, what `config/catalog.q` and the deployment `.env` already say, which components are
-attached (`core/scripts/monitor.sh status -e <env>`). Look them up (Bash, Read, or a sub-agent
+attached (`RA_COMPONENTS` in `core/scripts/stack.sh env -e <env>`), what each setting resolves to
+(`q core/scripts/resolve.q -show settings -components <list>`). Look them up (Bash, Read, or a sub-agent
 for anything broad) and only put the **decisions** to the user. Do not block a round on a
 lookup: ask the rest of the frontier while it runs.
 
@@ -58,9 +60,37 @@ setting every answer drives.
 
 For a request outside the table (an intraday write-down policy, a new feed handler, a REST
 pool), run the same procedure over the component's README (`components/<name>/README.md`,
-"Configuration" and "Mechanics"), `component.env` and `component.q`: every exported variable is
-a potential question, every `requires` is a `-c` consequence. Say in the brief that the scope
+"Configuration" and "Mechanics"), its `CARD.md` and its `component.q`: every `.comp.defaults`
+setting is a potential question, every `requires` is a `-c` consequence. A request for something
+no component does yet is a new component or an add-on outside the repo (`-x <dir>`), written as
+ADDONS.md describes: record it under open items. Say in the brief that the scope
 had no reference tree.
+
+## Questions every scope gets
+
+Whenever the request adds or changes a **process that subscribes to the tickerplant** (an
+alerts engine, a running aggregate, a bespoke enricher, anything on `core/utils/sub.q`), one
+question is always on the frontier, in the first round whose prerequisites it has (what the
+process keeps in memory, and whether the deployment keeps a TP log: `REALTIME_PERSIST`):
+
+```
+❓ **Qn** - **Replay mode**: what should the process hold after a restart or a TP restart?
+   - `log` (default when the TP keeps a log): the day's TP log is replayed at every connect,
+     the state is rebuilt exactly, nothing is missed or doubled; the process needs a `reset`
+     that clears any derived state beside the subscribed tables.
+   - `none`: live only; right for a process that republishes what it receives (the RTE), since
+     a replay would publish the day's rows a second time. Rows published while it was down are
+     lost for good.
+   - `custom`: the process rebuilds from its own store (a snapshot pull from the RDB, a
+     persisted file) through `replayFn[.u.i;.u.L]`; needed on a `-noPersist` deployment that
+     must survive a restart, where `log` is skipped ("no tplog").
+   Drives: the `replay` key of `.sub.add` in the process, `REALTIME_PERSIST` in the env, and the
+   harness check ("per-sym counts equal the RDB's after a restart", as in
+   core/tests/fixtures/sub-fixture-test.q).
+
+➡️ `log` with a `reset` on a logging deployment; `none` for a republisher; `custom` only when
+   the deployment is `-noPersist` and the state must survive.
+```
 
 ## The build brief
 
@@ -69,9 +99,10 @@ End with one message in this shape, every section filled (write "none" rather th
 ```
 ## Build brief — <one-line scope>
 
-**Components**  `-c <comma list in dependency order>`   (resolved deps: <list>)
+**Components**  `-c <comma list in dependency order>` [`-m N`] [`-x <add-on dirs>`]   (resolved deps: <list>)
 
-**Env fragment** (append to the deployment .env; defaults omitted unless the user chose them)
+**Env fragment** (append to the deployment .env, the file `stack.sh -e` sources before resolving, so
+its values override the components' `.comp.defaults`; defaults omitted unless the user chose them)
 export KEY=value        # Qn: <decision in a few words>
 ...
 

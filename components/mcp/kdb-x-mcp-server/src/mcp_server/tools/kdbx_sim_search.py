@@ -10,7 +10,12 @@ from mcp_server.utils.toon import render_tool_output
 
 config = KDBConfig()
 logger = logging.getLogger(__name__)
-REQUIRES_SEARCH = True   # registered only when .api.searchVec exists on the gateway (dual-mode)
+# Raw-table similarity/hybrid search with the KDB-X AI libraries ON the connected process
+# (.ai.flat.search over a local table). Registered only when that process has .ai loaded —
+# never the reference architecture's gateway, which holds no data and no .ai; there the
+# .api.searchVec-based tools (kdbx_search, kdbx_hybrid_search, ...) are the search surface. The raw-table
+# hybrid tool here is kdbx_raw_hybrid_search, deliberately not the gateway tool kdbx_hybrid_search.
+REQUIRES_AI_LIBS = True
 
 
 async def kdbx_similarity_search_impl(table_name: str,
@@ -73,7 +78,7 @@ async def kdbx_similarity_search_impl(table_name: str,
         } 
 
 
-async def kdbx_hybrid_search_impl(table_name: str,
+async def kdbx_raw_hybrid_search_impl(table_name: str,
                                     query: str,
                                     n: Optional[int] = None) -> Dict[str, Any]:
     
@@ -164,17 +169,8 @@ async def kdbx_hybrid_search_impl(table_name: str,
     
 
 def register_tools(mcp_server):
-    # Check if AI Libs are available
-    try:
-        from mcp_server.server import is_ai_libs_available
-        
-        if not is_ai_libs_available():
-            logger.info("AI Libs not available - skipping...")
-            return []
-    except Exception as e:
-        logger.warning(f"Could not check AI Libs availability: {e}. Skipping AI tools.")
-        return []
-    
+    # The AI-libs gate is REQUIRES_AI_LIBS above (tools/__init__.py skips this module when the
+    # connected process has no .ai), so by the time this runs the capability is present.
     # structured_output=False → FastMCP puts the returned string verbatim in
     # the response content, so every consumer gets the compact TOON rendering.
     @mcp_server.tool(structured_output=False)
@@ -202,7 +198,7 @@ def register_tools(mcp_server):
     # structured_output=False → FastMCP puts the returned string verbatim in
     # the response content, so every consumer gets the compact TOON rendering.
     @mcp_server.tool(structured_output=False)
-    async def kdbx_hybrid_search(table_name: str,
+    async def kdbx_raw_hybrid_search(table_name: str,
                                     query: str,
                                     n: Optional[int] = None) -> str:
         """
@@ -216,11 +212,11 @@ def register_tools(mcp_server):
         Returns:
             Dictionary containing search result.
         """
-        results = await kdbx_hybrid_search_impl(
+        results = await kdbx_raw_hybrid_search_impl(
             table_name,
             query,
             n,
         )
         return render_tool_output(results)
 
-    return ["kdbx_similarity_search", "kdbx_hybrid_search"]
+    return ["kdbx_similarity_search", "kdbx_raw_hybrid_search"]

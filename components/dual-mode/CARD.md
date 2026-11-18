@@ -4,7 +4,7 @@
 
 Requires `query-api`, `batch-ingest`; KDB-X modules `kx.ai`; loads `components/dual-mode/src/catalog-ext.q` in every process; adds the schemas in `$RA_HOME/components/dual-mode/schemas`.
 
-In the root stacks `iw-qs3-dm`, `iw-qs3-dm-gpu`, `dm`.
+In the root stacks `dm`.
 
 ## In a stack
 

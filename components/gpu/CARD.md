@@ -4,7 +4,7 @@
 
 Requires `dual-mode`; KDB-X modules `kx.cuvs`, `kx.gpu`.
 
-In the root stacks `iw-qs3-dm-gpu`.
+In no root stack.
 
 ## In a stack
 
@@ -42,13 +42,13 @@ Reads the settings `CUVS_ENABLE`, `CAGRA_DIR`, `CUVS_GPU_ID`, `CUVS_INDEX_NAME`,
 
 ### the instances in `$GPU_DESIGNATED_HDBS`
 
-In `iw-qs3-dm-gpu`, GPU_DESIGNATED_HDBS is `HDB_0`.
+In `own:gpu`, GPU_DESIGNATED_HDBS is `HDB`.
 
 adds `-cuvsServe 1`; sets `OMP_NUM_THREADS`, `OMP_PLACES`, `OMP_PROC_BIND`; writes `CAGRA_DIR`; sets the instance's resources, placement, image.
 
 ### the instances in `$GPU_DESIGNATED_HDBS`
 
-In `iw-qs3-dm-gpu`, GPU_DESIGNATED_HDBS is `HDB_0`.
+In `own:gpu`, GPU_DESIGNATED_HDBS is `HDB`.
 
 sets `LD_LIBRARY_PATH`; only when `CUVS_LIB_PATH` is set and not 0.
 

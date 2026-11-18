@@ -53,6 +53,55 @@ VECTOR_WRITER:BUILD_INDEX and (`vectorWriter in key CLI_ARGS) and 1=first "J"$CL
     .log.info[("Index directory %s: %s"; root; $[own; "own index"; "default -> ../HDB_0/default"])];
     };
 
+
+// ── Index rebuild policy (pure; components/dual-mode/tests/unit/index-rebuild-test.q) ───────
+// A persisted index is only ever replaced by a rebuild over a live row set that could be READ,
+// and a non-empty persisted index is never replaced by an empty one unless the vectors role is
+// verifiably empty. The failure this closes (B2, reports/2026-11-04-deployment-combos.md): a
+// date partition lacking the vectors table (B1) made the live count error or read 0 off the
+// in-memory schema stub, and the "stale, rebuilding" path persisted an EMPTY index over the
+// good one. Now that HDB keeps serving the persisted copy, flagged degraded, until the
+// partitions are fixed.
+.hdb.aiu.degraded:"";                 / "" when healthy; the reason while served degraded or withheld
+.hdb.aiu.i.degrade:{[m]
+    .hdb.aiu.degraded:m;
+    .log.error["vectors index DEGRADED: ",m,". Every date partition must carry every partitioned table (the EOD fill / .Q.chk); fix the partitions and reload, or delete this HDB's AIUROOT to force a rebuild"];
+ };
+// @desc Verifiably empty: mounted from disk as a partitioned table (in .Q.pt, so the last
+// partition has it) and counting zero rows across every partition. An in-memory schema stub
+// (the table missing from the last partition) is NOT verifiable; nor is a root with no partitions.
+.hdb.aiu.verifiedEmpty:{[]
+    onDisk:$[`pt in key `.Q; .dm.vectors in .Q.pt; 0b];
+    onDisk and 0=@[{count value x}; .dm.vectors; 0W]
+ };
+// @desc The writer's decision for its persisted dense index: (`keep|`rebuild|`refuse|`unavailable; reason)
+//   persisted  vectorIDs read from the persisted copy (() when none)
+//   loaded     1b when a persisted index is resident
+//   live       (1b; live indexable vectorIDs) or (0b; error) from a protected read
+//   empty      .hdb.aiu.verifiedEmpty[]
+// `refuse serves the persisted copy with .hdb.aiu.degraded set; `unavailable withholds capability.
+// @desc The same id set, as counted lists: two EMPTY lists match whatever their types (an empty
+// select over a general-list column gives "", a persisted empty index (), and `asc` keeps the
+// difference), so an index rebuilt empty over a verifiably empty role is kept on restart
+.hdb.aiu.i.sameIDs:{[a;b] (count[a]=count b) and ((0=count a) or (asc a)~asc b)};
+.hdb.aiu.rebuildDecision:{[persisted;loaded;live;empty]
+    if[not live 0;
+        :$[loaded;
+            (`refuse; "live vectors read failed (",live[1],"); keeping the ",string[count persisted],"-row persisted index, NOT rebuilding");
+            (`unavailable; "live vectors read failed (",live[1],") and no persisted index to fall back on")]];
+    want:live 1;
+    // (.hdb.aiu.i.sameIDs inlined: index-rebuild-test.q loads this function on its own)
+    if[loaded and (count[persisted]=count want) and ((0=count want) or (asc persisted)~asc want); :(`keep; "persisted index matches the live rows")];
+    if[loaded and (0=count want) and (0<count persisted) and not empty;
+        :(`refuse; "live vectors reads 0 indexable rows but is not verifiably empty (not mounted from every partition?); keeping the ",string[count persisted],"-row persisted index, NOT overwriting it with an empty rebuild")];
+    (`rebuild; $[loaded; "persisted index stale (disk ",string[count persisted]," rows vs live ",string[count want],")"; "no persisted index on disk"])
+ };
+// @desc Operator view of the dense index on this HDB
+.hdb.aiu.status:{[]
+    `ready`degraded`indexed`writer!(
+        $[`ready in key `.hdb.aiu; .hdb.aiu.ready; 0b]; .hdb.aiu.degraded;
+        $[`indexedIDs in key `.hdb.aiu; count .hdb.aiu.indexedIDs; 0N]; VECTOR_WRITER)};
+
 if[BUILD_INDEX;
     AIU_LIB:getenv `AIU_LIB;
     if[0=count AIU_LIB; .log.fatal["BUILD_INDEX requested but AIU_LIB unset"]; exit 1];
@@ -126,6 +175,11 @@ if[BUILD_INDEX;
     // createTable uses and enforces a hard int32 ceiling on efSearch (values
     // above 2^31-1 or 0W can crash inside the vendor's HNSW lib) — so we use
     // it instead of doing our own registry surgery.
+    // @desc The vectorIDs of a loaded AIU data image, () when the image is not a table carrying
+    // the column. Nested, not `and`: q evaluates both sides of `and`, so `(98h=type got) and
+    // `vectorID in cols got` signalled 'type on a non-table image (`cols` of ::, () or an atom).
+    .hdb.aiu.i.imageIDs:{[got] $[98h=type got; $[`vectorID in cols got; got`vectorID; ()]; ()]};
+
     .hdb.aiu.applyEfSearch:{[]
         if[null .hdb.aiu.efS; :()];
         r:.aiu.setIndexParams `database`table`index`params!(
@@ -143,6 +197,20 @@ if[BUILD_INDEX;
     .hdb.aiu.indexVectors:{[]
         if[not .dm.vectors in tables`.;
             .log.warn["vectors table not present; skipping index build"]; :()];
+        // Read the live rows BEFORE destroying anything (B2): a read that fails — a partition
+        // missing the vectors table (B1) — or one that reads 0 rows from a table that is not
+        // verifiably empty leaves the resident and the persisted index exactly as they are.
+        // `count each` on the anymap denseVector column signals nyi inside a partitioned
+        // WHERE-constraint when the length compared is a variable (a literal is fine) — so
+        // materialize the projection first (safe), then filter the resulting in-memory table.
+        live:@[{(1b; select vectorID, date, vector:"e"$denseVector from .dm.vectors)}; ::; {(0b; x)}];
+        if[not live 0;
+            .hdb.aiu.i.degrade["live vectors read failed (",live[1],"); rebuild refused, the current index is left as it is"]; :()];
+        raw:live 1;
+        payload:select from raw where .hdb.aiu.dims = count each vector;
+        cur:$[`indexedIDs in key `.hdb.aiu; count .hdb.aiu.indexedIDs; 0];
+        if[(0=count raw) and (0<cur) and not .hdb.aiu.verifiedEmpty[];
+            .hdb.aiu.i.degrade["live vectors reads 0 rows but is not verifiably empty; rebuild refused, the ",string[cur],"-row index is left as it is"]; :()];
         // Stop advertising capability BEFORE destroying the current index.
         // Every early return below used to leave .hdb.aiu.ready at whatever it
         // already was, so a .hdb.reload that failed AFTER deleteTable left the
@@ -157,15 +225,8 @@ if[BUILD_INDEX;
         r:.aiu.createTable `database`table`schema`indexes`inMemory!(
             `default; .dm.vectors; .hdb.aiu.schema; .hdb.aiu.idxDef; 0b);
         if[not r`success; .log.error["createTable failed: ",r`error]; :()];
-        // Coerce float-list rows to real-list (E) for AIU; only include rows
-        // whose vector matches the configured dim — placeholder rows that
-        // don't match the configured dim are skipped.
-        // `count each` on the anymap denseVector column signals nyi inside a
-        // partitioned WHERE-constraint when the length compared is a variable
-        // (a literal is fine) — so materialize the projection first (safe),
-        // then filter the resulting in-memory table.
-        raw:select vectorID, date, vector:"e"$denseVector from .dm.vectors;
-        payload:select from raw where .hdb.aiu.dims = count each vector;
+        // payload: the live rows read above, coerced to real-list (E) for AIU, restricted to
+        // rows whose vector matches the configured dim (placeholder rows are skipped).
         // An empty corpus is a legitimate ready state (searches correctly return
         // nothing). Rows present but ALL filtered out is not: it means
         // .hdb.aiu.dims doesn't match the stored vectors, and claiming capability
@@ -174,7 +235,7 @@ if[BUILD_INDEX;
         if[0=count payload;
             $[0=count raw;
                 [.log.info["No vectors rows yet — index empty but ready"];
-                 .hdb.aiu.indexedIDs:(); .hdb.aiu.ready:1b];
+                 .hdb.aiu.indexedIDs:(); .hdb.aiu.ready:1b; .hdb.aiu.degraded:""];
                 [.log.error[("vectors has %d row(s) but NONE match EMBED_DIMS=%d — refusing to advertise vector capability";
                     count raw; .hdb.aiu.dims)];
                  .hdb.aiu.indexedIDs:()]];
@@ -183,6 +244,7 @@ if[BUILD_INDEX;
         $[ir`success;
             [.hdb.aiu.indexedIDs:payload`vectorID;   / high-water mark for incremental inserts
              .hdb.aiu.ready:1b;
+             .hdb.aiu.degraded:"";
              .hdb.aiu.applyEfSearch[];
              .log.info[("Built vectors index: %d rows dims=%d metric=%s";
                 count payload; .hdb.aiu.dims; string .hdb.aiu.metric)]];
@@ -199,34 +261,34 @@ if[BUILD_INDEX;
     // guard against a stale on-disk copy: if vectors gained/lost indexable
     // rows since the last persist (e.g. an enrich load without a matching
     // persist), the vectorID sets won't match and we do a full rebuild.
+    // The decision itself is .hdb.aiu.rebuildDecision (above, pure): a live read that fails
+    // or reads 0 rows from a table that is not verifiably empty never replaces a persisted
+    // index — the persisted copy is served, flagged degraded, instead of being overwritten.
     .hdb.aiu.loadOrBuild:{[]
         if[not .dm.vectors in tables`.;
             .log.warn["vectors table not present; skipping index build"];
             .hdb.aiu.indexedIDs:(); :()];
-        lens:select vectorID, n:count each denseVector from .dm.vectors;
-        want:lens[`vectorID] where .hdb.aiu.dims = lens`n;
+        live:@[{lens:select vectorID, n:count each denseVector from .dm.vectors; (1b; lens[`vectorID] where .hdb.aiu.dims = lens`n)};
+            ::; {(0b; x)}];
         @[.aiu.i.recover; ::; {.log.warn["AIU recover failed, will rebuild: ",x]}];
         haveTbl:$[`default in key .aiu.registry;
             .dm.vectors in key .aiu.registry `default; 0b];
-        if[not haveTbl;
-            .log.info["No persisted vectors index on disk; building"];
-            :.hdb.aiu.indexVectors[]];
-        r:@[.aiu.loadTable; `database`table!(`default;.dm.vectors); {`success`error!(0b;x)}];
-        if[not r`success;
-            .log.warn["AIU loadTable failed, rebuilding: ",r`error];
-            :.hdb.aiu.indexVectors[]];
-        got:.aiu.registry[`default][.dm.vectors]`data;
-        gotIDs:$[(98h=type got) and `vectorID in cols got; got`vectorID; ()];
-        if[(count[gotIDs]=count want) and (asc gotIDs)~asc want;
-            .hdb.aiu.indexedIDs:gotIDs;
-            .hdb.aiu.ready:1b;
-            .hdb.aiu.applyEfSearch[];
-            .log.info[("Loaded persisted vectors index from disk: %d rows (skipped HNSW rebuild)";
-                count gotIDs)];
-            :()];
-        .log.info[("Persisted vectors index stale (disk %d rows vs live %d); rebuilding";
-            count gotIDs; count want)];
-        .hdb.aiu.indexVectors[]
+        loaded:0b; gotIDs:();
+        if[haveTbl;
+            r:@[.aiu.loadTable; `database`table!(`default;.dm.vectors); {`success`error!(0b;x)}];
+            $[r`success;
+                [gotIDs:.hdb.aiu.i.imageIDs .aiu.registry[`default][.dm.vectors]`data;
+                 loaded:1b];
+                .log.warn["AIU loadTable failed: ",r`error]]];
+        dec:.hdb.aiu.rebuildDecision[gotIDs; loaded; live; .hdb.aiu.verifiedEmpty[]];
+        $[`keep=dec 0;
+            [.hdb.aiu.indexedIDs:gotIDs; .hdb.aiu.ready:1b; .hdb.aiu.degraded:""; .hdb.aiu.applyEfSearch[];
+             .log.info[("Loaded persisted vectors index from disk: %d rows (skipped HNSW rebuild)"; count gotIDs)]];
+          `refuse=dec 0;
+            [.hdb.aiu.indexedIDs:gotIDs; .hdb.aiu.ready:1b; .hdb.aiu.applyEfSearch[]; .hdb.aiu.i.degrade dec 1];
+          `unavailable=dec 0;
+            [.hdb.aiu.indexedIDs:(); .hdb.aiu.ready:0b; .hdb.aiu.i.degrade dec 1];
+          [.log.info["Vectors index: ",dec[1],"; rebuilding"]; .hdb.aiu.indexVectors[]]]
      };
 
     // Reader-side load of the shared on-disk index (writer's AIUROOT via the
@@ -247,8 +309,7 @@ if[BUILD_INDEX;
         r:@[.aiu.loadTable; `database`table!(`default;.dm.vectors); {`success`error!(0b;x)}];
         if[not r`success;
             .log.warn["Reader: shared index load failed: ",r`error]; .hdb.aiu.indexedIDs:(); :()];
-        got:.aiu.registry[`default][.dm.vectors]`data;
-        gotIDs:$[(98h=type got) and `vectorID in cols got; got`vectorID; ()];
+        gotIDs:.hdb.aiu.i.imageIDs .aiu.registry[`default][.dm.vectors]`data;
         lens:select n:count each denseVector from .dm.vectors;
         want:count lens[`n] where .hdb.aiu.dims = lens`n;
         // An EMPTY shared index while indexable rows exist locally is not "lag" —
@@ -347,9 +408,25 @@ if[BUILD_INDEX;
             .log.warn["vectors table not present; skipping BM25 build"]; :()];
         if[not `tokens in cols .dm.vectors;
             .log.warn["vectors has no tokens column; skipping BM25 build (re-enrich old partitions with components/dual-mode/scripts/enrich.sh --rebuild)"]; :()];
-        payload:select vectorID, date, tokens from .dm.vectors where 0<count each tokens;
+        // Protected read (B2): a failure leaves the resident and persisted index as they are
+        live:@[{(1b; select vectorID, date, tokens from .dm.vectors where 0<count each tokens)}; ::; {(0b; x)}];
+        if[not live 0;
+            .log.error["BM25: live vectors.tokens read failed (",live[1],"); rebuild refused, the current index is left as it is"]; :()];
+        payload:live 1;
         if[0=count payload;
-            .log.info["No indexable vectors.tokens rows yet"]; :()];
+            // Verifiably empty (the dense path's rule, V3): the index is rebuilt EMPTY so a stale
+            // resident / persisted copy does not outlive its rows. .ai.bm25.put refuses an empty
+            // document list, so the empty index is the `()!()` seed the vendor build itself starts
+            // from: .hdb.bm25.search answers the empty table without calling the library, and the
+            // next .hdb.bm25.addIncremental appends onto it exactly as a fresh build would.
+            // Not verifiable (an in-memory stub, a root with no partitions): a resident index is
+            // kept, as before.
+            if[.hdb.aiu.verifiedEmpty[];
+                .hdb.bm25.idx:()!(); .hdb.bm25.vectorIDs:(); .hdb.bm25.dates:`date$();
+                .log.info["vectors role is verifiably empty — BM25 index rebuilt empty"];
+                if[VECTOR_WRITER; .hdb.bm25.persist[]];
+                :()];
+            .log.info["No indexable vectors.tokens rows yet",$[$[`vectorIDs in key `.hdb.bm25; 0<count .hdb.bm25.vectorIDs; 0b]; " — keeping the resident index"; ""]]; :()];
         .hdb.bm25.idx       :.ai.bm25.put[()!(); .hdb.bm25.k; .hdb.bm25.b; payload`tokens];
         .hdb.bm25.vectorIDs :payload`vectorID;
         .hdb.bm25.dates     :payload`date;
@@ -363,13 +440,24 @@ if[BUILD_INDEX;
     // term-count + -8! serialize (a large transient at multi-million-row scale).
     // Keep the loaded copy only if its vectorIDs match the live indexable tokens
     // rows; otherwise rebuild+persist. Readers stay load-only (never rebuild).
+    // Same policy as the dense index (B2): a live read that fails, or reads 0 rows from a
+    // table that is not verifiably empty, keeps the persisted copy instead of rebuilding.
     .hdb.bm25.loadOrBuild:{[]
         if[not .dm.vectors in tables`.; :()];
-        want:(select vectorID from .dm.vectors where 0<count each tokens)`vectorID;
-        if[.hdb.bm25.load[];
-            if[(count[.hdb.bm25.vectorIDs]=count want) and (asc .hdb.bm25.vectorIDs)~asc want;
+        live:@[{(1b; (select vectorID from .dm.vectors where 0<count each tokens)`vectorID)}; ::; {(0b; x)}];
+        loaded:.hdb.bm25.load[];
+        if[not live 0;
+            .log.error["BM25: live vectors.tokens read failed (",live[1],"); ",
+                $[loaded; "serving the persisted index as it is"; "no persisted index — BM25 unavailable"],", NOT rebuilding"];
+            :()];
+        want:live 1;
+        if[loaded;
+            if[.hdb.aiu.i.sameIDs[.hdb.bm25.vectorIDs; want];
                 .log.info[("Loaded persisted BM25 index from disk: %d rows (skipped rebuild)";
                     count .hdb.bm25.vectorIDs)];
+                :()];
+            if[(0=count want) and (0<count .hdb.bm25.vectorIDs) and not .hdb.aiu.verifiedEmpty[];
+                .log.error[("BM25: live vectors reads 0 indexable rows but is not verifiably empty; keeping the %d-row persisted index, NOT overwriting it with an empty rebuild"; count .hdb.bm25.vectorIDs)];
                 :()]];
         .log.info["Persisted BM25 index missing or stale; rebuilding"];
         .hdb.bm25.indexVectors[]
@@ -394,6 +482,8 @@ if[BUILD_INDEX;
         if[not 99h=type qTokens; '"qTokens must be a dict (`long$id->`long$count)"];
         if[0=count qTokens; '"qTokens cannot be empty"];
         if[1>n;             '"n must be >= 1"];
+        // the empty index (a verifiably empty vectors role): nothing to score, no library call
+        if[0=count .hdb.bm25.vectorIDs; :([] vectorID:(); date:`date$(); score:`real$())];
         scores:.ai.bm25.score[.hdb.bm25.idx; qTokens; .hdb.bm25.k; .hdb.bm25.b];
         ord:idesc scores;
         topN:$[n<count ord; n#ord; ord];
@@ -440,6 +530,9 @@ if[BUILD_INDEX;
 // ── Core integration ─────────────────────────────────────────────────────
 .hdb.capabilities[`vectorCapable]:{[] BUILD_INDEX and $[`ready in key `.hdb.aiu; .hdb.aiu.ready; 0b]};
 .hdb.capabilities[`vectorWriter]:{[] VECTOR_WRITER};
+// 1b while the dense index is served from a persisted copy that could not be checked against
+// the live rows (or is withheld): .hdb.aiu.status[] has the reason
+.hdb.capabilities[`vectorIndexDegraded]:{[] 0<count .hdb.aiu.degraded};
 
 // @kind data
 // @name .hdb.searchBackends
@@ -456,6 +549,21 @@ if[BUILD_INDEX;
 // metric), appended to .hdb.indexList.
 .hdb.indexSources:(`symbol$())!();
 
+.hdb.i.indexCols:`table`index`kind`column`dims`metric;
+// @desc What an .hdb.indexSources function returned, as a list of six-field rows: () (nothing
+// resident), ONE bare row (a six-field list or a `table`index..-keyed dict), a list of rows, or
+// a table of them. `(),x[]` (V2) wrapped only an atom: a bare row is a list already, so its six
+// fields were spliced in as six malformed rows. Anything else signals, so the caller's trap
+// warns and skips that source instead of .hdb.indexList failing as a whole.
+.hdb.i.indexRows:{[r]
+    if[98h=type r; :flip r .hdb.i.indexCols];
+    if[99h=type r; :enlist r .hdb.i.indexCols];
+    if[0=count r; :()];
+    rows:$[all 0h=type each r; r; enlist r];
+    if[not all 6=count each rows; '"an index row must have six fields (table; index; kind; column; dims; metric)"];
+    rows
+ };
+
 // @desc Indexes resident on this HDB
 .hdb.indexList:{[]
     rows:();
@@ -463,9 +571,9 @@ if[BUILD_INDEX;
         rows:rows,{[def] (.dm.vectors; def`name; def`type; def`column; `long$(def`params)`dims; (def`params)`metric)} each .hdb.aiu.idxDef]];
     if[`bm25 in key`.hdb; if[`idx in key`.hdb.bm25;
         rows:rows,enlist (.dm.vectors; `bm25; `bm25; `tokens; 0Nj; `bm25)]];
-    rows:rows,raze {[k] @[{(),x[]}; .hdb.indexSources k; {[k;e] .log.warn["indexSources[",string[k],"] failed: ",e]; ()}[k]]} each key .hdb.indexSources;
+    rows:rows,raze {[k] @[{.hdb.i.indexRows x[]}; .hdb.indexSources k; {[k;e] .log.warn["indexSources[",string[k],"] failed: ",e]; ()}[k]]} each key .hdb.indexSources;
     if[0=count rows; :([] table:`$(); index:`$(); kind:`$(); column:`$(); dims:`long$(); metric:`$())];
-    flip `table`index`kind`column`dims`metric!flip rows
+    flip .hdb.i.indexCols!flip rows
  };
 
 // @desc After every reload/refresh: the writer rebuilds (`full) or appends (`incr) both indexes
@@ -508,13 +616,17 @@ if[BUILD_INDEX;
     incDup:$[`includeDuplicates in key params; params`includeDuplicates; 0b];
     ps:`database`table`vectors`n!(db; tbl; enlist[idx]!enlist enlist "e"$params`vector; fetchN);
     if[`searchParams in key params; ps[`searchParams]:params`searchParams];
-    backend:$[idx in key .hdb.searchBackends; .hdb.searchBackends idx; .aiu.search];
+    // Capability BEFORE the backend is resolved (V1): a data-only HDB never loaded ai_utilities,
+    // so naming .aiu.search first signalled '.aiu.search where this envelope is documented
     if[(not idx in key .hdb.searchBackends) and not .hdb.capability`vectorCapable;
         :`success`result`error!(0b; (); "No vector index resident on this HDB")];
+    backend:$[idx in key .hdb.searchBackends; .hdb.searchBackends idx; .aiu.search];
     out:@[backend; ps; {`success`result`error!(0b; (); x)}];
     if[not 99h=type out; :`success`result`error!(0b; (); "search backend returned no envelope")];
     if[not out`success; :out];
     r:out`result;
+    // (cols below would signal on a success envelope carrying no table)
+    if[not 98h=type r; :`success`result`error!(0b; (); "search backend returned no result table")];
     d:`$"__distance";
     if[d in cols r; r:(enlist[d]!enlist`distance) xcol r];
     if[(not incVec) and `vector in cols r; r:delete vector from r];
@@ -544,6 +656,7 @@ if[BUILD_INDEX;
         .metrics.g[`hdb_vector_capable; "1 when a dense index is resident (.hdb.capability`vectorCapable).";.hdb.capability`vectorCapable];
         .metrics.g[`hdb_build_index;    "Launched with -buildIndex 1.";BUILD_INDEX];
         .metrics.g[`hdb_vector_writer;  "Launched with -vectorWriter 1 (sole on-disk index writer).";VECTOR_WRITER];
-        .metrics.g[`hdb_index_vectors;  "Vectors resident in the HNSW index; null when BUILD_INDEX is off.";idxVecs]
+        .metrics.g[`hdb_index_vectors;  "Vectors resident in the HNSW index; null when BUILD_INDEX is off.";idxVecs];
+        .metrics.g[`hdb_vector_index_degraded; "1 while the dense index is served degraded or withheld because the live rows could not be verified (.hdb.aiu.status[]).";0<count .hdb.aiu.degraded]
     )
  };

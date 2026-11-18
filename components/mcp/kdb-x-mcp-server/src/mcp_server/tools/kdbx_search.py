@@ -9,6 +9,7 @@ from mcp_server.utils.embeddings import kdbx_embed_query
 from mcp_server.utils.where import wrap_where_strings
 from mcp_server.utils.validate import warn_if_no_date_filter
 from mcp_server.utils.toon import render_tool_output
+from mcp_server.utils.errors import REASON_Q, VALIDATION, error_response, exception_response
 
 logger = logging.getLogger(__name__)
 REQUIRES_SEARCH = True   # registered only when .api.searchVec exists on the gateway (dual-mode)
@@ -20,10 +21,11 @@ MAX_ROWS_RETURNED = 1000
 # includeVector=1b to keep it. table/index coerce to symbols; vector/query/n
 # flow as natural types; `where` is cast against .api.searchVecResultSchema.
 #
-# Returns the params SERIALIZED via -8! (a byte vector pykx wraps trivially):
-# a returned params dict with a tag-dict `where` ({"in":[...]}) plus other keys
-# makes pykx's result-factory signal `nyi. _DISPATCH decodes with -9! on the GW
-# and runs .api.searchVec (sole/last expr → its -30! deferral owns the response).
+# Returns the params dict as a K object; the dispatch is then the DIRECT call
+# (".api.searchVec"; params). Under query-scaling the gateway suspends a sync
+# message (-30!) only for a direct call of a registered entry point — a wrapper
+# lambda such as `{.api.searchVec -9!x}` would run synchronously on the GW,
+# blocking it and bypassing the workers (see kdbx_query.py for the full note).
 # `ovIv` bundles (n_overfetch; includeVector; searchParams) into one arg: q
 # caps IPC calls at 8 parameters and this builder is already at the limit.
 _BUILD_PARAMS = """
@@ -38,10 +40,10 @@ _BUILD_PARAMS = """
  if[not null ov; p:p,(enlist `n_overfetch)!enlist ov];
  p:p,(enlist `includeVector)!enlist iv;
  if[count sp; p:p,(enlist `searchParams)!enlist sp];
- -8!p}
+ p}
 """
 
-_DISPATCH = "{.api.searchVec -9!x}"
+_DISPATCH = ".api.searchVec"   # direct entry-point call (deferred under query-scaling)
 
 # .aiu.search returns either:
 #   `success`result`error!(1b; <table>;     "")     — success
@@ -61,10 +63,12 @@ _ENCODE = """
        `ok`rowCount`data!(1b; count r`result; .j.j m sublist r`result);
        `ok`message!(0b; r`error)];
      $[`error in key r;
-       `ok`message!(0b; "GW error: ", $[10h=type r`error; r`error; -3!r`error]);
+       `ok`message!(0b; (__REASON__) r);
        `ok`message!(0b; "Unexpected dict response from .api.searchVec")]];
    `ok`message!(0b; "Unexpected response shape from .api.searchVec")]}
-"""
+""".replace("__REASON__", REASON_Q)
+
+_HINTS = {VALIDATION: "Check kdbx://schemas for valid tables and their registered index names."}
 
 
 async def kdbx_search_impl(table: str, query: str,
@@ -105,15 +109,15 @@ async def kdbx_search_impl(table: str, query: str,
                 where_arg,
                 [ov_arg, iv_arg, sp_arg],
             )
-            # params is -8!-serialized; _DISPATCH does -9! decode then
-            # .api.searchVec (sole/last expr → gateway -30! owns the response).
+            # (".api.searchVec"; params): a direct entry-point call, so under
+            # query-scaling the gateway defers it to a worker and stays free.
             result = await conn(_DISPATCH, params)
             encoded = await conn(_ENCODE, result, MAX_ROWS_RETURNED)
 
         if not bool(encoded['ok']):
             msg = encoded['message']
             msg_str = msg.decode('utf-8') if isinstance(msg, (bytes, bytearray)) else str(msg)
-            return {"status": "error", "table": table, "message": msg_str}
+            return error_response(msg_str, hints=_HINTS, table=table)
 
         total = int(encoded['rowCount'])
         if total == 0:
@@ -141,29 +145,10 @@ async def kdbx_search_impl(table: str, query: str,
 
     except Exception as e:
         logger.error(f"kdbx_search failed: {e}")
-        msg = str(e)
-        if any(s in msg for s in (
-            "Unknown table", "Missing required param", "must be a symbol",
-            "must be a real or float list", "n must be", "vector cannot be empty",
-            "index not found", "does not exist",
-            "Unknown where col", "Unknown filter operator", "where must be a dict",
-            "n_overfetch must be",
-        )):
-            return {
-                "status": "error",
-                "error_type": "validation",
-                "table": table,
-                "message": msg,
-                "hint": "Check kdbx://schemas for valid tables and their registered index names.",
-            }
-        if "EMBED_MODEL" in msg:
-            return {
-                "status": "error",
-                "error_type": "config",
-                "message": msg,
-                "hint": "Set EMBED_MODEL (and EMBED_DIMS) in the MCP server's environment to match the indexer.",
-            }
-        return {"status": "error", "table": table, "message": msg}
+        if "EMBED_MODEL" in str(e):
+            return error_response(str(e), error_type="config",
+                                  hint="Set EMBED_MODEL (and EMBED_DIMS) in the MCP server's environment to match the indexer.")
+        return exception_response(e, hints=_HINTS, table=table)
 
 
 def register_tools(mcp_server):
@@ -245,7 +230,9 @@ def register_tools(mcp_server):
 
         Returns:
             {"status": "success", "table": ..., "recordsCount": N, "records": [...]}
-            on success, or {"status": "error", "message": "..."} on failure.
+            on success, or {"status": "error", "error_type": "...", "message": "...",
+            "hint": "..."} on failure (error_type: validation | unavailable | timeout |
+            runtime | config).
             Records are capped at 1000 rows.
 
         Examples:

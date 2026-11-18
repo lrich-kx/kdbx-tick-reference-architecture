@@ -33,6 +33,9 @@ needs. You never edit the RA's files.
 | **Sandbox path** | A shared directory an instance may write or read, as a systemd drop-in (`ReadWritePaths=`, `ReadOnlyPaths=`) | Enforced only where the unit also sets `ProtectSystem=`, which the systemd target does not yet |
 | **Start order** | The order instances start in, from `AFTER` | Each dependent waits for its upstreams' readiness. On supervisord it is a `priority=` per program |
 
+A flag for an instance's current state (degraded, ready, healthy) is its status, not a capability. Leadership
+and end-of-day saving keep their components' own terms: the leader and follower RDBs, the writedown RDB.
+
 **The file.** `component.q` sets `.comp.name` (shown in `-show`), `.comp.core` (the core version it was
 written against, `"1.0.0"`; a different major version is refused), and optionally `.comp.requires` (a
 symbol list of other components it needs: `` enlist `$"dual-mode" ``) and `.comp.modules` (KDB-X modules
@@ -87,7 +90,7 @@ take their defaults.
 
 **A file names the settings it reads.** A file that reads a setting with `getenv` says so with an `@env`
 line in its header, beside the `@param`s. A container gets only the settings its files name, so a setting a
-file reads without an `@env` is missing on Compose and Helm (the lint refuses it). Name a setting that
+file reads without an `@env` is missing on Compose and Helm (the lint refuses it). A readiness check's script is not one of those files (see [Readiness](#readiness)). Name a setting that
 something the file loads reads too, such as q itself or a Python library:
 
 ```q
@@ -135,6 +138,13 @@ starting `'[` parses as a signal:
 .my.guard:{[f;a] .my.check[]; f . a};      / a: the call's arguments, as a list
 .gw.query:(')[.my.guard .gw.query;enlist];
 ```
+
+**Names an extension leaves alone.** `tick.q` loads the TP's extensions before `.u.tick` boots, and the boot
+assigns the TP's state: `.u.i`, `.u.j`, `.u.L`, `.u.l`, `.u.d`, `.u.t` and `.u.w`. Anything an extension defines
+under those names is replaced, so put its own names under a namespace the component owns (query-scaling's
+are under `.u.qs`). The RDB-to-TP protocol is the core's: wrap `.u.regRDB`, `.u.rdbReady` and `.u.eodAck`,
+and never redefine them or the RDB's `.u.endAs`. In any process, never assign `.z.ts`, `.z.pc` or a root
+`upd`: add to `.timer.funcs` and `.hooks.pc`, and subscribe with `.sub.add` (`core/utils/sub.q`).
 
 **Seeing the result.** `q core/scripts/resolve.q -show -components a,b -extra <dir>,…` prints the resolved
 stack: one row per instance, with its port, exposure, contributing components, loaded files and command
@@ -523,6 +533,10 @@ vector workers' QPs (`DM_VECTOR_QPS`) also need `vectorCapable` in the capabilit
 | `` (`q;expr) `` | `q core/scripts/ready.q -port P -expr expr` | that command, as a `healthcheck` | that command, as an `exec` readiness probe | `wait-ready.sh q expr port` as `ExecStartPre=` of each dependent | `wait-ready.sh q expr port`, in the program's shell |
 | `` (`cmd;line) `` | `sh -c line`, with the instance's environment | `CMD-SHELL line` | `sh -c line` | `wait-ready.sh cmd line`, as above | the same, in the program's shell |
 | `` (`http;path) `` | `curl` on the instance's port | `curl` on its own port, as a `healthcheck` | an `httpGet` probe | `wait-ready.sh http path port`, as above | the same, in the program's shell |
+
+A check's line is not one of the instance's files, so the resolver reads no `@env` from a script the check runs,
+and the container gets no setting for it. Put what the check needs on its line as `$SETTING`, which the resolver
+expands: `` (`cmd;"q checks/ready.q -q -port $GW_PORT -creds $CREDS_FILE") ``.
 
 `core/scripts/ready.q` asks the instance on its own port for `expr` and exits 0 only on `1b`. `stack.sh up`
 starts every instance, then waits until each passes its check or dies, `RA_READY_TIMEOUT` seconds (120) in all,

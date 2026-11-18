@@ -8,7 +8,7 @@
 .comp.name:`gpu;
 .comp.requires:enlist `$"dual-mode";
 .comp.version:"0.1.0";
-.comp.core:"1.0.0";
+.comp.core:"2.0.0";
 .comp.modules:`kx.cuvs`kx.gpu;
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------

@@ -1,11 +1,11 @@
 // core/component.q — the core's contract: six roles and what they need (ADDONS.md).
 //
-// Each need names WHAT it needs (the tickerplant, the rdb, the end-of-day owner), never which instance: the
+// Each need names WHAT it needs (the tickerplant, the rdb), never which instance: the
 // resolver fills it from whatever the stack provides, so a component never edits these rows. A peer that can
 // join while the stack runs registers itself instead of being a need (RESOLVER.md): every HDB registers with
 // the tickerplant, so no command line names an HDB, and whichever RDB owns the end-of-day save reloads them all.
 .comp.name:`core;
-.comp.core:"1.0.0";
+.comp.core:"2.0.0";
 
 // ---- settings: the environment overrides any of them -----------------------------------------------------------
 // Paths hang off $RA_HOME (the repo, placed by the runner or renderer) and are absolute, because the q
@@ -42,6 +42,11 @@
 .comp.defaults[`FH_TIMER]:"60000";                                          // publish interval, ms
 .comp.defaults[`QUERY_TIMEOUT]:"60";                                        // -T on RDB and HDB, seconds
 .comp.defaults[`REALTIME_PERSIST]:"1";                                      // 0 = ephemeral: no tplog, no end-of-day save
+// Reconnect and end-of-day timing
+.comp.defaults[`TP_RECONNECT_MS]:"2000";                                    // retry cadence while the TP is lost (RDB, RTE, sub.q)
+.comp.defaults[`GW_RECONNECT_MS]:"5000";                                    // retry cadence while a GW tier is down
+.comp.defaults[`RDB_EOD_PRIORITY]:"";                                       // an RDB's end-of-day priority ("": its role's; -eodPriority per role)
+.comp.defaults[`RDB_EOD_ACK_TIMEOUT_MS]:"300000";                           // how long a held end of day waits quietly for the leader
 // Transport and observability (opt-in). q and core/utils/tls.q read the TLS files from the environment; they are
 // settings, and tls.q's @env names them, so that every process gets them on Compose and Helm too, where a
 // container gets only the settings its files name (core/scripts/makeCerts.sh writes a set; on Compose the paths
@@ -64,7 +69,7 @@
 // The files core/utils/main.q loads into every process, which every role's script loads first. Their @env lines
 // name the settings every instance reads (core/scripts/needs.q); only core lists common files.
 .comp.common:("core/utils/main.q";"core/utils/timer.q";"core/utils/hooks.q";"core/utils/logging.q";
-  "core/utils/tls.q";"core/utils/metrics.q";"core/utils/catalog.q");
+  "core/utils/tls.q";"core/utils/metrics.q";"core/utils/sub.q";"core/utils/catalog.q");
 
 // The GW serves REST itself; query-scaling, which brings REST adapters, extends it with -noRest 1. The shared
 // directories: the TP writes its log, which every RDB replays (reads); the RDB writes the HDB root, the HDB reads it.
@@ -90,5 +95,5 @@
 
 // Needs are not written here: each script declares the capability a flag needs, as an @needs below the flag's
 // @param, and core/scripts/catalog.sh generates needs.q beside this file from them. The leader RDB owns the
-// end-of-day save, and then reloads every HDB registered with the TP (.u.hdbs), as a follower the TP promotes
+// end-of-day save, and then reloads every HDB registered with the TP (.u.hdbs), as any RDB the TP elects leader
 // does. An HDB starts after the TP, so it registers at once; it registers again by itself if the TP restarts.

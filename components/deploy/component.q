@@ -6,5 +6,5 @@
 .comp.name:`deploy;
 .comp.requires:`symbol$();
 .comp.version:"0.1.0";
-.comp.core:"1.0.0";
+.comp.core:"2.0.0";
 .comp.modules:`symbol$();

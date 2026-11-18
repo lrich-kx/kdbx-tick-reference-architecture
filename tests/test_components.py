@@ -7,11 +7,13 @@ with an underscore, excluding deploy):
   * the resolver resolves the core plus the component (with its requires) without a refusal, but
     for the refusals listed in REFUSED (skipped when q is not installed)
   * no file under the component references tick/, tick-x/ or dual-mode/ load paths
-  * README.md has the required sections, and is listed in mkdocs.yml nav when that exists
+  * README.md exists, starts with a `# ` title, has the required sections, and is picked up
+    by the generated docs nav (scripts/mkdocs_hooks.py; mkdocs.yml is never edited by hand)
   * .comp.version and .comp.core are semver strings, .comp.core's major equals core/VERSION's
     major, and .comp.modules names only KDB-X-shipped kx.* modules that the component's own
     sources actually `use` (the KDB-X-only dependency rule; stack.sh checks they are installed)
 """
+import importlib.util
 import os
 import pathlib
 import re
@@ -20,11 +22,14 @@ import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location('mkdocs_hooks', ROOT / 'scripts/mkdocs_hooks.py')
+mkdocs_hooks = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mkdocs_hooks)
 COMPONENTS = ROOT / 'components'
 FIELDS = ('name', 'requires')
 # doc-ingest's INGEST splays into HDB_DIR, as the RDB does, and says so (`writes`): the single-writer check refuses it
 REFUSED = {'doc-ingest': 'both write the directory'}
-STRING_FIELDS = ('version', 'core')          # semver strings, e.g. .comp.core:"1.0.0";
+STRING_FIELDS = ('version', 'core')          # semver strings, e.g. .comp.core:"2.0.0";
 SYMBOL_FIELDS = ('modules',)                 # symbol lists like the FIELDS above
 SEMVER = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
 USE_MODULE = re.compile(r'use\s*`(kx\.[a-z0-9_.]+)')
@@ -148,16 +153,31 @@ class ComponentContract(unittest.TestCase):
                                       'references a tick/, tick-x/ or dual-mode/ load path')
 
     def test_readme_sections(self):
-        nav = (ROOT / 'mkdocs.yml').read_text() if (ROOT / 'mkdocs.yml').exists() else None
         for comp in components():
             with self.subTest(component=comp.name):
                 readme = comp / 'README.md'
                 self.assertTrue(readme.is_file(), 'README.md missing')
                 text = readme.read_text()
+                self.assertRegex(text, r'^# \S', 'README must start with a `# <Component name>` title (the docs nav entry)')
                 for section in REQUIRED_SECTIONS:
                     self.assertIn(section, text, f'README lacks section {section!r}')
-                if nav is not None:
-                    self.assertIn(f'components/{comp.name}/README.md', nav, 'README not listed in mkdocs.yml nav')
+
+    def test_readme_in_generated_nav(self):
+        """The docs nav is generated from components/*/README.md; every component must appear once
+        with its README title. deploy is included too: it has a README even though it is not
+        attachable. mkdocs.yml itself must not list component READMEs by hand."""
+        nav = mkdocs_hooks.component_nav()
+        paths = [next(iter(e.values())) for e in nav]
+        self.assertEqual(len(paths), len(set(paths)), 'duplicate component entries in the generated nav')
+        for comp in components() + [COMPONENTS / 'deploy']:
+            with self.subTest(component=comp.name):
+                path = f'components/{comp.name}/README.md'
+                self.assertIn(path, paths, 'component README not picked up by scripts/mkdocs_hooks.py')
+                title = next(k for e in nav for k, v in e.items() if v == path)
+                self.assertNotEqual(title, comp.name, 'README has no `# ` title, so the nav would show the directory name')
+        if (ROOT / 'mkdocs.yml').exists():
+            self.assertNotRegex((ROOT / 'mkdocs.yml').read_text(), r'^\s*- [^#\n]*: components/[^/\s]+/README\.md',
+                                'component READMEs are generated into the nav; do not list them in mkdocs.yml')
 
 
 if __name__ == '__main__':
