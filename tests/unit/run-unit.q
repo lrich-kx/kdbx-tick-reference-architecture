@@ -206,12 +206,15 @@ if[0=count .ut.suites; -2 "no suites found",$[count .ut.filter; " matching ",.ut
     cmd:"env ",.ut.qbin," ",.ut.runner," -file ",f," -out ",out," ",.ut.i.suiteArgs[f]," -q < /dev/null > ",logf," 2>&1 & echo $!";
     pid:"J"$first system cmd;
     t0:.z.p; timedOut:0b;
-    while[.ut.i.alive pid;
+    // done when the child exits, or when its report is written: in a container whose PID 1 does not reap, an exited
+    // child stays a zombie, which kill -0 still finds alive
+    while[.ut.i.alive[pid] and ()~key hsym `$out;
         if[.ut.timeout<(.z.p-t0)%1000000000; timedOut:1b; system"kill -9 ",string[pid]," 2>/dev/null"; system"sleep 0.2"; :.ut.i.timeoutRow[f;logf]];
         system"sleep 0.1"];
     if[()~key hsym `$out;
         :enlist `file`feature`name`status`msg`ms!(f;"";"<run>";`error;"child q wrote no report (crashed or exited early) — see ",logf;.ut.i.ms t0)];
-    r:get hsym `$out;
+    // the report may be mid-write when it first appears: read it again after a moment if it does not load
+    r:{[o] @[get;o;{[o;e] system"sleep 0.3"; get o}[o]]} hsym `$out;
     if[0=count r; r:enlist `file`feature`name`status`msg`ms!(f;"";"<run>";`error;"suite made no assertions";0f)];
     r
  };
