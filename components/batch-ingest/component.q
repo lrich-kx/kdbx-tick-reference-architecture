@@ -6,7 +6,7 @@
 .comp.name:`$"batch-ingest";
 .comp.requires:`symbol$();
 .comp.version:"0.1.0";
-.comp.core:"1.0.0";
+.comp.core:"2.0.0";
 .comp.modules:`symbol$();
 
 // Settings, read by scripts/reload-hdb.sh after a load

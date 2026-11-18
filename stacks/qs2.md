@@ -38,7 +38,7 @@ External means an exposed instance provides it, so clients outside the stack can
 | `hdb` | HDB | GW -hdbPort | serves queries on the partitioned history, and reloads it on .hdb.reload or .hdb.refresh |  |
 | `gateway` | GW (external) | QP_0 -gwPort, QP_1 -gwPort, REST_GW_0 -gwPort | answers .kxgw.query[target;query] over q-IPC, and the REST endpoints over HTTP unless -noRest 1 |  |
 | `router` | QR | GW -qrPort, QP_0 -qrPort, QP_1 -qrPort | accepts requests from the gateway and dispatches each to one registered worker that can serve its target, queueing or rejecting it when none is free |  |
-| `rdb-replica` | RDB_0, RDB_1 | QP_0 -rdbPort, QP_1 -rdbPort | serves queries on today's data as rdb does, a copy for one query worker; as a follower it saves nothing at end of day unless the tickerplant promotes it |  |
+| `rdb-replica` | RDB_0, RDB_1 | QP_0 -rdbPort, QP_1 -rdbPort | serves queries on today's data as rdb does, a copy for one query worker; as a follower it saves nothing at end of day unless the tickerplant makes it the leader |  |
 | `hdb-replica` | HDB_0, HDB_1 | QP_0 -hdbPort, QP_1 -hdbPort | serves queries on the partitioned history as hdb does, a copy of the same root for one query worker |  |
 | `rest-adapter` | REST_GW_0 (external) |  | serves the REST endpoints over HTTP, answering each through the gateway |  |
 | `idb` |  | QP_0 -idbPort, QP_1 -idbPort |  |  |

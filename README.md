@@ -43,6 +43,7 @@ q core/scripts/render.q -in out/iw -target compose -out out/iw < /dev/null    # 
   compositions that have been run.
 - [ARCHITECTURE.md](./ARCHITECTURE.md) describes the design of the core and its components, and
   [RESOLVER.md](./RESOLVER.md) explains how stacks are composed and why.
+- [CONTRIBUTING.md](./CONTRIBUTING.md) covers adding a component or changing the core.
 
 Each role's script documents itself in qdoc: what the role does, each flag it reads and each capability it
 provides. The cards are generated from those headers and the components' `component.q` files.

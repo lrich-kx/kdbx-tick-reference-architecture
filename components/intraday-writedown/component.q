@@ -6,8 +6,8 @@
 // the HDB date partition.
 .comp.name:`$"intraday-writedown";
 .comp.requires:`symbol$();
-.comp.version:"0.1.0";
-.comp.core:"1.0.0";
+.comp.version:"0.3.0";
+.comp.core:"2.0.0";
 .comp.modules:`symbol$();
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
@@ -28,11 +28,13 @@
   (`IDB; "components/intraday-writedown/src/idb.q"; `IDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-idbDir";"$IDB_DIR";"-schemaDir";"$SCHEMA_DIR");
     enlist `idb; `symbol$(); `HDB_DIR`IDB_DIR; 0b);
-  // The same contract plus the flush arguments. It no longer serves queries (provides nothing, so the GW's
-  // -rdbPort finds CHAINED_RDB) and is the one writer of both the HDB (EOD save) and the IDB staging directory.
+  // The same contract plus the flush arguments, and the TP log directory, from which the tail of a day it was down
+  // for is recovered. It no longer serves queries (provides nothing, so the GW's -rdbPort finds CHAINED_RDB) and is
+  // the only writer of both the HDB (EOD save) and the IDB staging directory: the stack's only saver.
   (`RDB; "core/src/rdb.q"; `RDB_PORT;
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";
-     "-role";"writedown";.res.when[`NO_PERSIST;("-noPersist";"1")];"-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");
+     "-role";"writedown";.res.when[`NO_PERSIST;("-noPersist";"1")];"-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN";
+     "-tplogDir";"$TPLOG_DIR");
     `symbol$(); `HDB_DIR`IDB_DIR; enlist `TPLOG_DIR; 1b);
   // Serves `rdb from the TP stream and the IDB watermark. It reloads nothing: the writedown RDB owns EOD.
   (`CHAINED_RDB; "core/src/rdb.q"; `CHAINED_RDB_PORT;
@@ -43,14 +45,12 @@
 // Needs come from the @needs in the scripts and extension files (needs.q, generated): rdb-writedown.q's
 // -idbPort makes the writedown RDB wait for the IDB, which must be live before the first flush signal, and
 // gw-ext.q's makes the GW need it too.
-// A follower RDB (query-scaling's RDB_N, when it is in the stack) runs rdb-writedown.q too: the TP may promote
-// it to own the end-of-day save, and every writer of the HDB and the staging directory writes them the same
-// way. Until then it sheds to the watermark, so the query workers' rdb tier never overlaps the idb tier.
+// A replica RDB (query-scaling's RDB_N, when it is in the stack) runs rdb-chained.q, as CHAINED_RDB does: it sheds
+// to the watermark, so the query workers' rdb tier never overlaps the idb tier, and it never saves a day.
 .comp.extend:flip `role`load`args`writes!flip (
   (`TP;          enlist "components/intraday-writedown/src/tp-ext.q";      ();                                                 `symbol$());
   (`RDB;         enlist "components/intraday-writedown/src/rdb-writedown.q"; ();                                               `symbol$());
-  (`RDB_N;       enlist "components/intraday-writedown/src/rdb-writedown.q";
-    ("-idbDir";"$IDB_DIR";"-flushIntvMin";"$FLUSH_INTV_MIN");                                                                 enlist `IDB_DIR);
+  (`RDB_N;       enlist "components/intraday-writedown/src/rdb-chained.q"; ("-idbDir";"$IDB_DIR");                          `symbol$());
   (`GW;          enlist "components/intraday-writedown/src/gw-ext.q";      ();                                                 `symbol$());
   (`CHAINED_RDB; enlist "components/intraday-writedown/src/rdb-chained.q"; ();                                                 `symbol$()));
 

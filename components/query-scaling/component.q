@@ -6,15 +6,15 @@
 // isolation to the query path without changing the streaming path.
 .comp.name:`$"query-scaling";
 .comp.requires:`symbol$();
-.comp.version:"0.1.0";
-.comp.core:"1.0.0";
+.comp.version:"0.3.0";
+.comp.core:"2.0.0";
 .comp.modules:enlist `kx.rest;
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
 // A QR the GW dials, RA_SCALE worker triplets (RDB_i follower, HDB_i, QP_i) on consecutive ports from
 // PARALLEL_PORT_RANGE_START, and REST_GW_COUNT REST adapters. Peers are found by what they provide, and a
 // worker's own partner by `pair`. Each worker HDB registers with the TP (-tpPort), as the QP does with the QR,
-// so whichever RDB owns the EOD save (the leader, or the follower tp-ext.q promotes) reloads every HDB however
+// so whichever RDB tp-ext.q elects to lead the EOD save reloads every HDB however
 // many workers there are, and adding a worker changes no running instance's command line.
 // The REST adapters share one port (SO_REUSEPORT) and are the stack's REST front door, so they are public;
 // the core GW drops its own listener (-noRest 1) when there are any (REST_GW_COUNT not 0).
@@ -31,7 +31,7 @@
   // The QR is ready once it listens: gating it on its workers would deadlock on Kubernetes, where the QPs reach
   // it through its Service (core/utils/metrics.q). Each QP reports its own readiness instead: registered.
   (`QR; "components/query-scaling/src/qr.q"; `QR_PORT; (); enlist `router; `internal; `; `symbol$(); `symbol$(); ());
-  // A follower writes HDB_DIR when the TP promotes it (tp-ext.q) to own the end-of-day save, so it is a writer
+  // A follower writes HDB_DIR when the TP elects it (tp-ext.q) to lead the end-of-day save, so it is a writer
   // of it, as the leader RDB is; both run rdb.q, which saves only while its MAIN_FLAG is set.
   (`RDB_N; "core/src/rdb.q"; (`PARALLEL_PORT_RANGE_START;3;0);
     ("-T";"$QUERY_TIMEOUT";"-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR";"-role";"follower";.res.when[`NO_PERSIST;("-noPersist";"1")]);

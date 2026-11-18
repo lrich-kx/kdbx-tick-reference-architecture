@@ -4,9 +4,13 @@
 // tiers: rdb and hdb, and any a component registers. .kxgw.query[target;query] runs a query on one
 // tier, or on every tier with `all, returning tier!result in registration order, and each tier its own
 // query when the query is a tier!query dictionary. A tier with no live connection answers
-// `error`msg!("No available <TIER>";""); errors are returned, never thrown. The files in -analyticsDir
-// define the REST endpoints (.endpoints), whose handlers call .restgw.query. Extension files load after
-// the REST bootstrap and before the timer starts.
+// `error`msg!("No available <TIER>";""); errors are returned, never thrown, except to REST clients:
+// .restgw.query signals them tagged (core/utils/rest.q), so the HTTP status says what went wrong (400
+// validation, 503 no tier, 500 query failure). .kxgw.queryThen is the continuation form, for a
+// handler that composes on a tier result without blocking the gateway under a deferring dispatch. A
+// lost tier connection is retried every GW_RECONNECT_MS until every tier answers again. The files in
+// -analyticsDir define the REST endpoints (.endpoints), whose handlers call .restgw.query. Extension
+// files load after the REST bootstrap and before the timer starts.
 // @param -rdbPort {long[]} the ports of the rdb tier
 // @needs rdb
 // @param [-rdbHost] {string[]} their hosts; localhost when absent
@@ -17,9 +21,11 @@
 // @param [-noRest] {long} 1: no REST listener, when a REST adapter pool serves HTTP instead
 // @env RA_HOME the repo root, where the script finds core/utils/main.q
 // @env RA_CORE the core's directory, when it is not $RA_HOME/core
+// @env GW_RECONNECT_MS the reconnect cadence while a tier is down, in milliseconds
 // @capability gateway answers .kxgw.query[target;query] over q-IPC, and the REST endpoints over HTTP
 // unless -noRest 1
 // @see .kxgw.query
+// @see .kxgw.queryThen
 // @see samples/analytics/energy-analytics.q
 
 .ra.i.core:$[count c:getenv`RA_CORE; c; $[count h:getenv`RA_HOME; h; first system"pwd"],"/core"];
@@ -45,18 +51,51 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 // @kind data
 // @name .kxgw.handlers
 // @category extension-point
-// @fileoverview Target handlers, target -> {[query] ...}, for targets that are not tiers (search,
-// say). The synchronous dispatch consults them before the tiers; a component that replaces the
-// dispatch (query-scaling) routes such targets to its workers instead.
+// @fileoverview Target handlers, target -> {[query] ...}, for targets that are not tiers. Two kinds.
+// A GW-local target (.kxgw.addTarget) is implemented by its handler, which runs in the gateway under
+// every dispatch strategy: status, metadata, a wrapper around a tier query. A routed target
+// (.kxgw.addRoutedTarget) is placed by the router: its handler is the fallback for the synchronous
+// dispatch, where no workers exist, and a dispatch-replacing component (query-scaling) sends it to its
+// workers instead, where an executor must exist (.qp.handlers[target]); dual-mode's searchVec and
+// searchTokens are routed. Both add the target to .kxgw.targets; .kxgw.routed lists the routed ones.
 .kxgw.handlers:(`symbol$())!();
+.kxgw.routed:`symbol$();
 
 // @kind function
 // @name .kxgw.addTarget
 // @category extension-point
-// @fileoverview Add a target that is not a tier, with its handler.
+// @fileoverview Add a GW-local target, with the handler that answers it in the gateway.
 // @param target {symbol} the target's name
 // @param handler {fn} {[query] ...}, which answers it
 .kxgw.addTarget:{[target;handler] .kxgw.handlers[target]:handler; .kxgw.targets:distinct .kxgw.targets,target};
+// @kind function
+// @name .kxgw.addRoutedTarget
+// @category extension-point
+// @fileoverview Add a routed target: the handler answers it under the synchronous dispatch, and a
+// dispatch-replacing component sends it to its workers, where an executor must exist.
+// @param target {symbol} the target's name
+// @param handler {fn} {[query] ...}, the synchronous fallback
+.kxgw.addRoutedTarget:{[target;handler] .kxgw.addTarget[target;handler]; .kxgw.routed:distinct .kxgw.routed,target};
+
+// @kind function
+// @name .kxgw.addEntryPoint
+// @category extension-point
+// @fileoverview Declare a GW function whose return value is the reply of the .kxgw.query or
+// .kxgw.queryThen it ends in, so a deferring dispatch may suspend a client's direct call of it.
+// @param name {symbol} the function's name (.api.query, say)
+//
+// Entry points: GW functions whose return value is exactly the reply of the .kxgw.query or
+// .kxgw.queryThen call they end in. The core registers .kxgw.query, .kxgw.queryThen and
+// .restgw.query (below); a component registers its own (query-api: .api.query .api.qsql
+// .api.meta .api.compareWindows; dual-mode: .api.searchVec ...). A dispatch-replacing component
+// may suspend a client's sync message (-30!) only when that message is a DIRECT CALL of an entry
+// point — `(`.api.query; params)`, `".kxgw.query[`rdb;\"count t\"]"` — because then the dispatch
+// result is the client's whole reply. Any other message (`1+.kxgw.query[...]`, a lambda that
+// runs two queries) is evaluated with the synchronous strategy instead, so the client never
+// gets the worker's raw result in place of its own value. Register only functions that never
+// compose on the result; one that must compose uses .kxgw.queryThen.
+.kxgw.entryPoints:`symbol$();
+.kxgw.addEntryPoint:{[name] .kxgw.entryPoints:distinct .kxgw.entryPoints,name};
 
 // @desc Attempt to connect to each host:port, registering successes in CONNECTIONS.
 // Failures log a warning and are skipped; nothing is fatal so the GW can start ahead of DB processes.
@@ -93,11 +132,12 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
     .log.info[("Registered tier [%s] -> %s"; string tier; ", " sv hosts,'":",'ports)];
  };
 
-// @desc Mark the closed handle as not alive in CONNECTIONS
+// @desc Mark the closed handle as not alive in CONNECTIONS and switch to the reconnect cadence
 .hooks.pc[`gwConnections]:{[h]
     if[not h in exec handle from CONNECTIONS; :()];
     .log.warn[("Lost connection to DB process:\t %r"; CONNECTIONS[h])];
-    CONNECTIONS[h;`alive]:0b
+    CONNECTIONS[h;`alive]:0b;
+    .kxgw.i.fastOn[]
     };
 
 // @desc Return a random handle of an alive connection for `tier`, or 0N if none alive
@@ -113,28 +153,16 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
  };
 
 // @kind function
-// @name .kxgw.reply
-// @category extension-point
-// @fileoverview Every result passes through here on its way to the client: from the synchronous
-// dispatch below, and from a deferred one when the result arrives (query-scaling's .kxgw.callback).
-// The identity by default; a component reassigns it to cap, reshape or audit results.
-// @param res {*} the result, or an `error`msg dictionary; for `all a tier!result dictionary
-// @returns {*} what the client receives
-.kxgw.reply:{[res] res};
-
-// @kind function
 // @name .kxgw.dispatch
 // @category extension-point
-// @fileoverview The dispatch strategy. Synchronous: one tier, or `all over every registered tier,
-// the result passed through .kxgw.reply. A query-routing component reassigns it (deferred sync
-// through a router) and applies .kxgw.reply where it resumes the client.
+// @fileoverview The dispatch strategy. Synchronous: a registered handler (GW-local, or routed, whose
+// handler is the implementation when there are no workers), else one tier, or `all over every
+// registered tier. A query-routing component reassigns it (deferred sync through a router), and must
+// keep running the GW-local handlers in the gateway itself.
 // @param target {symbol} a registered tier, `all, or a component's target
 // @param query {*} the query, or for `all a tier!query dictionary
 // @returns {*} the result, or an `error`msg dictionary
-.kxgw.dispatch:{[target;query] .kxgw.reply .kxgw.i.route[target;query]};
-
-// @desc Run `query` on `target` synchronously: a component's handler, `all, or one tier
-.kxgw.i.route:{[target;query]
+.kxgw.dispatch:{[target;query]
     if[target in key .kxgw.handlers; :.kxgw.handlers[target] query];
     tiers:.kxgw.tiers[];
     if[target=`all;
@@ -157,23 +185,103 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
     .kxgw.dispatch[target;query]
     };
 
-// @desc Alias used by REST analytics handlers — identical to `.kxgw.query`
+// @kind data
+// @name .kxgw.deferred
+// @category extension-point
+// @fileoverview The marker a deferring dispatch strategy returns in place of a reply; a handler passes
+// it through as its tail value, and .kxgw.isDeferred tells it apart from any result.
+//
+// The marker a deferring dispatch strategy returns in place of a reply: the client has
+// been suspended and the continuation will produce the reply later. A handler returns it as
+// its tail value, unchanged; .kxgw.isDeferred tells it apart from any result.
+.kxgw.deferred:enlist[`.kxgw.deferred]!enlist 1b;
+.kxgw.isDeferred:{[r] r~.kxgw.deferred};
+
+// @kind function
+// @name .kxgw.dispatchThen
+// @category extension-point
+// @fileoverview The strategy behind .kxgw.queryThen. Synchronous: cb .kxgw.dispatch[target;query]; a
+// query-routing component reassigns it together with .kxgw.dispatch.
+//
+// The continuation strategy. Synchronous: dispatch, then run the continuation on the
+// result at once — the GW blocks for the query, as it does for .kxgw.query. A query-routing
+// component replaces this with a suspend-and-resume path and returns .kxgw.deferred.
+//
+// @param target  {symbol}    A tier, `all, or a component target
+// @param query   {*}         As for .kxgw.query
+// @param cb      {function}  {[result] ...}: receives the dispatch result (an `error`msg
+//                            dictionary when the tier failed, exactly as .kxgw.query returns
+//                            it) and returns the client's reply, or another .kxgw.queryThen
+// @return        {*}         cb[result] (synchronous), or .kxgw.deferred (deferring strategy)
+.kxgw.dispatchThen:{[target;query;cb] cb .kxgw.dispatch[target;query]};
+
+// @kind function
+// @name .kxgw.queryThen
+// @category extension-point
+// @fileoverview Continuation form of .kxgw.query: cb runs in the gateway on the result, and its return
+// value is the client's reply; it may return another .kxgw.queryThen.
+// @param target {symbol} a registered tier, `all, or a component's target
+// @param query {*} as for .kxgw.query
+// @param cb {fn} {[result] ...}, given the result or an `error`msg dictionary
+//
+// Continuation form of .kxgw.query: the result is handed to `cb` in the GW and cb's return
+// value is the client's reply. Use it in a GW-local handler (or an .api.* function) that needs
+// to compose on a tier result; under query-scaling the GW is not blocked while the worker runs.
+// A chain is a cb that returns another .kxgw.queryThen. An unknown target reaches cb as the
+// same `error`msg dictionary .kxgw.query returns.
+.kxgw.queryThen:{[target;query;cb]
+    if[not target in .kxgw.targets;
+        :cb `error`msg!("Unknown target: ",string[target],"; expected one of ",", " sv string .kxgw.targets;"")];
+    .kxgw.dispatchThen[target;query;cb]
+    };
+
+// @desc The REST analytics handlers' entry point. The same dispatch as `.kxgw.query`; when the
+// REST listener is on (core/utils/rest.q loaded below) an `error`msg result is signalled
+// tagged instead of returned, so kx.rest answers with the class's HTTP status rather than a 200
+// carrying the dictionary (`all: signalled only when every tier failed, see .restgw.raise).
 .restgw.query:.kxgw.query;
+.kxgw.addEntryPoint each `.kxgw.query`.kxgw.queryThen`.restgw.query;
 
 // Register the core tiers
 .kxgw.addTier[`rdb; "RDB_"; $[`rdbHost in key CLI_ARGS; CLI_ARGS[`rdbHost]; ()]; CLI_ARGS[`rdbPort]];
 .kxgw.addTier[`hdb; "HDB_"; $[`hdbHost in key CLI_ARGS; CLI_ARGS[`hdbHost]; ()]; CLI_ARGS[`hdbPort]];
 
+// @desc Reconnect cadence (N4). GW_RECONNECT_MS (env, default 5000, floor 250): while any tier
+// has no alive handle the timer period is lowered to this cadence and the period in force is
+// remembered; once every tier has a live handle again it is restored. The same scheme as the
+// RDB/RTE's TP_RECONNECT_MS. A period that is off (0) or already at or below the cadence
+// (query-scaling runs the GW timer at 1 s for its request sweep) is left alone.
+.kxgw.reconnectMs:{v:"J"$getenv`GW_RECONNECT_MS; $[null v; 5000; 250|v]}[];
+.kxgw.i.timerSaved:0N;
+.kxgw.i.fastOn:{[]
+    if[not null .kxgw.i.timerSaved; :()];
+    cur:system"t";
+    if[(0=cur) or cur<=.kxgw.reconnectMs; :()];
+    .kxgw.i.timerSaved:cur;
+    system"t ",string .kxgw.reconnectMs;
+    .log.info[("Tier down: reconnecting every %d ms (housekeeping period %d ms restored on reconnect)"; .kxgw.reconnectMs; cur)];
+ };
+.kxgw.i.fastOff:{[]
+    if[null .kxgw.i.timerSaved; :()];
+    system"t ",string .kxgw.i.timerSaved;
+    .log.info[("Every tier back: housekeeping period restored to %d ms"; .kxgw.i.timerSaved)];
+    .kxgw.i.timerSaved:0N;
+ };
+// @desc 1b while the timer runs at the reconnect cadence
+.kxgw.fastReconnect:{[] not null .kxgw.i.timerSaved};
+// @desc Tiers with no alive handle
+.kxgw.down:{[] exec tier from .kxgw.TIERS where not {[l] pat:l,"*"; 0<count select from CONNECTIONS where alive, proc like pat} each label};
+
 // @desc Reconnect timer — retry any tier with no alive handle so the GW recovers after a DB
 // process restarts (or a DB starts after the GW). Reaps dead rows first so CONNECTIONS does
-// not grow unbounded.
+// not grow unbounded. Arms the reconnect cadence while a tier is down, restores it after.
 .kxgw.reconnect:{[]
     delete from `CONNECTIONS where not alive;
-    {[t]
-        pat:(t`label),"*";
-        if[count select from CONNECTIONS where alive, proc like pat; :()];
-        .kxgw.tryConnect[t`label; t`hosts; t`ports];
-     } each 0!.kxgw.TIERS;
+    down:.kxgw.down[];
+    if[0=count down; .kxgw.i.fastOff[]; :()];
+    .kxgw.i.fastOn[];
+    {[t] .kxgw.tryConnect[t`label; t`hosts; t`ports]} each 0!select from .kxgw.TIERS where tier in down;
+    if[0=count .kxgw.down[]; .kxgw.i.fastOff[]];
     };
 .timer.funcs[`reconnect]:.kxgw.reconnect;
 
@@ -186,7 +294,8 @@ if[not .gw.noRest;
     .log.info["Initializing REST server"];
     .rest:use`kx.rest;
     .rest.init enlist[`autoBind]!enlist[1b];
-    .ra.load .ra.corePath"utils/rest.q";          // .restgw.requireDate for the analytics handlers
+    .ra.load .ra.corePath"utils/rest.q";          // .restgw.require* / .restgw.raise for the analytics handlers
+    .restgw.query:{[target;query] .restgw.raise .kxgw.query[target;query]};
     .main.loadDir["Analytics"; first CLI_ARGS[`analyticsDir]];
     if[not `endpoints in key `; .ra.fatal["Analytics files defined no .endpoints entries"]];
     .log.info["Registering endpoints:\t",.j.j value 1_.endpoints[;`endpoint]];
@@ -202,6 +311,8 @@ if[.gw.noRest; .log.info["REST listener disabled (-noRest 1)"]];
 .ra.extend[];
 
 if[not system"t"; system"t 60000"];
+// a GW started ahead of its databases retries at the reconnect cadence, not on the 60 s tick
+if[count .kxgw.down[]; .kxgw.i.fastOn[]];
 
 .log.info[("GW successfully initialized on port [%s] with tiers [%s]"; `long$first system"p"; " " sv string .kxgw.tiers[])];
 

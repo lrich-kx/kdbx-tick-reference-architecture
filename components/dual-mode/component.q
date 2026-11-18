@@ -7,7 +7,7 @@
 .comp.name:`$"dual-mode";
 .comp.requires:`$("query-api";"batch-ingest");
 .comp.version:"0.1.0";
-.comp.core:"1.0.0";
+.comp.core:"2.0.0";
 .comp.modules:enlist `kx.ai;
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
