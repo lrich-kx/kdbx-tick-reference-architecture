@@ -39,7 +39,8 @@ abs() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
 while [ $# -gt 0 ]; do
   case $1 in
     -c) comps=$2; fresh=1; shift 2 ;;
-    -m) scale=$2; fresh=1; shift 2 ;;
+    -m) case ${2:-} in ''|0*|*[!0-9]*) echo "-m takes a positive whole number of instances (got '${2:-}')" >&2; exit 2 ;; esac
+        scale=$2; fresh=1; shift 2 ;;
     -e) [ -f "$2" ] || { echo "Config file not found: $2" >&2; exit 1; }; envfile=$(abs "$2"); shift 2 ;;
     -x) for d in ${2//,/ }; do d=$(cd "$d" && pwd) || exit 1; extra="${extra:+$extra,}$d"; done; fresh=1; shift 2 ;;
     --dry-run) dry=1; shift ;;
@@ -58,6 +59,50 @@ esac
 
 cd "$RA_HOME" || { echo "Cannot cd to RA_HOME=$RA_HOME" >&2; exit 1; }
 expand_home() { printf '%s' "${1//\$\{RA_HOME\}/$RA_HOME}" | sed "s|\\\$RA_HOME|$RA_HOME|g"; }
+# Row fields -> F_* globals (TAB split without read, which would collapse empty columns).
+read_row() {
+  local rest=$1 n
+  for n in NAME PORT AFTER ENV CMD READY; do
+    printf -v "F_$n" %s "${rest%%"$TAB"*}"
+    case $rest in *"$TAB"*) rest=${rest#*"$TAB"} ;; *) rest="" ;; esac
+  done
+}
+split_list() { local IFS=$US; read -r -a LIST <<< "$1"; [ -n "$1" ] || LIST=(); }
+port_digits() { local p=${1##*,}; case $p in ''|*[!0-9]*) return 1 ;; *) echo "$p" ;; esac; }
+
+# A process is this stack's NAME when it is q, run by this user from this checkout, with -procName NAME and
+# -p PORT: another stack of the same checkout on other ports, or a stray q named TP, is never touched.
+pids_of() {   # NAME PORT
+  local pid cmd comm
+  for pid in $(pgrep -u "$(id -un)" -f -- "-procName $1" 2>/dev/null); do
+    comm=$(ps -o comm= -p "$pid" 2>/dev/null) || continue
+    [ "$(basename "$comm")" = q ] || continue
+    cmd=$(ps -o args= -p "$pid" 2>/dev/null) || continue
+    case " $cmd " in *" -procName $1 "*) ;; *) continue ;; esac
+    case " $cmd " in *" $RA_HOME/"*) ;; *) continue ;; esac
+    if [ -n "$2" ]; then case " $cmd " in *" -p $2 "*|*" -p rp,$2 "*) ;; *) continue ;; esac; fi
+    echo "$pid"
+  done
+}
+# FILE -> the NAME of every row of it with a live instance, one per line
+live_rows() {
+  local line p
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in ''|NAME"$TAB"*|'#'*) continue ;; esac
+    read_row "$line"; p=$(port_digits "$F_PORT") || p=""
+    [ -n "$(pids_of "$F_NAME" "$p")" ] && echo "$F_NAME"
+  done < "$1"
+}
+# FILE -> "NAME:PORT" for every row whose port something else listens on (not this stack's instance of that row)
+busy_rows() {
+  local line p
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in ''|NAME"$TAB"*|'#'*) continue ;; esac
+    read_row "$line"; p=$(port_digits "$F_PORT") || continue
+    (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null || continue
+    [ -n "$(pids_of "$F_NAME" "$p")" ] || echo "$F_NAME:$p"
+  done < "$1"
+}
 
 # -e: the user's settings, sourced so they override every component's defaults
 if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
@@ -75,6 +120,32 @@ load_env "$NEW/stack.env"
 STACK_DIR="$PROCESS_LOG_DIR/.stack"
 PID_DIR="$PROCESS_LOG_DIR/.pids"
 PAUSE="${MONITOR_PAUSE_FILE:-${MONITOR_STATE_DIR:-$PROCESS_LOG_DIR}/.monitor-paused}"
+# Nothing is installed: the actions that act on an installed stack say so and create nothing
+if [ ! -f "$STACK_DIR/stack.tsv" ]; then
+  case $action in
+    down) echo "No stack installed under $PROCESS_LOG_DIR: nothing to stop."; exit 0 ;;
+    status|summary|restart|scale) echo "No stack installed under $PROCESS_LOG_DIR: start it with stack.sh up first." >&2; exit 1 ;;
+  esac
+fi
+# up refuses, before it installs or starts anything, when the installed stack is running and these options resolve
+# to a different one (its record would no longer match the running processes: stop it, or use scale), and when
+# another process listens on a port of the new stack
+if [ "$action" = up ]; then
+  if [ -f "$STACK_DIR/stack.tsv" ] && ! cmp -s "$NEW/stack.tsv" "$STACK_DIR/stack.tsv"; then
+    live=$(live_rows "$STACK_DIR/stack.tsv")
+    if [ -n "$live" ]; then
+      for n in $live; do printf '  [UP]   %s\n' "$n"; done
+      echo "The stack installed under $PROCESS_LOG_DIR is running, and these options resolve to a different stack. Stop it first (stack.sh down), or change its scale with stack.sh scale; nothing was started." >&2
+      exit 1
+    fi
+  fi
+  busy=$(busy_rows "$NEW/stack.tsv")
+  if [ -n "$busy" ]; then
+    for b in $busy; do printf '  [BUSY] %s (port %s is held by another process)\n' "${b%%:*}" "${b##*:}"; done
+    echo "Ports of this stack are held by processes that are not its instances; free them or choose other ports. Nothing was started." >&2
+    exit 1
+  fi
+fi
 # up installs the new stack; down/status/restart act on the installed one; print shows what these options resolve to
 if [ "$action" = up ] || { [ "$action" != print ] && [ ! -f "$STACK_DIR/stack.tsv" ]; }; then
   [ "$action" = env ] || {   # env only reads
@@ -91,17 +162,6 @@ if [ "$action" = up ]; then
   printf 'comps=%s\nextra=%s\nscale=%s\nenvfile=%s\n' "$comps" "$extra" "$scale" "$envfile" > "$STACK_DIR/stack.args"
 fi
 
-# Row fields -> F_* globals (TAB split without read, which would collapse empty columns).
-read_row() {
-  local rest=$1 n
-  for n in NAME PORT AFTER ENV CMD READY; do
-    printf -v "F_$n" %s "${rest%%"$TAB"*}"
-    case $rest in *"$TAB"*) rest=${rest#*"$TAB"} ;; *) rest="" ;; esac
-  done
-}
-split_list() { local IFS=$US; read -r -a LIST <<< "$1"; [ -n "$1" ] || LIST=(); }
-port_digits() { local p=${1##*,}; case $p in ''|*[!0-9]*) return 1 ;; *) echo "$p" ;; esac; }
-
 # Rows to run, in file order (header line, if any, starts with NAME).
 ROWS=()
 while IFS= read -r line || [ -n "$line" ]; do
@@ -117,20 +177,6 @@ read_rows() {   # FILE -> RROWS
   done < "$1"
 }
 
-# A process is this stack's NAME when it is q, run by this user from this checkout, with -procName NAME and
-# -p PORT: another stack of the same checkout on other ports, or a stray q named TP, is never touched.
-pids_of() {   # NAME PORT
-  local pid cmd comm
-  for pid in $(pgrep -u "$(id -un)" -f -- "-procName $1" 2>/dev/null); do
-    comm=$(ps -o comm= -p "$pid" 2>/dev/null) || continue
-    [ "$(basename "$comm")" = q ] || continue
-    cmd=$(ps -o args= -p "$pid" 2>/dev/null) || continue
-    case " $cmd " in *" -procName $1 "*) ;; *) continue ;; esac
-    case " $cmd " in *" $RA_HOME/"*) ;; *) continue ;; esac
-    if [ -n "$2" ]; then case " $cmd " in *" -p $2 "*|*" -p rp,$2 "*) ;; *) continue ;; esac; fi
-    echo "$pid"
-  done
-}
 alive_one() { [ -n "$(pids_of "$1" "$2")" ]; }
 # SIGTERM first, so q runs .z.exit and closes its files; whatever is still running after RA_STOP_TIMEOUT seconds (10)
 # is killed with SIGKILL, and --force skips the wait

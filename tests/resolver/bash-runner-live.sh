@@ -59,5 +59,31 @@ st down --force > "$D/down3.log" 2>&1
 ! grep -q "Stopped" "$D/down3.log" && grep -q "Killed" "$D/down3.log" && ok "--force kills every instance" || { bad "--force kills every instance"; cat "$D/down3.log"; }
 dead && ok "every instance is gone after down --force" || bad "every instance is gone after down --force"
 
+# ---- refusals: nothing installed, a bad -m, a different stack over a live one, a foreign port holder -----------------
+E2="$D/none.env.sh"; { cat "$ENVF"; echo "export PROCESS_LOG_DIR=$D/none"; } > "$E2"
+bash core/scripts/stack.sh down -e "$E2" < /dev/null > "$D/none.log" 2>&1; rc=$?
+[ "$rc" -eq 0 ] && [ ! -e "$D/none" ] && grep -q "No stack installed" "$D/none.log" && ok "down with nothing installed says so and creates nothing" || { bad "down with nothing installed creates nothing (exit $rc)"; cat "$D/none.log"; }
+bash core/scripts/stack.sh status -e "$E2" < /dev/null > "$D/none.log" 2>&1; rc=$?
+[ "$rc" -eq 1 ] && [ ! -e "$D/none" ] && ok "status with nothing installed exits 1 and creates nothing" || bad "status with nothing installed (exit $rc)"
+for m in 0 01 abc; do
+  st up -m "$m" > "$D/m.log" 2>&1; rc=$?
+  [ "$rc" -eq 2 ] && grep -q "positive whole number" "$D/m.log" && dead && ok "up -m $m is refused, nothing started" || { bad "up -m $m is refused (exit $rc)"; cat "$D/m.log"; }
+done
+bash core/scripts/startup.sh -n -e "$ENVF" < /dev/null > "$D/n.log" 2>&1; rc=$?
+[ "$rc" -eq 0 ] && grep -q "^TP" "$D/n.log" && dead && ok "startup.sh -n prints the stack and starts nothing" || { bad "startup.sh -n (exit $rc)"; cat "$D/n.log"; }
+bash core/scripts/startup.sh -e "$ENVF" extra < /dev/null > "$D/x.log" 2>&1; rc=$?
+[ "$rc" -eq 1 ] && grep -q "Unexpected argument" "$D/x.log" && dead && ok "startup.sh refuses an extra argument" || bad "startup.sh refuses an extra argument (exit $rc)"
+up
+st up > "$D/same.log" 2>&1; rc=$?
+[ "$rc" -eq 0 ] && grep -q "Already running TP" "$D/same.log" && ok "up over the same running stack starts only what is down" || { bad "up over the same running stack (exit $rc)"; tail -3 "$D/same.log"; }
+st up -c intraday-writedown > "$D/diff.log" 2>&1; rc=$?
+[ "$rc" -eq 1 ] && grep -q "\[UP\] *TP" "$D/diff.log" && grep -q "resolve to a different stack" "$D/diff.log" && ok "up of a different stack over a running one is refused ([UP])" || { bad "up of a different stack over a running one (exit $rc)"; cat "$D/diff.log"; }
+grep -q "^RDB.*rdb-writedown" "$D/proclogs/.stack/stack.tsv" && bad "the refused up left the installed record alone" || ok "the refused up left the installed record alone"
+st down --force > /dev/null 2>&1
+q -p 6313 < /dev/null > /dev/null 2>&1 & fq=$!; sleep 1
+st up > "$D/busy.log" 2>&1; rc=$?
+[ "$rc" -eq 1 ] && grep -q "\[BUSY\] GW (port 6313" "$D/busy.log" && dead && ok "up with a port held by another process is refused ([BUSY]), nothing started" || { bad "up with a foreign port holder (exit $rc)"; cat "$D/busy.log"; }
+kill "$fq" 2>/dev/null; wait "$fq" 2>/dev/null
+
 echo "bash-runner-live: $FAILS failure(s)"
 [ "$FAILS" -eq 0 ]

@@ -2,10 +2,12 @@
 // @name components/query-scaling/src/rest-gw.q
 // @fileoverview The REST adapter. It serves the REST endpoints the files in -analyticsDir define
 // (.endpoints); each handler calls .restgw.query, a synchronous q-IPC call to the gateway, so the
-// gateway's queueing, backpressure, timeout and cancellation apply unchanged. Errors come back tagged,
-// so a client can tell BUSY (retry) from TIMEOUT and UNAVAIL (transient) from QUERY (the query's own);
-// a malformed required date is BAD_REQUEST (HTTP 400). Several adapters can share one HTTP port
-// (-p rp,PORT). Extension files load after the endpoints are registered and before the timer starts.
+// gateway's queueing, backpressure, timeout and cancellation apply unchanged. Errors come back with the
+// status and tag core/utils/rest.q assigns, as on the core gateway's own listener: BAD_REQUEST 400,
+// UNAVAIL and BUSY 503 (retry), TIMEOUT 504, QUERY 500 (the query's own). An `all result in which only
+// some tiers failed is a 200 with the error dictionaries in their slots. Several adapters can share one
+// HTTP port (-p rp,PORT). Extension files load after the endpoints are registered and before the timer
+// starts.
 // @param -gwPort {long} the gateway's port
 // @needs gateway
 // @param [-gwHost] {string} the gateway's host; localhost when absent
@@ -38,27 +40,14 @@ system"l ",.ra.i.core,"/utils/main.q";
 GW_H:.restgw.connectGWWithRetry[10];
 .log.info[("Connected to GW on port [%s]";first CLI_ARGS[`gwPort])];
 
-// @desc Reason -> HTTP error tag
-.restgw.tag:{[reason]
-    r:$[10h=abs type reason; reason; -11h=type reason; string reason; .Q.s1 reason];
-    $[r like "Server busy*";      "BUSY: ",r;
-      r like "*timed out*";        "TIMEOUT: ",r;
-      r like "No available*";      "UNAVAIL: ",r;
-      r like "*cancelled*";        "CANCEL: ",r;
-      r like "QR not connected*";  "UNAVAIL: ",r;
-      r like "QR disconnected*";   "UNAVAIL: ",r;
-                                   "QUERY: ",r]
- };
-
 // @desc Delegate to the GW; an `error`msg result (or a thrown timeout/cancel) is re-raised
-// tagged so kx.rest returns HTTP 500 with the tag in `details`
+// tagged by .restgw.raise (core/utils/rest.q, loaded below) so kx.rest's 500 carries the class
+// in `details` and .restgw.i.ph rewrites it to the class's HTTP status
 .restgw.query:{[target;query]
-    if[(null GW_H) or GW_H=0i; .log.warn["REST call but GW not connected"]; '"UNAVAIL: gateway not connected"];
+    if[(null GW_H) or GW_H~0i; .log.warn["REST call but GW not connected"]; '"UNAVAIL: gateway not connected"];   / ~: a stub handle (lambda) may stand in
     res:@[GW_H; (`.kxgw.query; target; query); {[e] `error`msg!(e;"")}];
-    if[99h=type res; if[`error in key res;
-        .log.warn[("REST query failed: error=%s msg=%s";.Q.s1 res`error;.Q.s1 res`msg)];
-        '.restgw.tag[res`error]]];
-    res
+    if[.restgw.isError res; .log.warn[("REST query failed: error=%s msg=%s";.Q.s1 res`error;.Q.s1 res`msg)]];
+    .restgw.raise res
  };
 
 .hooks.pc[`restgwGw]:{[h] if[h~GW_H; .log.warn["Lost connection to GW"]; GW_H::0N]};

@@ -11,7 +11,7 @@
 .comp.name:`mcp;
 .comp.requires:enlist `$"query-api";
 .comp.version:"0.1.0";
-.comp.core:"1.0.0";
+.comp.core:"2.0.0";
 .comp.modules:`symbol$();
 
 // Settings. scripts/mcp.sh derives the server's KDBX_* variables

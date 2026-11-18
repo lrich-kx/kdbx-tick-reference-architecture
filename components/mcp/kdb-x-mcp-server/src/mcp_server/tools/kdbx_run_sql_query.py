@@ -4,10 +4,14 @@ import pykx as kx
 import json
 from typing import Dict, Any
 from mcp_server.utils.kdbx import get_kdb_connection
+from mcp_server.utils.errors import exception_response
 from mcp_server.utils.toon import render_tool_output
 
 logger = logging.getLogger(__name__)
 MAX_ROWS_RETURNED = 1000
+# Registered only when the connected process has the SQL interface (.s.e): the tool sends
+# .s.e to it, so on a gateway (no data, no .s) it could never succeed and is left out.
+REQUIRES_SQL = True
 
 # Statement-modifying keywords. Matched on word boundaries so an identifier that
 # merely contains one (a "created" column, a "dropped_flag") isn't rejected.
@@ -80,7 +84,7 @@ async def run_query_impl(sqlSelectQuery: str) -> Dict[str, Any]:
                 "message": "It looks like the SQL interface is not loaded in the KDB-X database. Please initialize it by running `.s.init[]` in your KDB-X session, or contact your system administrator.",
                 "technical_details": str(e)
             }
-        return {"status": "error", "message": str(e)}
+        return exception_response(e)
 
 
 def register_tools(mcp_server):
