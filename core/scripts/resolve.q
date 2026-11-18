@@ -151,12 +151,19 @@
 // the settings an instance reads: those its script, its extension files, the catalog files and core's common files name
 .res.settingsOf:{[scr;ld] fs:`$distinct (.needs.abs[.res.home] each enlist[scr],ld,.res.cat),.res.common;
   distinct raze .res.envf fs where fs in key .res.envf};
+// the components whose requires are being added, outermost first: a component met again among them is a cycle
+.res.visiting:`symbol$();
 .res.addc:{[home;core;c]
+  if[c in .res.visiting;.res.fail "components require each other: "," -> " sv string ((.res.visiting?c)_.res.visiting),c];
   if[c in .res.comps,key .res.man;:(::)];
+  if[c=`deploy;.res.fail "component deploy is not attachable: it holds the renderers' files, not roles"];
+  if["_"=first string c;.res.fail "component ",(string c)," is not attachable: a name starting with _ is a template; copy it under another name"];
   f:home,"/components/",(string c),"/component.q";
   if[not .res.exists f;.res.fail "unknown component ",(string c)," (no components/",(string c),"/component.q)"];
   rq:last .res.loadc[c;f;"$RA_HOME/components/",string c;core];
+  .res.visiting,:c;
   .res.addc[home;core] each rq;
+  .res.visiting:-1_.res.visiting;
   .res.comps,:c};
 // every attachable component: a directory with a component.q, skipping the template (_*) and deploy
 .res.allc:{[home]
@@ -331,7 +338,8 @@
   core:raze read0 hsym `$home,"/core/VERSION"; core:core where not core in " \t";
   .res.loadc[`core;home,"/core/component.q";"$RA_HOME/core";core];
   .res.comps:`core,.res.comps;
-  cs:`$opt`components; if[cs~enlist `all;cs:.res.allc home];
+  // `all may stand alone or appear in the list: every attachable component, then the others named
+  cs:`$opt`components; if[`all in cs;cs:distinct (.res.allc home),cs except `all];
   .res.addc[home;core] each cs;
   xs:opt`extra;
   .res.extras:xs:{$["/"=first x;x;(first system "pwd"),"/",x]} each {$["/"=last x;-1_x;x]} each xs;   // absolute

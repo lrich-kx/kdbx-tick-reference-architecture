@@ -7,6 +7,8 @@
 # pause flag is left so a cron'd monitor.sh does not resurrect the stack; startup.sh clears it.
 args=()
 while getopts 'e:' flag; do
-  case $flag in e) args+=(-e "$OPTARG") ;; *) exit 1 ;; esac
+  case $flag in e) args+=(-e "$OPTARG") ;; *) sed -n '4p' "$0" >&2; exit 1 ;; esac
 done
+shift $((OPTIND-1))
+[ $# -eq 0 ] || { echo "Unexpected argument(s): $*" >&2; sed -n '4p' "$0" >&2; exit 1; }
 exec "$(dirname "${BASH_SOURCE[0]}")/stack.sh" down ${args[@]+"${args[@]}"}

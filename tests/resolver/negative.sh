@@ -31,5 +31,22 @@ else echo "FAIL -env (rc=$rc): $msg"; fail=$((fail+1)); fi
 msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" < /dev/null 2>&1 >/dev/null); rc=$?
 if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: usage: "; then echo "PASS no arguments: $msg" | cut -c1-150; pass=$((pass+1))
 else echo "FAIL no arguments (rc=$rc): $msg"; fail=$((fail+1)); fi
+# components that are not attachable, named explicitly: deploy and a template (_*)
+for c in deploy _template; do
+  msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" -show -components "$c" < /dev/null 2>&1 >/dev/null); rc=$?
+  if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: component $c is not attachable"; then echo "PASS -components $c: $msg" | cut -c1-150; pass=$((pass+1))
+  else echo "FAIL -components $c (rc=$rc): $msg"; fail=$((fail+1)); fi
+done
+# components that require each other: a scratch repo of links to this one, plus two that form a cycle
+cy=$(mktemp -d); mkdir -p "$cy/components"
+for e in "$RA_HOME"/*; do [ "$(basename "$e")" = components ] || ln -s "$e" "$cy/"; done
+for e in "$RA_HOME"/components/*; do ln -s "$e" "$cy/components/"; done
+for p in "ring-a ring-b" "ring-b ring-a"; do set -- $p; mkdir "$cy/components/$1"
+  printf '.comp.name:`$"%s";\n.comp.requires:enlist `$"%s";\n.comp.version:"0.1.0";\n.comp.core:"%s";\n.comp.modules:`symbol$();\n' \
+    "$1" "$2" "$(cat "$RA_HOME/core/VERSION")" > "$cy/components/$1/component.q"; done
+msg=$(RA_HOME=$cy "$Q" "$cy/core/scripts/resolve.q" -show -components ring-a < /dev/null 2>&1 >/dev/null); rc=$?
+if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: components require each other: ring-a -> ring-b -> ring-a"; then echo "PASS requires cycle: $msg" | cut -c1-150; pass=$((pass+1))
+else echo "FAIL requires cycle (rc=$rc): $msg"; fail=$((fail+1)); fi
+rm -rf "$cy"
 echo "---- negative: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
