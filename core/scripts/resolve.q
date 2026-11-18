@@ -380,6 +380,8 @@
   if[count b:where (null .res.N`provides)|0=count each .res.N`arg;.res.fail .res.at[.res.N[`comp] b 0;`needs;.res.N[`row] b 0;""],": a need names its flag (arg) and what it needs (provides)"];
   .res.R:R;
   // instances: one row per instance, before extensions bind
+  // -scale with nothing to scale: said once, not refused (the same options then work with a scaling component)
+  if[(count opt`scale)&all null R`scale;-2 "resolve: warning: -scale ",(first opt`scale)," has no effect: no role in this stack scales"];
   I:.res.expand R;
   pt:{[R;r;i] .res.port[R[`port] r;i;.res.at[R[`comp] r;`roles;R[`row] r;string R[`name] r]]}[R]'[I`r;I`index];
   hs:$[.res.mode~"service";.res.svc each I`name;(count I)#enlist ""];

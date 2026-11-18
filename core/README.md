@@ -385,17 +385,17 @@ q core/tests/rest-test.q -gwPort 5013 -procName rest-test
 one holding data you need.**
 
 ```bash
-python3 -m unittest discover -s tests -p 'test_launcher.py'     # the lifecycle scripts without q (~10 s)
+python3 -m unittest discover -s tests -p 'test_launcher.py'     # the lifecycle scripts, no stack (~1 s)
 ```
 
-`tests/test_launcher.py` exercises `stack.sh` and the scripts over it in a throwaway tree with
-faked `pgrep`/`ps`/`q`: `requires` cycle detection, `-c deploy` / `-c _*` refusal, `-m`
-validation and the scale rule (`-m` or the default, never the previous run's stack record),
-relative `-e` resolved against the caller's directory, the already-running and port-in-use
-refusals, options in any position, `-c all,<name>`, and `shutdown.sh` creating no
-directories. `startup.sh -n` (dry run) is what most of those tests drive: it resolves,
-composes and validates everything, prints the process list, and starts nothing.
-The same rules against real stacks: `python3 components/query-scaling/tests/run_lifecycle_e2e.py`.
+`tests/test_launcher.py` checks the lifecycle scripts without a stack: every script parses
+under bash, the wrappers refuse bad arguments before anything starts, `stack.sh` refuses a
+`-m` that is not a positive whole number, a relative `-e` is read from the caller's directory,
+`mcp.sh` requires an action, and the resolver warns when `-scale` has nothing to scale. The
+refusals that need the resolver or a running stack are tested there:
+`tests/resolver/negative.sh` (`-c deploy` / `-c _*`, `requires` cycles) and
+`tests/resolver/bash-runner-live.sh` (`[UP]`, `[BUSY]`, `down` with nothing installed,
+`startup.sh -n`).
 
 ## Appendix
 

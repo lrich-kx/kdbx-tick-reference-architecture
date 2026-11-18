@@ -280,17 +280,15 @@ the composition in which a GW-local target used to come back `Unknown target` (a
 2026-11-04). About two minutes.
 
 ```bash
-python3 components/query-scaling/tests/run_lifecycle_e2e.py          # [--keep]
+bash tests/resolver/scale-live.sh bash qs2                       # KEEP=1 leaves it running
 ```
 
-The scale rule and double-start guard with real stacks on the same directories: `-m 2` then
-`-m 3` then no `-m` (the processes started and verified and the stack record follow `-m` or the
-default, never the previous run's record even after `stack.sh scale`); a second `startup.sh` on
-a live stack is refused with exit 1 and leaves it intact; `monitor.sh status` and
-`stack.sh status` follow the record of the running stack. About half a minute. Needs only the
-core. The q-free half of the same contract (cycle detection, `-c deploy`, `-m` validation,
-relative `-e`, option order) is `tests/test_launcher.py`, run by
-`python3 -m unittest discover -s tests`.
+Scaling a running stack: `stack.sh scale RA_SCALE=3` then `RA_SCALE=1` while a client queries the
+GW every 200 ms and must see no failure; after each step the running instances are the resolved
+stack, the QR has one alive worker per QP, and the TP has every HDB registered, and at 3 an end of
+day reaches HDB_2, the HDB that joined the running stack. The refusals of `stack.sh up` (a
+different stack over a running one, a port held by another process) are in
+`tests/resolver/bash-runner-live.sh`; the ones that need no stack in `tests/test_launcher.py`.
 
 ```bash
 q tests/unit/run-unit.q -suite routing -q       # 100 assertions

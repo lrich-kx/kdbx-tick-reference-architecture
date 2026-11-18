@@ -4,10 +4,9 @@
 // and with query-scaling attached, that a GW-local target answers in the GW and a routed one
 // goes to the workers, and that a GW-local handler composing on a tier result through
 // .kxgw.queryThen (core 1.2.0) gives the same reply under both strategies without blocking the
-// deferred GW. Attach it through the env file of a harness run:
-//   RA_EXT_GW=core/tests/fixtures/gw-local-target.q
-// (a component's hooks.sh appends its own GW extension after it, so query-scaling's gw-ext.q
-// replaces the dispatch strategy after these registrations — the order a deployment has).
+// deferred GW. Attach it as an add-on: -x core/tests/fixtures/gw-local-target-addon (the
+// resolver loads it after query-scaling's gw-ext.q; the registrations are read at dispatch time,
+// so the order does not change how a target is served).
 
 // GW-local, no tier involved: who ran it and the query it was given
 .kxgw.addTarget[`fixtureEcho; {[q] `target`proc`echo!(`fixtureEcho; `$.ra.procName; q)}];

@@ -2,7 +2,7 @@
 //
 // Needs the fixture extension gw-local-target.q on the GW. Run through the core harness:
 //   core alone:      python3 core/tests/run_e2e.py --suite core/tests/fixtures/gw-local-target-test.q \
-//                        --env RA_EXT_GW=core/tests/fixtures/gw-local-target.q
+//                        -x core/tests/fixtures/gw-local-target-addon
 //   + query-scaling: the same, plus -c query-scaling -m 2 --port QR_PORT --port REST_PORT --port-range 12
 //   both, one command: python3 components/query-scaling/tests/run_routing_e2e.py
 //

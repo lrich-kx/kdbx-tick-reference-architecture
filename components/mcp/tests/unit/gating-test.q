@@ -5,7 +5,7 @@
 // tool is gated on .s.e and the raw-table similarity module on .ai, kdbx_query/kdbx_search
 // dispatch the entry point directly (query-scaling defers only direct calls), mcp.sh never
 // pattern-kills (pid file, then the listener on THIS stack's MCP_PORT, verified to be this
-// checkout's server binary) and restart.sh MCP waits for /health. When the server venv exists
+// checkout's server binary) and mcp.sh restart reports a server that fails to come up. When the server venv exists
 // the Python unit tests (kdb-x-mcp-server/mcp-tests/test_gating.py: fake FastMCP, injected
 // probes) are run as well; otherwise that assertion is skipped.
 // Run through: q tests/unit/run-unit.q -suite mcp -q
@@ -20,7 +20,6 @@ declared:{[lines] l:lines where .ut.like[;"REQUIRES_* = True*"] each lines; dist
 code:{[lines] lines where not (trim each lines) like "#*"};   / source lines without the comments
 registry:rd srv,"/src/mcp_server/tools/__init__.py";
 mcpsh:rd root,"/scripts/mcp.sh";
-hooks:rd root,"/scripts/hooks.sh";
 modules:{-3_x} each f where (f:string key hsym `$srv,"/src/mcp_server/tools") like "kdbx_*.py";   / the tool modules (_template.py, __init__.py aside)
 searchMods:("kdbx_search";"kdbx_search_tokens";"kdbx_hybrid_search";"kdbx_search_content";"kdbx_list_indexes");
 
@@ -60,11 +59,16 @@ server:rd srv,"/src/mcp_server/server.py";
 .ut.true["a foreign listener on the port is reported and left alone"; {has[mcpsh; "*left alone*"] and has[mcpsh; "*not this checkout's MCP server*"]}];
 .ut.true["stop kills only the pid find_server resolved"; {has[mcpsh; "*kill \"$pid\"*"] and not has[mcpsh; "*kill *$(pgrep*"]}];
 
-.ut.feature "hooks.sh: restart.sh MCP waits for /health";
-restartBody:{[ls] s:first where ls like "comp_mcp_restart() {*"; e:s+first where (s _ ls) like "}*"; (s+1)_(e#ls)} hooks;
-.ut.true["comp_mcp_restart calls mcp.sh restart then comp_mcp_verify"; {(any restartBody like "*mcp.sh\" restart*") and any restartBody like "*comp_mcp_verify*"}];
-.ut.true["a failed mcp.sh restart returns before the wait"; {any restartBody like "*|| return 1*"}];
-.ut.true["comp_mcp_verify returns 1 when /health never answers"; {b:{[ls] s:first where ls like "comp_mcp_verify() {*"; e:s+first where (s _ ls) like "}*"; (s+1)_(e#ls)} hooks; any b like "*NOT READY*"; any b like "*return 1*"}];
+.ut.feature "mcp.sh restart: stop, then a start that fails loud";
+// (restart.sh MCP and its /health wait went with scripts/hooks.sh: the stack runner no longer drives the
+// server, which is not a q process; Helm's k8s/mcp.yaml probes /health instead)
+fnBody:{[ls;f] s:first where ls like f,"() {*"; e:s+first where (s _ ls) like "}*"; (s+1)_(e#ls)};
+startBody:fnBody[mcpsh;"start"];
+.ut.true["restart is stop then start"; {has[mcpsh; "*restart) stop; sleep 1; start ;;*"]}];
+.ut.true["start returns 1 when the server is not running after launch, and says so"; {(any startBody like "*failed to start*") and any startBody like "*return 1*"}];
+.ut.true["a failed start removes the pid file it wrote"; {any startBody like "*rm -f \"$PIDFILE\"*"}];
+.ut.true["an action is required: none or an unknown one prints the usage and exits 1"; {has[mcpsh; "*) echo \"$USAGE\" >&2; exit 1 ;;*"]}];
+.ut.true["Helm probes the server's /health"; {has[rd root,"/k8s/mcp.yaml"; "*httpGet: {path: /health*"]}];
 
 .ut.feature "settings.py: the server reads its own .env, and only its prefixed names";
 settings:rd srv,"/src/mcp_server/settings.py";

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Target routing through a live GW, with the core alone and with query-scaling attached.
 
-The fixture GW extension core/tests/fixtures/gw-local-target.q registers GW-local and routed
-targets; core/tests/fixtures/gw-local-target-test.q asserts how each is served. This wrapper
+The fixture GW extension core/tests/fixtures/gw-local-target.q, attached as the add-on
+core/tests/fixtures/gw-local-target-addon (-x), registers GW-local and routed targets; core/tests/fixtures/gw-local-target-test.q asserts how each is served. This wrapper
 runs the core harness twice: core alone, then core + query-scaling with two workers — the
 composition in which a GW-local target used to come back `error`msg!("Unknown target: ...")
 (audit finding of 2026-11-04). About two minutes in all. Needs only the core.
@@ -17,11 +17,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
-FIXTURE = 'core/tests/fixtures/gw-local-target.q'
+FIXTURE = 'core/tests/fixtures/gw-local-target-addon'   # an add-on whose GW extension is gw-local-target.q
 SUITE = ROOT / 'core/tests/fixtures/gw-local-target-test.q'
 keep = [a for a in sys.argv[1:] if a == '--keep']
 base = [sys.executable, str(ROOT / 'core/tests/run_e2e.py'), '--suite', str(SUITE),
-        '--env', f'RA_EXT_GW={FIXTURE}', '--env', 'FH_TIMER=1000', *keep]
+        '-x', FIXTURE, '--env', 'FH_TIMER=1000', *keep]
 runs = []
 if '--scaled-only' not in sys.argv:
     runs.append(('routing-core', base))
