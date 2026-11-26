@@ -2,8 +2,8 @@
 
 Reference tick systems for KDB-X: a tickerplant, realtime and historical databases, an enrichment engine and a
 gateway that queries both, with components you can add for intraday writedown, query scaling, a structured
-query API, document and vector search, GPU search and an MCP server. One description of the stack runs on a
-single host, on Docker Compose or on Kubernetes through Helm.
+query API, document and vector search, GPU search and an MCP server. One description of the stack resolves to
+every process's command line, and the bash runner starts them on one host.
 
 For KDB-X itself, its modules and tutorials, register at the [KX Developer Center](https://developer.kx.com).
 
@@ -22,15 +22,6 @@ You need a licensed KDB-X with `q` on `PATH` and the `kx.log`, `kx.printf` and `
 The gateway listens on 5013. `stack.sh print` shows every process and its command line without starting
 anything, and `q core/scripts/resolve.q -show -components intraday-writedown` prints the same as a table.
 `stack.sh scale RA_SCALE=3` resizes a running stack that has query scaling.
-
-For Docker Compose or Helm, resolve the same stack in service mode and render it:
-
-```bash
-q core/scripts/resolve.q -components intraday-writedown -hostMode service -out out/iw < /dev/null
-q core/scripts/render.q -in out/iw -target compose -out out/iw < /dev/null    # or -target helm
-```
-
-[ADDONS.md](./ADDONS.md#renderers-and-runners) covers the images and the Helm chart.
 
 ## Find your way around
 
@@ -52,7 +43,7 @@ provides. The cards are generated from those headers and the components' `compon
 ## Layout
 
 ```
-core/                 the core stack: role scripts (src/), the resolver, renderers and runners (scripts/),
+core/                 the core stack: role scripts (src/), the resolver and the bash runner (scripts/),
                       shared q utilities (utils/), and its component.q and card
 components/<name>/    one directory per component: component.q, CARD.md, README, scripts and tests
 stacks/               a generated card per root stack, with its capability map
