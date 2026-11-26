@@ -64,12 +64,12 @@ upd:{[t;x]
 //
 // @param x       {hsym}      Filesystem handle pointing at a splayed table directory
 //
-// @returns        {table|()}  The table on disk, or empty list when the path is missing
+// @return        {table|()}  The table on disk, or empty list when the path is missing
 .rdb.get:{$[count key x;select from get x;()]};
 
 // @desc Read the persisted flush watermark, or null timespan when nothing has been flushed today
 //
-// @returns        {timespan}  Watermark W (rows with time < W are on disk), or 0Nn
+// @return        {timespan}  Watermark W (rows with time < W are on disk), or 0Nn
 .rdb.readWatermark:{[] @[get; .rdb.watermarkFile; 0Nn]};
 
 // @desc Atomically persist the flush watermark (temp file + rename) so a mid-write crash
@@ -197,7 +197,7 @@ TP_H:0N;
 
 // @desc Connect to TP, subscribe to every table, replay the TP log
 //
-// @returns        {boolean}   1b on success, 0b if the TP was unreachable
+// @return        {boolean}   1b on success, 0b if the TP was unreachable
 .rdb.connectTP:{[]
     h:@[hopen; `$.u.x 0; {.log.warn["Failed to connect to TP: ",x]; 0N}];
     if[null h; :0b];
@@ -214,7 +214,7 @@ TP_H:0N;
 //
 // @param maxRetries  {long}      Maximum number of connection attempts
 //
-// @returns            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
+// @return            {boolean}   1b if any attempt succeeded, 0b after exhausting retries
 .rdb.connectTPWithRetry:{[maxRetries]
     i:0;
     connected:0b;

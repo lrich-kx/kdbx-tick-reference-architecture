@@ -40,7 +40,7 @@ system"cd ",.idb.hdb;
 //
 // @param x       {hsym}      Filesystem handle pointing at a splayed table directory
 //
-// @returns        {table|()}  The table on disk, or empty list when the path is missing
+// @return        {table|()}  The table on disk, or empty list when the path is missing
 .idb.get:{$[count key x;select from get x;()]};
 
 // @desc Refresh sym domain, clear root tables, and reload all today/<i>/ int-partitions into memory
