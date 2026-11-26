@@ -1,12 +1,14 @@
-// render.q -- renders a resolved stack (stack.json) for Compose or Helm. The bash runner (stack.sh) needs no
-// renderer: it reads stack.tsv, which the resolver writes from the same table.
+// render.q -- renders a resolved stack (stack.json) for Compose, Helm, systemd or supervisord. Compose and Helm
+// take a stack resolved with -hostMode service, systemd and supervisord one resolved with -hostMode local. The
+// bash runner (stack.sh) needs no renderer: it reads stack.tsv, which the resolver writes from the same table.
 //
-//   q core/scripts/render.q -in <dir with stack.json> -target compose|helm -out <dir>
-//        [-image I] [-raHome /opt/ra] [-project kdbx-tick] [-filesInImage 1]
+//   q core/scripts/render.q -in <dir with stack.json> -target compose|helm|systemd|supervisord -out <dir>
+//        [-image I] [-raHome /opt/ra] [-project kdbx-tick] [-filesInImage 1] [-readyTimeout 300]
 //
-// -project names the Compose project and the Helm release. -image is the image of every instance that names none:
-// by default the RA's own targets of core/scripts/render/docker/Dockerfile, kdbx-ra:dev on Compose (the repo is
-// mounted) and kdbx-ra:app on Helm (the repo is in the image). The base image tags live in that Dockerfile only.
+// -project names the Compose project, the Helm release, and the systemd target and supervisord programs' prefix.
+// -image is the image of every instance that names none: by default the RA's own targets of
+// core/scripts/render/docker/Dockerfile, kdbx-ra:dev on Compose (the repo is mounted) and kdbx-ra:app on Helm (the
+// repo is in the image). The base image tags live in that Dockerfile only. systemd and supervisord use no image.
 // No composition logic and no knowledge of any role: one service per instance, built only from that instance's
 // row of the resolved stack plus the stack-level `env`. All wiring (ports, hosts, ordering) is the resolver's.
 
