@@ -45,7 +45,7 @@ The design is in [ARCHITECTURE.md](ARCHITECTURE.md); the core's own settings and
 | dual-mode | `kx.ai` module (HNSW/BM25; `use\`kx.ai` must succeed on the HDB host); a Python venv for the pipeline: `python3 -m venv components/dual-mode/.venv && components/dual-mode/.venv/bin/pip install -r components/dual-mode/requirements.txt`; the embedding model cached offline once: `./components/dual-mode/scripts/prestage-models.sh -e .env` (needs internet that one time; `HF_HUB_OFFLINE=1` afterwards) |
 | doc-ingest | dual-mode's prerequisites; for tokenize-on-write (`INGEST_TOKENIZE=1`, the default) `pip install pykx` into the dual-mode venv so q can load `pykx.q`; without it the listener runs dense-only and says so in its log |
 | gpu | dual-mode's prerequisites; the `kx.cuvs` and `kx.gpu` modules (the manifest declares them, so `stack.sh up` refuses `-c gpu`, and `-c all`, on a host where they are not installed unless `RA_SKIP_MODULE_CHECK=1` is set); for a live `cagra0` an NVIDIA GPU host with `libcuvs` (`CUVS_LIB_PATH`), see [components/gpu/README.md](components/gpu/README.md#packaging-the-gpu-stack-what-a-server-needs). With the skip and no GPU the stack starts and `cagra0` is reported unavailable |
-| mcp | query-api; [`uv`](https://docs.astral.sh/uv/) on `PATH` (the first start runs `uv sync --frozen --extra search --extra nim` in `components/mcp/kdb-x-mcp-server/`, several hundred MB with torch); with dual-mode also the cached embedding model. On Compose, `components/mcp/scripts/compose.sh up` instead; on Helm, `components/mcp/k8s/mcp.yaml` (see its README) |
+| mcp | query-api; [`uv`](https://docs.astral.sh/uv/) on `PATH` (the first start runs `uv sync --frozen --extra search --extra nim` in `components/mcp/kdb-x-mcp-server/`, several hundred MB with torch); with dual-mode also the cached embedding model |
 | deploy | not attachable; Docker / Helm / Terraform tooling, see its README |
 
 ## The attach recipe
@@ -105,8 +105,7 @@ options it was started with), so `restart.sh`, `monitor.sh`, `shutdown.sh` and `
 only need the same `-e`. The record describes the running stack: `stack.sh scale` keeps it
 current, and the next `startup.sh` does not read it. A fresh start sizes itself from its own `-m`
 (or 1) and from `REST_GW_COUNT` in the env every time. The MCP server is not a q process: start it
-with `components/mcp/scripts/mcp.sh start -e ...` (on Compose and Helm the component ships its own
-Compose file and manifest, [components/mcp/README.md](components/mcp/README.md#running-it)).
+with `components/mcp/scripts/mcp.sh start -e ...` ([components/mcp/README.md](components/mcp/README.md#running-it)).
 
 ### 3. Verify
 

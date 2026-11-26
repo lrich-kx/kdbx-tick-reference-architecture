@@ -122,7 +122,7 @@ should structured queries be isolated from them?**
 - No → q/IPC and REST clients call `.api.searchVec` directly; in strict mode they must pass
   `table` and `index`.
   The server is not a q process: on the bash runner `components/mcp/scripts/mcp.sh start -e <env>`
-  runs it after `stack.sh up`; on Compose, `components/mcp/compose.yaml`.
+  runs it after `stack.sh up`.
 - Default: yes when the request mentions agents, RAG or Claude; otherwise no. Setting: `-c mcp`,
   `MCP_*`, `EMBED_DEVICE`.
 

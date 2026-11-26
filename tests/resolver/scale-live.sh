@@ -2,16 +2,14 @@
 # tests/resolver/scale-live.sh — scale a running stack and prove it keeps serving (ADDONS.md, Scaling a running stack).
 #
 #   bash runner: stack.sh up, then stack.sh scale RA_SCALE=n
-#   compose:     re-resolve with RA_SCALE=n, re-render, docker compose up -d --remove-orphans
-#   helm:        re-resolve with RA_SCALE=n, re-render, helm upgrade (on a throwaway k3d cluster)
 #
 # The stack starts at RA_SCALE=2, scales to 3 and back to 1. A client queries the GW (rdb and hdb tiers) every
 # 200 ms throughout and must see no failure. After each step: the running instances are the resolved stack, the
 # QR has one alive worker per QP, and the TP has every HDB registered (core's and each worker's). At 3, an
 # end of day reaches HDB_2, the HDB that joined the running stack.
 #
-# Usage: bash tests/resolver/scale-live.sh bash|compose|helm [stack]     stack defaults to iw-qs2
-#   KEEP=1 leaves the stack (and, for helm, the cluster) running.
+# Usage: bash tests/resolver/scale-live.sh bash [stack]     stack defaults to iw-qs2
+#   KEEP=1 leaves the stack running.
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_HOME="$(cd "$HERE/../.." && pwd)"
@@ -19,12 +17,12 @@ export RESOLVER_TMP="$HERE/.tmp"
 Q="${Q:-$HOME/.kx/bin/q}"
 . "$HERE/stacks.sh"
 . "$HERE/live-lib.sh"
-TARGET="${1:?usage: scale-live.sh bash|compose|helm [stack]}"; STACK="${2:-iw-qs2}"
+TARGET="${1:?usage: scale-live.sh bash [stack]}"; STACK="${2:-iw-qs2}"
 OUT="$HERE/out/scale-live/$TARGET-$STACK"; mkdir -p "$OUT"
-W="$OUT.work"; mkdir -p "$W"   # the client and the kubeconfig: a re-resolve replaces OUT
+W="$OUT.work"; mkdir -p "$W"   # the client: a re-resolve replaces OUT
 cd "$RA_HOME" || exit 2
 
-# ---- per target: start at a scale, scale to n, run q in an instance, stop ------------------------------------
+# ---- the target: start at a scale, scale to n, run q in an instance, stop ------------------------------------
 case $TARGET in
   bash)
     # private directories and ports, so nothing collides with app/ or another stack on this host
@@ -43,43 +41,7 @@ case $TARGET in
     qin() { "$Q" -q 2>&1; }   # SVC PORT: every instance is on this host
     portof() { case $1 in rdb) echo "$RDB_PORT" ;; qr) echo "$QR_PORT" ;; tp) echo "$TICK_PORT" ;; hdb) echo "$HDB_PORT" ;; hdb-2) echo $((PARALLEL_PORT_RANGE_START+7)) ;; esac; }
     stop() { st down > /dev/null 2>&1; } ;;
-  compose|helm)
-    PROJECT="ra-scale"
-    resolve() {   # N: the stack at RA_SCALE=N, rendered for the target
-      LIVE_SCALE=$1 live_resolve "$STACK" "$OUT" "" || return 1
-      "$Q" core/scripts/render.q -in "$OUT" -target "$TARGET" -out "$OUT" -image "$IMAGE" -project "$PROJECT" < /dev/null > /dev/null
-    }
-    want() { live_services "$OUT"; }
-    portof() { case $1 in rdb) echo 5011 ;; qr) echo 5018 ;; tp) echo 5010 ;; hdb) echo 5012 ;; hdb-2) echo 5047 ;; esac; }
-    GWP=5013
-    if [ "$TARGET" = compose ]; then
-      IMAGE="${IMAGE:-kdbx-ra:dev}"
-      docker build -q --target runtime -t "$IMAGE" -f core/scripts/render/docker/Dockerfile . > /dev/null || { echo "build failed"; exit 1; }
-      dc() { RA_REPO="$RA_HOME" docker compose -p "$PROJECT" -f "$OUT/compose.yaml" "$@"; }
-      apply() { dc up -d --remove-orphans --wait --wait-timeout 180 > /dev/null 2>> "$W/apply.err"; }
-      start() { dc down -v --remove-orphans > /dev/null 2>&1; resolve "$1" && apply; }
-      scale() { resolve "$1" && apply; }
-      running() { dc ps --status running --format '{{.Service}}' | sort | tr '\n' ' ' | sed 's/ $//'; }
-      qin() { dc exec -T "$1" q -q 2>&1; }
-      stop() { dc down -v --remove-orphans > /dev/null 2>&1; }
-    else
-      IMAGE="${IMAGE:-kdbx-ra:app}"; CLUSTER="${CLUSTER:-ra-scale}"; REL="$PROJECT"
-      export KUBECONFIG="$W/kubeconfig"
-      docker build -q --target app -t "$IMAGE" -f core/scripts/render/docker/Dockerfile . > /dev/null || { echo "build failed"; exit 1; }
-      k3d cluster list "$CLUSTER" > /dev/null 2>&1 || k3d cluster create "$CLUSTER" --no-lb --k3s-arg "--disable=traefik@server:0" \
-        --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait > /dev/null 2>&1 || { echo "cluster create failed"; exit 1; }
-      k3d kubeconfig write "$CLUSTER" --output "$KUBECONFIG" > /dev/null
-      k3d image import "$IMAGE" -c "$CLUSTER" > /dev/null 2>&1
-      kubectl create secret generic kx-license --from-file=kc.lic="${QLIC:-$HOME/.kx}/kc.lic" --dry-run=client -o yaml | kubectl apply -f - > /dev/null
-      apply() { helm upgrade --install "$REL" core/scripts/render/helm -f "$OUT/values.json" --wait --timeout 5m > /dev/null 2>> "$W/apply.err"; }
-      start() { resolve "$1" && apply && { kubectl port-forward svc/gw "$GWP:$GWP" > /dev/null 2>&1 & PF=$!; sleep 3; }; }
-      scale() { resolve "$1" && apply; }
-      # a Deployment scaled away is deleted; one still terminating is not counted
-      running() { kubectl get deploy -l "app.kubernetes.io/instance=$REL" -o jsonpath='{range .items[?(@.status.readyReplicas==1)]}{.metadata.name}{"\n"}{end}' | sort | tr '\n' ' ' | sed 's/ $//'; }
-      qin() { kubectl exec -i "deploy/$1" -c main -- q -q 2>&1; }
-      stop() { kill $PF 2>/dev/null; helm uninstall "$REL" --wait > /dev/null 2>&1; [ "${KEEP:-0}" = 1 ] || { k3d cluster delete "$CLUSTER" > /dev/null 2>&1; rm -f "$KUBECONFIG"; }; }
-    fi ;;
-  *) echo "usage: scale-live.sh bash|compose|helm [stack]" >&2; exit 2 ;;
+  *) echo "usage: scale-live.sh bash [stack]" >&2; exit 2 ;;
 esac
 
 # ---- the checks after each step ------------------------------------------------------------------------------
@@ -90,7 +52,7 @@ ask() { printf '@[{h:hopen (`::%s;2000); r:h"%s"; -1 $[0>type r; string r; " " s
 expect_n() {   # N: QP_0..QP_{N-1} alive at the QR, HDB plus HDB_0..HDB_{N-1} registered with the TP
   local n=$1 i qps="" hdbs="HDB" got w
   for ((i=0; i<n; i++)); do qps="${qps:+$qps }QP_$i"; hdbs="$hdbs HDB_$i"; done
-  # the running set first: Helm deletes a scaled-away pod asynchronously, so wait for it to settle
+  # the running set first: a scaled-away instance may take a moment to stop, so wait for it to settle
   i=0; until [ "$(running)" = "$(want)" ] || [ $i -ge 60 ]; do sleep 2; i=$((i+1)); done
   got=$(running); [ "$got" = "$(want)" ]; check $? "RA_SCALE=$n: running = the resolved stack ($got)"
   i=0; until [ "$(ask qr 'exec procName from WORKERS where alive')" = "$qps" ] || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done

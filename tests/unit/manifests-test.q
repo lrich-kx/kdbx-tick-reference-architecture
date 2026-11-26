@@ -20,7 +20,7 @@ exists:{[f] not ()~key hsym `$.ut.home,"/",f};
 loadm:{[f;dir]
     .comp.name:`; .comp.core:.comp.version:""; .comp.requires:.comp.modules:`symbol$();
     .comp.catalog:.comp.schemas:.comp.common:(); .comp.roles:.comp.extend:();
-    .comp.defaults:(enlist `)!enlist (::); .comp.serviceDefaults:(`symbol$())!();
+    .comp.defaults:(enlist `)!enlist (::);
     .comp.dir:dir;
     system "l ",f;
     `name`requires`version`core`modules`defaults`roles`extend`catalog!(.comp.name; (),.comp.requires; .comp.version;

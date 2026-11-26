@@ -86,11 +86,9 @@ The reference comparison found these undocumented; they are what makes `cagra0` 
    processes and images never carry them: `mod/kx/gpu.li64.so` (the `kx.gpu` module, a bare
    file beside `mod/kx/ai`, about 28 MB for the 2.8 ada build) and `mod/kx/cuvs` (the `kx.cuvs` module) together
    with the `lib/` directory of the Miniforge/conda environment its installer creates
-   (`libcuvs.so`, `libcuvs_c.so`, RAFT/RMM/CUDA runtime libraries). In a container, the designated
-   HDBs run `GPU_IMAGE`, the RA's `app-cuvs` target, built `FROM` kdbx-docker's `kdbx-q-cuvs`, which
-   carries `kx.cuvs` and the cuVS runtime on its library path, so nothing is set. On bare metal, the
-   module's own `install_deps.sh` produces the conda env; set `CUVS_LIB_PATH` to its `lib/`. The
-   resolver no longer probes for it: it runs on the host, so a probed path was wrong in a container.
+   (`libcuvs.so`, `libcuvs_c.so`, RAFT/RMM/CUDA runtime libraries). The module's own
+   `install_deps.sh` produces the conda env; set `CUVS_LIB_PATH` to its `lib/`. The resolver doesn't
+   probe for it: it runs where the stack is resolved, which need not be where the HDB runs.
 2. **`LD_LIBRARY_PATH` is scoped to one process.** `kx.cuvs` needs the conda `lib/` on
    `LD_LIBRARY_PATH`, but that directory also ships `libtinfo`/`libncurses`/`libssl` that shadow
    the system ones and break `clear`, `top` and TLS for every process that inherits it. So the

@@ -12,7 +12,7 @@ rd:{[f] read0 hsym `$root,"/",f};
 .ut.loadDefs["core/scripts/resolve.q"; `.res.s`.res.strs`.res.when];
 .comp.name:`; .comp.core:.comp.version:""; .comp.requires:.comp.modules:`symbol$();
 .comp.catalog:.comp.schemas:.comp.common:(); .comp.roles:.comp.extend:();
-.comp.defaults:(enlist `)!enlist (::); .comp.serviceDefaults:(`symbol$())!();
+.comp.defaults:(enlist `)!enlist (::);
 .comp.dir:"$RA_HOME/components/mcp";
 system "l ",root,"/component.q";
 D:(key[.comp.defaults] except `)#.comp.defaults;
@@ -24,7 +24,6 @@ settings:`MCP_HOST`MCP_PORT`MCP_TRANSPORT`MCP_LOG_LEVEL`MCP_SERVER_NAME`MCP_TOON
 .ut.match["no q role, no extension, no catalog file: the stack does not start the MCP server"; {(.comp.roles;.comp.extend;.comp.catalog)}; (();();())];
 .ut.match["no KDB-X modules"; {.comp.modules}; `symbol$()];
 .ut.match["core contract major 2"; {first "." vs .comp.core}; enlist "2"];
-.ut.match["no service defaults (the container image sets its own)"; {.comp.serviceDefaults}; (`symbol$())!()];
 
 .ut.feature "settings (.comp.defaults)";
 .ut.match["the defaults are exactly the MCP_* settings and EMBED_DEVICE"; {asc key D}; asc settings];

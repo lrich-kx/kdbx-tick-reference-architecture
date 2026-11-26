@@ -61,14 +61,13 @@ server:rd srv,"/src/mcp_server/server.py";
 
 .ut.feature "mcp.sh restart: stop, then a start that fails loud";
 // (restart.sh MCP and its /health wait went with scripts/hooks.sh: the stack runner no longer drives the
-// server, which is not a q process; Helm's k8s/mcp.yaml probes /health instead)
+// server, which is not a q process)
 fnBody:{[ls;f] s:first where ls like f,"() {*"; e:s+first where (s _ ls) like "}*"; (s+1)_(e#ls)};
 startBody:fnBody[mcpsh;"start"];
 .ut.true["restart is stop then start"; {has[mcpsh; "*restart) stop; sleep 1; start ;;*"]}];
 .ut.true["start returns 1 when the server is not running after launch, and says so"; {(any startBody like "*failed to start*") and any startBody like "*return 1*"}];
 .ut.true["a failed start removes the pid file it wrote"; {any startBody like "*rm -f \"$PIDFILE\"*"}];
 .ut.true["an action is required: none or an unknown one prints the usage and exits 1"; {has[mcpsh; "*) echo \"$USAGE\" >&2; exit 1 ;;*"]}];
-.ut.true["Helm probes the server's /health"; {has[rd root,"/k8s/mcp.yaml"; "*httpGet: {path: /health*"]}];
 
 .ut.feature "settings.py: the server reads its own .env, and only its prefixed names";
 settings:rd srv,"/src/mcp_server/settings.py";

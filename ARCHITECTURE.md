@@ -5,7 +5,7 @@ built: core 2.1.0 and nine components, every component harness green on macOS, t
 and CAGRA on the L4 recorded in `reports/`. The progress log in
 [IMPLEMENTATION.md](IMPLEMENTATION.md) records what landed and when, and §5.2 and §7 below are
 kept current. How a stack is composed (each component's `component.q` tables, the resolver,
-the bash runner and the Compose and Helm renderers) is [ADDONS.md](ADDONS.md), the manual; why
+and the bash runner) is [ADDONS.md](ADDONS.md), the manual; why
 is [RESOLVER.md](RESOLVER.md). Where this document describes the composition mechanism, the
 manual wins. The inventories in §2 and §3 describe the sources as they were measured and are
 left as written.
@@ -210,7 +210,7 @@ kdbx-tick-reference-architecture/
 │   ├── README.md
 │   ├── src/        tick.q u.q rdb.q hdb.q fh.q rte.q gw.q client.q
 │   ├── utils/      main.q catalog.q catalog-gen.q logging.q timer.q metrics.q tls.q hooks.q sub.q
-│   ├── scripts/    resolve.q render.q stack.sh (startup/shutdown/restart.sh wrap it) monitor.sh …
+│   ├── scripts/    resolve.q stack.sh (startup/shutdown/restart.sh wrap it) monitor.sh …
 │   └── tests/      api-test.q rest-test.q e2e-test.q
 └── components/
     ├── intraday-writedown/      # tick-x: writedown RDB role, CHAINED_RDB, IDB, idb tier
@@ -221,7 +221,7 @@ kdbx-tick-reference-architecture/
     ├── doc-ingest/              # .rag.* listener
     ├── gpu/                     # cuVS CAGRA index + capability routing + kx.gpu benchmarks
     ├── mcp/                     # kdb-x-mcp-server + mcp.sh
-    └── deploy/                  # Docker, Compose, Helm, k8s, Terraform, composed per component
+    └── deploy/                  # Docker, Compose, Helm, k8s, Terraform (still on the bash launcher)
 ```
 
 Every component directory has the same shape as the core: `README.md`, `src/`, `scripts/`,
@@ -301,8 +301,8 @@ them; it never edits a core file.
 ```
 
 The resolver reads each `component.q`, follows `requires`, and resolves the stack: every
-instance's command line, environment and start order. The bash runner starts it; the Compose
-and Helm renderers deploy the same rows. [ADDONS.md](ADDONS.md) has the rules and commands.
+instance's command line, environment and start order. The bash runner starts it.
+[ADDONS.md](ADDONS.md) has the rules and commands.
 
 ## 6. The components
 
@@ -506,10 +506,10 @@ tools additionally depend on dual-mode. Attachment: `mcp.sh` lifecycle wrapper,
 
 ### 6.10 Component: deploy
 
-What runs beside the rendered stack: the enrichment and MCP images, GPU time-slicing for
-Kubernetes, and the AWS Terraform. Compose and Helm themselves are rendered from the resolved
-stack (`core/scripts/render.q`, [ADDONS.md](ADDONS.md)), so no per-component deployment
-files are kept.
+Dockerfiles, Compose profiles, a Helm chart and Terraform grouped by the component they
+package. They predate the resolver: every container starts its process through the bash
+launcher (`run-proc.sh`, `core/scripts/lib/launch.sh`) that the resolver replaced, so they
+no longer run a stack as it resolves.
 
 ## 7. Composition matrix
 
