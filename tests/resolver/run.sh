@@ -13,7 +13,7 @@ one() (   # one stack in its own subshell
   s=$1
   cd "$RA_HOME" || exit 2
   stack_env "$s"
-  stack_resolve "$HERE/out/$s" "$s" local || exit 2
+  stack_resolve "$HERE/out/$s" "$s" || exit 2
   "$Q" "$HERE/compare.q" -stack "$s" < /dev/null
 )
 

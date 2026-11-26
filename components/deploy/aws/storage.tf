@@ -1,8 +1,8 @@
 # DRAFT — RWX storage backends (REQUIREMENTS.md §3):
 #   - EFS  → tplogs (small, append + replay)  → StorageClass efs-sc
 #   - FSx for Lustre → hdb (random-read heavy) → StorageClass fsx-sc
-# The MCP HF model cache can ride the EFS StorageClass too. The rendered chart's
-# data volume takes one with storageClass (core/scripts/render/helm/values.yaml).
+# The MCP HF model cache (values-eks: mcp.hfCache.storageClassName=efs-sc) also
+# rides the EFS StorageClass.
 
 # ── Security groups ────────────────────────────────────────────────────────────
 resource "aws_security_group" "efs" {
@@ -124,7 +124,7 @@ resource "aws_fsx_lustre_file_system" "hdb" {
   tags = merge(local.tags, { Name = "${local.name}-hdb" })
 }
 
-# ── StorageClasses (the chart's dataStorageClass names one) ──────────────────────
+# ── StorageClasses (names must match values-eks.yaml) ───────────────────────────
 # NOTE: these depend on the EFS/FSx CSI drivers being installed (addons.tf).
 resource "kubernetes_storage_class_v1" "efs_sc" {
   metadata {

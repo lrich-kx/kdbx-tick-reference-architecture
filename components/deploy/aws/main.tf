@@ -10,7 +10,7 @@ locals {
   partition  = data.aws_partition.current.partition
 
   # Kubernetes namespace/service-account names consumed by IRSA trust policies.
-  # These must match what the rendered chart / addon charts actually use.
+  # These must match what the Helm chart / addon charts actually use.
   service_accounts = {
     aws_lb_controller = { namespace = "kube-system", name = "aws-load-balancer-controller" }
     efs_csi           = { namespace = "kube-system", name = "efs-csi-controller-sa" }

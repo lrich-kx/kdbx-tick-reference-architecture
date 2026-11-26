@@ -44,7 +44,7 @@ Reads the settings `CUVS_ENABLE`, `CAGRA_DIR`, `CUVS_GPU_ID`, `CUVS_INDEX_NAME`,
 
 In `own:gpu`, GPU_DESIGNATED_HDBS is `HDB`.
 
-adds `-cuvsServe 1`; sets `OMP_NUM_THREADS`, `OMP_PLACES`, `OMP_PROC_BIND`; writes `CAGRA_DIR`; sets the instance's resources, placement, image.
+adds `-cuvsServe 1`; sets `OMP_NUM_THREADS`, `OMP_PLACES`, `OMP_PROC_BIND`; writes `CAGRA_DIR`.
 
 ### the instances in `$GPU_DESIGNATED_HDBS`
 
@@ -65,11 +65,7 @@ The persisted CAGRA artifact: a sibling of HDB_DIR, never inside it (the HDB's \
 
 - `CAGRA_DIR` (computed)
 
-The designated HDBs' image: the RA's app-cuvs target (core/scripts/render/docker), FROM kdbx-q-cuvs, which carries kx.cuvs and the cuVS runtime on its library path. Pin a registry tag here for a cluster.
-
-- `GPU_IMAGE` `kdbx-ra:app-cuvs`
-
-Bash runner only: the directory holding libcuvs.so (a Miniforge lib/), never an exported LD_LIBRARY_PATH: only the designated HDBs get it. Empty (and in a container, whose image has it) = add nothing.
+The directory holding libcuvs.so (a Miniforge lib/), never an exported LD_LIBRARY_PATH: only the designated HDBs get it. Empty = add nothing.
 
 - `CUVS_LIB_PATH` (empty)
 - `CUVS_GPU_ID` `0`
