@@ -67,9 +67,9 @@ resource "aws_prometheus_workspace" "this" {
 # upgrade. It reads the standard `prometheus.io/scrape`, `prometheus.io/port`
 # and `prometheus.io/path` POD ANNOTATIONS via kubernetes_sd_configs (role: pod)
 # — NOT ServiceMonitor/PodMonitor CRs (those need the Prometheus Operator CRDs,
-# which this mode doesn't install). The generic chart (core/scripts/render/helm)
-# emits neither the annotations nor the CRs yet; add them before relying on
-# either mode.
+# which this mode doesn't install). That's exactly what the dual-mode chart is
+# designed to emit for; it also emits ServiceMonitor/PodMonitor CRs so the
+# alternative mode below works unmodified.
 resource "aws_prometheus_scraper" "this" {
   count = var.enable_managed_prometheus && var.metrics_mode == "amp-scraper" ? 1 : 0
 
@@ -116,7 +116,7 @@ resource "aws_prometheus_scraper" "this" {
   depends_on = [module.eks]
 }
 
-# Mode "kube-prometheus-stack" — DOES consume ServiceMonitor/
+# Mode "kube-prometheus-stack" — DOES consume the chart's ServiceMonitor/
 # PodMonitor CRs (via the bundled Prometheus Operator), and gets a local
 # Alertmanager. Trade-off vs amp-scraper in one line: managed scraper = less to
 # operate; in-cluster stack = ServiceMonitor support + local Alertmanager.
@@ -205,7 +205,7 @@ resource "aws_grafana_workspace" "this" {
 }
 
 # ── Log shipping: aws-for-fluent-bit → CloudWatch Logs ───────────────────────────
-# This is what makes LOG_STDOUT=1 (core/utils/logging.q) useful on the rendered stack —
+# This is what makes LOG_STDOUT=1 in the dual-mode chart (dual-mode/utils/logging.q) useful —
 # without a shipper the container logs are only as durable as `kubectl logs`.
 # Alternative considered: the `amazon-cloudwatch-observability` EKS addon
 # (Container Insights) — that bundles its own Fluent Bit config and CloudWatch

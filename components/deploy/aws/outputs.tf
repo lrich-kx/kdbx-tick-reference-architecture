@@ -18,7 +18,7 @@ output "configure_kubectl" {
 }
 
 output "ecr_repository_urls" {
-  description = "Push images here (keyed by var.ecr_images); pass the q image to `render.q -target helm -image <url>`."
+  description = "Push images here (keyed by var.ecr_images); use as image.repository, cuvs.image.repository, ingest.image.repository, enrichJob.image.repository and mcpImage.repository in values-eks.yaml."
   value       = { for k, r in aws_ecr_repository.this : k => r.repository_url }
 }
 
@@ -89,6 +89,6 @@ output "private_ca_arn" {
 }
 
 output "cert_manager_cluster_issuer_name" {
-  description = "The ClusterIssuer for TLS on an ingress in front of the rendered stack, once created (see tls.tf); the generic chart (core/scripts/render/helm) has no TLS values of its own."
+  description = "Point the Helm chart's tls.issuerName (values-eks.yaml) at this once the ClusterIssuer is created (see tls.tf)."
   value       = try(local.cluster_issuer_name, null)
 }

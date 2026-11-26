@@ -18,7 +18,7 @@ core/                       the hardened tick stack: never edited by a component
   component.q needs.q       the core's own contract (six roles) and its generated needs
   src/      tick.q u.q rdb.q hdb.q fh.q rte.q gw.q client.q
   utils/    main.q hooks.q timer.q logging.q tls.q metrics.q sub.q catalog.q rest.q
-  scripts/  resolve.q stack.sh render.q catalog.sh ...; startup.sh shutdown.sh restart.sh
+  scripts/  resolve.q stack.sh catalog.sh ...; startup.sh shutdown.sh restart.sh
             monitor.sh are wrappers over stack.sh
   tests/    run_e2e.py e2e-test.q api-test.q rest-test.q fixtures/ (gw-local-target, sub-fixture)
   VERSION   contract version (semver)
@@ -195,7 +195,7 @@ report `reports/2026-11-17-subscriber-helper.md`):
   `replayFn[.u.i;.u.L]`. A `-noPersist` TP has no log: the replay is skipped and
   `.sub.status[]` says so (`replayStatus` `skipped`, `replayReason` "no tplog"); the same for
   a log file this process cannot read (another host, a container without the volume). A role
-  that replays declares `TPLOG_DIR` in its `reads`, so Compose and Helm mount the log;
+  that replays declares `TPLOG_DIR` in its `reads`;
 - routes `upd` by subscription: the first `.sub.add` installs the root `upd` as a router, so two
   subscriptions in one process (two TPs, or a chained TP) never see each other's rows. A root
   `upd` the process defined itself is kept for messages no subscription claims, with a
@@ -238,12 +238,12 @@ A component's processes are its `.comp.roles` rows; `stack.sh` starts, stops, re
 scales them with the core's, and `monitor.sh` restarts a dead one. What a row needs for that:
 
 - a `ready` check when listening is not enough (ADDONS.md, Readiness); `stack.sh up` waits for
-  it, Compose and Helm run it as a healthcheck and a readiness probe;
+  it;
 - a `scale` setting and a name ending `_N` for a role that runs N instances; a process that
   joins a running stack registers itself with the process that must know about it (ADDONS.md,
   Registration) rather than being found by a need;
-- a non-q process (a proxy, a Python server) is not a role: the component ships a Compose file
-  that `include`s the rendered project (`components/mcp/compose.yaml`).
+- a non-q process (a proxy, a Python server) is not a role: the component runs it beside the
+  stack (`components/mcp/scripts/mcp.sh`).
 
 Shell scripts a component ships beside its processes are Bash 3.2 (macOS `/bin/bash`): no
 associative arrays. They read the stack's settings with `eval "$(core/scripts/stack.sh env)"`.
@@ -417,7 +417,7 @@ replay and `.u.end`. The rules:
 | Suite | Command | What it proves | Needs |
 | --- | --- | --- | --- |
 | contract | `python3 -m unittest discover -s tests` | manifest fields and semver, requires acyclic, each component resolves with the core, no legacy paths, modules match sources, README title and sections, generated nav; plus `test_lifecycle.py` (scripts never kill another stack) | Python 3, q for `test_resolves` |
-| resolver | `tests/resolver/run.sh`, `negative.sh`, `addons.sh`, `catalog.sh`, `render-check.sh` | resolved stacks against the golden references, every refusal, the add-on fixtures, the generated `needs.q` and cards and the qdoc lint, the rendered Compose and Helm output (ADDONS.md, Tests) | q; docker and helm for the render checks |
+| resolver | `tests/resolver/run.sh`, `negative.sh`, `addons.sh`, `catalog.sh` | resolved stacks against the golden references, every refusal, the add-on fixtures, the generated `needs.q` and cards and the qdoc lint (ADDONS.md, Tests) | q |
 | unit | `q tests/unit/run-unit.q -q` (`-suite name`, `-timeout s`, `-junit path`) | pure functions in `tests/unit/*-test.q` and `components/*/tests/unit/*-test.q`, one child q per suite; see [tests/unit/README.md](tests/unit/README.md) | q |
 | core e2e | `python3 core/tests/run_e2e.py [--keep] [-c list] [-m N] [-x dirs] [--suite path] [--env K=V ...] [--port VAR ...] [--port-range N]` | disposable stack on free ports through the lifecycle scripts: fail-loud configuration, startup, `e2e-test.q` (runs `api-test.q`, `rest-test.q`), shutdown scoping, watchdog flag | q with kx.log, kx.printf, kx.rest; curl |
 | component e2e | `python3 components/<c>/tests/run_e2e.py [--keep]` | the wrapper pattern of §2.8: core + `<c>` + declared dependencies, that component's `e2e-test.q` | as above plus the component's prerequisites (OPERATIONS.md) |
