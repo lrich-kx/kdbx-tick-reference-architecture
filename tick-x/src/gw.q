@@ -57,17 +57,17 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 
 // @desc Return a random handle of an alive RDB (chained) connection, or 0N if none alive
 //
-// @returns        {int}       Live RDB handle, or null
+// @return        {int}       Live RDB handle, or null
 .kxgw.getRDB:{first exec 1?handle from CONNECTIONS where alive, proc like "RDB_*"};
 
 // @desc Return a random handle of an alive IDB connection, or 0N if none alive
 //
-// @returns        {int}       Live IDB handle, or null
+// @return        {int}       Live IDB handle, or null
 .kxgw.getIDB:{first exec 1?handle from CONNECTIONS where alive, proc like "IDB_*"};
 
 // @desc Return a random handle of an alive HDB connection, or 0N if none alive
 //
-// @returns        {int}       Live HDB handle, or null
+// @return        {int}       Live HDB handle, or null
 .kxgw.getHDB:{first exec 1?handle from CONNECTIONS where alive, proc like "HDB_*"};
 
 // @desc Query dispatch entry point — routes opaque `query` to the chosen target(s)
@@ -78,7 +78,7 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 // @param target  {symbol}    `` `rdb`` | `` `idb`` | `` `hdb`` | `` `all`` (rdb + idb + hdb)
 // @param query   {*}         String / parse-tree / 3-list (`all` only)
 //
-// @returns        {*}         Query result, or `` `error`msg!`` dictionary on failure
+// @return        {*}         Query result, or `` `error`msg!`` dictionary on failure
 .kxgw.query:{[target;query]
     $[target=`rdb;
         [h:.kxgw.getRDB[];
