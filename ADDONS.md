@@ -353,8 +353,8 @@ reading no `needs.q`, for the catalog step and the qdoc lint.
 
 `core/scripts/catalog.sh [-check] [add-on-dir ...]` is the catalog step. It saves the contract, then
 `core/scripts/generate.q` reads the qdoc header of every role's script and extension file with a qdoc parser
-(`core/scripts/qdoc.q`: `kx.qdocparser` when it is on the module path, else `kx.ax`; `RA_QDOC=qdocparser` or
-`RA_QDOC=ax` forces one, and the catalog step prints which it used), and of every catalog file and common
+(`core/scripts/qdoc.q`: the pure-q parser when it is on the module path, else `kx.ax`'s qdoc; `RA_QDOC=qdocparser`
+or `RA_QDOC=ax` forces one, and the catalog step prints which module it used), and of every catalog file and common
 file, and writes what they declare to `needs.q` beside each `component.q`:
 `.comp.needs`, the table the resolver reads; `.comp.env`, each of the component's own files that names
 settings with `@env`, with those settings; and `.comp.needsFrom`, the files they came from with an md5 of
@@ -365,6 +365,12 @@ differs. The rows come in role order, each role's script then its extension file
 script's `@needs` as its own; a file's settings are the same whoever loads it, so only the component whose
 directory holds the file records its `@env`. A catalog or common file belongs to no role and may not declare
 `@needs`.
+
+The pure-q parser is `kx.ax.qdoc.parser`, which ships inside kx.ax as a sub-module of qdoc (`ax/qdoc/parser.q`),
+or, where that isn't installed, the standalone `kx.qdocparser`; the first found wins. `kx.ax.qdoc.parser` is in
+review as a draft merge request on ax-modules, where kx.ax's qdoc is maintained:
+https://gitlab.com/kxdev/kdbx/modules/ax-modules/-/merge_requests/25. Until a kx.ax release includes it, an
+installed kx.ax gives the catalog step its qdoc, which reads the same headers, more slowly and with PCRE2.
 
 The resolver never parses: it loads `needs.q` and refuses it when a recorded file is no longer the
 component's, when a header's md5 differs, or when another of its files declares `@needs` (or, in its own
