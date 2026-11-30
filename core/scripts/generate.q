@@ -4,7 +4,7 @@
 //   q core/scripts/generate.q -contract <dir>/contract -what cards -stacks <dir> [-roots s,...] [-extras 1] [-check 1]
 //
 // Reads the tables resolve.q -contract <dir> saves and parses the qdoc header of every role script and extension
-// file with the parser core/scripts/qdoc.q chooses (kx.qdocparser, else kx.ax). -what needs writes, beside each component's component.q, the
+// file with the parser core/scripts/qdoc.q chooses (the pure-q parser, else kx.ax). -what needs writes, beside each component's component.q, the
 // needs.q the resolver loads (core/scripts/needs.q); a component whose files declare no @needs gets none, and an
 // old one is removed. -what cards writes each component's CARD.md and, in the repo, stacks/<s>.md for each root
 // stack and CATALOG.md (core/scripts/cards.q), from the stacks core/scripts/catalog.sh resolved into -stacks:
