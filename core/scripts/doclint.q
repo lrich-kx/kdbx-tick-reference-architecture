@@ -4,7 +4,7 @@
 //
 // Runs at catalog time only (tests/resolver/catalog.sh), on the tables resolve.q -contract <dir> saves; the
 // resolver never loads it, so only the catalog step needs a qdoc parser. It reads comments with the one
-// core/scripts/qdoc.q chooses (kx.qdocparser when it is on the module path, else kx.ax). It checks structure, not
+// core/scripts/qdoc.q chooses (the pure-q parser when it is on the module path, else kx.ax). It checks structure, not
 // prose, for the roles and extension rows of the components named (-components; default, every component in the
 // contract):
 //   0. each of their scripts and extension files has a header: a leading comment block with @kind script or
@@ -166,7 +166,7 @@ system "l ",.lint.here,"/needs.q";                                         // th
   .lint.readme each rd;
 
   if[count .lint.errs; -2 each "doclint: ",/:distinct .lint.errs; exit 1];
-  -1 "PASS doclint (",(string .qd.parser),"): ",(string count files)," files of ",(", " sv string conv),", ",(string count every)," loaded by every process, ",(string count caps)," capabilities, ",(string count rd)," READMEs";
+  -1 "PASS doclint (",(string .qd.module),"): ",(string count files)," files of ",(", " sv string conv),", ",(string count every)," loaded by every process, ",(string count caps)," capabilities, ",(string count rd)," READMEs";
   exit 0};
 
 // a component's README: its first ## heading is .lint.H, whose section holds the .lint.B bullets in order
