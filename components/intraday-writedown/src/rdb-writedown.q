@@ -13,7 +13,7 @@
 // the staged int-partitions and recovers the un-flushed tail from that day's TP log.
 // @param -idbDir {string} the staging directory for the int-partitions and the watermark file
 // @param -idbPort {long} the IDB's port, signalled after each flush
-// @needs idb
+// @needs idb push
 // @param [-idbHost] {string} the IDB's host; localhost when absent
 // @param -flushIntvMin {long} the flush interval in minutes, at least 1: the most data a crash can lose
 // @param [-tplogDir] {string} the TP log directory, from which a re-issued day's un-flushed tail is

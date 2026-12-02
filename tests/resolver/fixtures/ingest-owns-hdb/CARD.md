@@ -18,10 +18,11 @@ The script is core's; its card describes it.
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 | `-hdbDir` | string | the HDB root, which the end-of-day save writes |  |
 | `[-schemaDir]` | string | the schema directories, read only when the tickerplant is unreachable; SCHEMA_DIR when absent |  |
-| `[-role]` | symbol | leader (the default) saves the day and reloads the HDBs; follower clears its memory at end of day unless the tickerplant promotes it; any other value is a component's, whose extension file reassigns .rdb.eod |  |
+| `[-role]` | symbol | leader (the default) asks to save the day, with priority 0; follower clears or holds the day at end of day, with priority 100, unless the tickerplant makes it the leader; any other value is a component's, whose extension file reassigns .rdb.eod, with no priority |  |
+| `[-eodPriority]` | long | the end-of-day priority this RDB announces, in place of its role's |  |
 | `[-noPersist]` | long | 1: no end-of-day save |  |
 
-Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`, `TP_RECONNECT_MS`, `RDB_EOD_PRIORITY`, `RDB_EOD_ACK_TIMEOUT_MS`.
 
 It is in no root stack, and the stack of core, ingest-owns-hdb and what it requires is refused: resolve: instance HDB (core) reads the directory $RA_HOME/app/hdb (HDB_DIR), which no instance in the stack writes; a shared directory needs a writer: add the component whose role writes it, or drop the read
 

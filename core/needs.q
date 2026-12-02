@@ -3,9 +3,9 @@
 .comp.needsFrom:flip `file`hash!flip (
   ("./src/tick.q";"23f5462daa06adf8234eca103055bb7c");
   ("./src/rdb.q";"ce088786f5c2ac6589415b8212ef8d0d");
-  ("./src/hdb.q";"2ed6cf47382b3eae23b864e0a69a9eab");
-  ("./src/fh.q";"593d57a4a5158c1dcba161bb6dd2c983");
-  ("./src/rte.q";"a65b893d8873fda099983390f5cf89f7");
+  ("./src/hdb.q";"9778c8fe7d734389c1311713400e2035");
+  ("./src/fh.q";"2ac1d5cc5f9c29398b315a9cf0643d55");
+  ("./src/rte.q";"f15baa98d192a91d6f928e6fb3a42399");
   ("./src/gw.q";"8cbad109eaf11610877f222d73c1c3f5");
   ("./utils/main.q";"7ad261015782ee9a352514d61d602f9f");
   ("./utils/logging.q";"739738cc364eb5ac9e2d2cb64a0aa641");
@@ -13,13 +13,13 @@
   ("./utils/metrics.q";"3512a334fa177753e12f3a6322ab0d31");
   ("./utils/sub.q";"57104b764671ee148c0eb8b7b430faa5");
   ("./utils/catalog.q";"2419c396099dc0f836806fc168484e05"));
-.comp.needs:flip `role`arg`provides`many`optional`pair`wait!flip (
-  (`RDB;"-tpPort";`tickerplant;0b;0b;0b;1b);
-  (`HDB;"-tpPort";`tickerplant;0b;1b;0b;1b);
-  (`FH;"-tpPort";`tickerplant;0b;0b;0b;1b);
-  (`RTE;"-tpPort";`tickerplant;0b;0b;0b;1b);
-  (`GW;"-rdbPort";`rdb;1b;0b;0b;1b);
-  (`GW;"-hdbPort";`hdb;1b;0b;0b;1b));
+.comp.needs:flip `role`arg`provides`many`optional`pair`wait`flow!flip (
+  (`RDB;"-tpPort";`tickerplant;0b;0b;0b;1b;`pull);
+  (`HDB;"-tpPort";`tickerplant;0b;1b;0b;1b;`register);
+  (`FH;"-tpPort";`tickerplant;0b;0b;0b;1b;`push);
+  (`RTE;"-tpPort";`tickerplant;0b;0b;0b;1b;`both);
+  (`GW;"-rdbPort";`rdb;1b;0b;0b;1b;`pull);
+  (`GW;"-hdbPort";`hdb;1b;0b;0b;1b;`pull));
 .comp.env:flip `file`settings!flip (
   ("./src/tick.q";`RA_HOME`RA_CORE`TPLOG_NAME);
   ("./src/rdb.q";`RA_HOME`RA_CORE`SCHEMA_DIR`TP_RECONNECT_MS`RDB_EOD_PRIORITY`RDB_EOD_ACK_TIMEOUT_MS);

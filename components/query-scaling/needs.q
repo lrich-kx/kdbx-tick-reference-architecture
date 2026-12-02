@@ -3,21 +3,21 @@
 .comp.needsFrom:flip `file`hash!flip (
   ("./src/qr.q";"08a1a6fca0c322524cbda51b0cea9b00");
   ("core/src/rdb.q";"ce088786f5c2ac6589415b8212ef8d0d");
-  ("core/src/hdb.q";"2ed6cf47382b3eae23b864e0a69a9eab");
-  ("./src/qp.q";"3035826575af1af5ae5a6dcade3543dc");
+  ("core/src/hdb.q";"9778c8fe7d734389c1311713400e2035");
+  ("./src/qp.q";"5e50b5b8ccf1c7efc1fb24f99324cfb1");
   ("./src/rest-gw.q";"24dba54e4957068e20ff31fda59ee98f");
-  ("./src/gw-ext.q";"eb420ff319750f6bf27a6bed8d730f0c");
+  ("./src/gw-ext.q";"bf8002df8c792f9d29fb134023f6f2a8");
   ("./src/tp-ext.q";"0516459d26f5b195cbf67fa2382ad725"));
-.comp.needs:flip `role`arg`provides`many`optional`pair`wait!flip (
-  (`RDB_N;"-tpPort";`tickerplant;0b;0b;0b;1b);
-  (`HDB_N;"-tpPort";`tickerplant;0b;1b;0b;1b);
-  (`QP_N;"-qrPort";`router;0b;0b;0b;1b);
-  (`QP_N;"-gwPort";`gateway;0b;0b;0b;1b);
-  (`QP_N;"-rdbPort";`$"rdb-replica";0b;0b;1b;1b);
-  (`QP_N;"-hdbPort";`$"hdb-replica";0b;0b;1b;1b);
-  (`QP_N;"-idbPort";`idb;0b;1b;0b;1b);
-  (`REST_GW_N;"-gwPort";`gateway;0b;0b;0b;1b);
-  (`GW;"-qrPort";`router;0b;0b;0b;1b));
+.comp.needs:flip `role`arg`provides`many`optional`pair`wait`flow!flip (
+  (`RDB_N;"-tpPort";`tickerplant;0b;0b;0b;1b;`pull);
+  (`HDB_N;"-tpPort";`tickerplant;0b;1b;0b;1b;`register);
+  (`QP_N;"-qrPort";`router;0b;0b;0b;1b;`pull);
+  (`QP_N;"-gwPort";`gateway;0b;0b;0b;1b;`push);
+  (`QP_N;"-rdbPort";`$"rdb-replica";0b;0b;1b;1b;`pull);
+  (`QP_N;"-hdbPort";`$"hdb-replica";0b;0b;1b;1b;`pull);
+  (`QP_N;"-idbPort";`idb;0b;1b;0b;1b;`pull);
+  (`REST_GW_N;"-gwPort";`gateway;0b;0b;0b;1b;`pull);
+  (`GW;"-qrPort";`router;0b;0b;0b;1b;`push));
 .comp.env:flip `file`settings!flip (
   ("./src/qr.q";`RA_HOME`RA_CORE`MAX_QUEUE_DEPTH);
   ("./src/qp.q";`RA_HOME`RA_CORE);

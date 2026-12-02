@@ -6,8 +6,8 @@
 // function that reads its source and publishes with neg[TP_H] (".u.upd"; `table; value flip rows).
 // It exits when the tickerplant stays unreachable at start-up or no publisher is defined. Extension
 // files load after the publishers and before the timer starts.
-// @param -tpPort {long} the tickerplant's port
-// @needs tickerplant
+// @param -tpPort {long} the tickerplant's port, which it publishes to
+// @needs tickerplant push
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @param -fhDir {string} the directory of publisher files (.q)
 // @param [-fhTimer] {long} the publish interval in milliseconds; 60000 when absent or unparseable

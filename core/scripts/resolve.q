@@ -58,7 +58,7 @@
 .res.COLS:`roles`needs`extend!(
   `name`script`port`args`provides`expose`scale`writes`reads`ready`env`replace!
     (`;"";`;();`symbol$();`internal;`;`symbol$();`symbol$();();();0b);
-  `role`arg`provides`many`optional`pair`wait!(`;"";`;0b;0b;0b;1b);
+  `role`arg`provides`many`optional`pair`wait`flow!(`;"";`;0b;0b;0b;1b;`pull);
   `role`load`args`env`when`writes`reads`ready`expose!(`;();();();`;`symbol$();`symbol$();();`));
 .res.OV:`ready`expose;
 .res.EXPOSE:`internal`loopback`public;
@@ -223,7 +223,7 @@
       .res.fail at,": nothing in the stack provides ",(string n`provides)," for ",(string me`name),"; add a component that does, or make the flag optional ([",(n`arg),"] on its @param)"];
     if[(not n`many)&1<count m;
       .res.fail at,": ",(string count m)," instances provide ",(string n`provides)," (",(.res.list .res.I[`name] m),") for ",(string me`name),"; give its @param a list type ({long[]}) to take them all"];
-    .res.W,:enlist `name`arg`provides`from!(me`name;n`arg;n`provides;.res.I[`name] m);
+    .res.W,:enlist `name`arg`provides`flow`from!(me`name;n`arg;n`provides;n`flow;.res.I[`name] m);
     if[count m;
       ps:.res.I[`port] m;
       if[any 0=count each ps;.res.fail at,": ",(.res.list .res.I[`name] m where 0=count each ps)," has no port"];
@@ -263,8 +263,10 @@
   ex:(T`name)!T`expose; W:$[count .res.W;.res.W;()];
   ks:distinct (raze .res.I`provides),$[count W;W`provides;`symbol$()];
   {[ex;W;k] pv:.res.I[`name] where k in/: .res.I`provides;
-    nb:$[count W;{(string x`name)," ",x`arg} each W where k=W`provides;()];
-    `capability`providers`neededBy`external`meaning`note!(k;pv;nb;any ex[pv] in `loopback`public;.res.meaning k;.res.replNote k)}[ex;W] each ks};
+    w:$[count W;W where k=W`provides;()];
+    nb:{(string x`name)," ",x`arg} each w;
+    // flow, one per neededBy entry: which way data moves along that need (pull: provider to needer)
+    `capability`providers`neededBy`flow`external`meaning`note!(k;pv;nb;$[count w;w`flow;`symbol$()];any ex[pv] in `loopback`public;.res.meaning k;.res.replNote k)}[ex;W] each ks};
 
 // ---- validation ------------------------------------------------------------------------------------------
 .res.validate:{[res]
@@ -383,7 +385,7 @@
   .res.T:T;
   .res.C:.res.capmap T;
   if[show_;system "c 2000 2000"; $[(enlist "capabilities")~a`show;
-    show {x[`providers]:" " sv string x`providers; x[`neededBy]:", " sv x`neededBy; `capability`external`providers`neededBy`meaning`note#x} each .res.C;
+    show {x[`providers]:" " sv string x`providers; x[`neededBy]:", " sv x`neededBy; x[`flow]:", " sv string x`flow; `capability`external`providers`neededBy`flow`meaning`note#x} each .res.C;
     (enlist "settings")~a`show;
     [ks:.res.decl,`RA_SCALE`S_FLAG`RA_COMPONENTS; show flip `setting`value`source!(ks;`$.res.env each ks;{$[null s:.res.src x;$[count .res.g x;`env;`resolver];s]} each ks)];
     show `name`role`port`expose`from`load`cmd#update cmd:" " sv' cmd from flip T]];

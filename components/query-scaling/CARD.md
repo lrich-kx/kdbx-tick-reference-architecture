@@ -62,7 +62,7 @@ The script is core's; its card describes it.
 | --- | --- | --- | --- |
 | `-hdbDir` | string | the HDB root |  |
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
-| `[-tpPort]` | long | the tickerplant to register with for end-of-day reloads; the HDB registers again when that connection drops | `tickerplant` (optional) |
+| `[-tpPort]` | long | the tickerplant to register with for end-of-day reloads; the HDB registers again when that connection drops | `tickerplant` (optional, register: control only, no data) |
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 
 Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
@@ -83,7 +83,7 @@ The query worker. It holds one connection to a peer of each tier it is given a -
 | --- | --- | --- | --- |
 | `-qrPort` | long | the router's port | `router` |
 | `[-qrHost]` | string | the router's host; localhost when absent |  |
-| `-gwPort` | long | the gateway's port, for results | `gateway` |
+| `-gwPort` | long | the gateway's port, for results | `gateway` (push: data flows to the provider) |
 | `[-gwHost]` | string | the gateway's host; localhost when absent |  |
 | `-rdbPort` | long | the port of this worker's RDB | `rdb-replica` (its own, by index (pair)) |
 | `[-rdbHost]` | string | its host; localhost when absent |  |
@@ -132,7 +132,7 @@ Replaces the gateway's synchronous dispatch (.kxgw.dispatch) with a deferred one
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
-| `-qrPort` | long | the router's port | `router` |
+| `-qrPort` | long | the router's port, which it hands each request to | `router` (push: data flows to the provider) |
 | `[-qrHost]` | string | the router's host; localhost when absent |  |
 | `[-reqTimeout]` | string | the request timeout, in seconds ("45") or as a timespan ("0D00:00:45"); 60 seconds when absent |  |
 

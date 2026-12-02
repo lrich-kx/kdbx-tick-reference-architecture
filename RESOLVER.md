@@ -66,6 +66,14 @@ the code in its extension file. So a need is an `@needs` line right below the `@
 and it can't drift from the code that reads the flag. There is no contract override for a need: a stack that
 needs a flag wired differently uses another script or an extension.
 
+A need records who depends on whom, not which way data moves, and the direction belongs to the needer, not
+the capability: `tickerplant` is pulled by the RDB, pushed to by the FH, and both by the RTE. So the
+direction goes on the `@needs` line too. With no word the flow is `pull`, from the provider to the needer, which
+most needs are, so only the exceptions carry one: `push` (the FH's `-tpPort`, a query worker's results to the gateway, the writedown RDB's reload
+signal to the IDB), `both` (the RTE's `-tpPort`), or `register` for a control edge that carries no data (an
+HDB's `-tpPort`, doc-ingest reading `.u.hdbList`). Disk flows are not needs: `writes` and `reads` show them.
+`stack.json` carries each need's flow beside its `neededBy` entry, for drawing the stack.
+
 The resolver doesn't parse qdoc. The catalog step (`core/scripts/catalog.sh`) parses the headers with
 the pure-q parser, `kx.ax.qdoc.parser` or `kx.qdocparser` (or `kx.ax`'s qdoc, when neither is on the module path) and writes `needs.q`, the table the resolver always read, with an md5 of each header it came
 from; the resolver refuses a stale one. Wiring changes show in review as a diff of `needs.q`. The reading is
