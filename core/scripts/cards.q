@@ -34,7 +34,9 @@
 .card.param:{[nd;l] w:.needs.words l; ty:$[(1<count w)&"{"~first w 1;w 1;""];
   n:select from nd where arg~\:(first w) except "[]";
   (first w;-1_1_ty;" " sv (1+0<count ty)_w;$[count n;.card.need first n;""])};
+.card.FLOW:`push`both`register!("push: data flows to the provider";"both: data flows both ways";"register: control only, no data");
 .card.need:{[n] m:("optional";"every provider";"its own, by index (pair)";"no wait") where (n`optional;n`many;n`pair;not n`wait);
+  if[(n`flow) in key .card.FLOW;m,:enlist .card.FLOW n`flow];
   (.card.c string n`provides),$[count m;" (",(", " sv m),")";""]};
 .card.params:{[ps] $[count ps;.card.table[("Flag";"Type";"Meaning";"Needs")] {(.card.c x 0;x 1;x 2;x 3)} each ps;()]};
 // a capability's meaning: the @capability in the header of a file of a role that provides it, as the parser reads

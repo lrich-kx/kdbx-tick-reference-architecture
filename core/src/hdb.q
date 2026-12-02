@@ -9,7 +9,7 @@
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
 // @param [-tpPort] {long} the tickerplant to register with for end-of-day reloads; the HDB registers
 // again when that connection drops
-// @needs tickerplant
+// @needs tickerplant register
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @env RA_HOME the repo root, where the script finds core/utils/main.q
 // @env RA_CORE the core's directory, when it is not $RA_HOME/core

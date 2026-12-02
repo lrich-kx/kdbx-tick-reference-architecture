@@ -9,8 +9,11 @@
 //   - core/scripts/doclint.q, the same way, to lint the @needs and @env;
 //   - core/scripts/resolve.q, which never parses: it loads a component's needs.q and checks it is current
 //     (.needs.stale), reading each file's header only to hash it.
-// The grammar (ADDONS.md, Script qdoc): `@needs <capability> [pair] [nowait]` directly below the @param of
-// the flag it fills; `[-flag]` on the @param makes the need optional, a `{type[]}` takes every provider.
+// The grammar (ADDONS.md, Script qdoc): `@needs <capability> [pair] [nowait] [pull|push|both|register]` directly
+// below the @param of the flag it fills; `[-flag]` on the @param makes the need optional, a `{type[]}` takes
+// every provider. The flow word says which way data moves along the need: pull (the default when there is
+// none), from the provider to the needer; push, from the needer to the provider; both; register, a control
+// edge that carries no data.
 // `@env <SETTING> <meaning>` names a setting the file reads from the environment (or that something it loads
 // reads, such as q itself or a Python library); an instance's environment is the settings its files name.
 
@@ -27,23 +30,25 @@
 .needs.words:{x where 0<count each x:" " vs trim x};
 .needs.val:{" " sv trim each $[10h=type x;enlist x;x]};                    // a tag's lines, joined
 .needs.MOD:("pair";"nowait");
+.needs.FLOW:("pull";"push";"both";"register");                           // a need's flow; pull when none is written
 // row i of a header's tags, an @needs -> (a need, or ::; an error, or "")
 .needs.one:{[ty;v;i]
   w:.needs.words v i; at:"@needs ",trim v i;
   if[(i=0)|not ty[i-1]=`$"@param"; :(::;at,": no @param directly above it, so it fills no flag; put it right below the flag's @param")];
   p:.needs.words v i-1; fl:first p;
   if[not "-"=first fl except "[";:(::;at,": the @param above it (",fl,") is not a flag")];
-  if[0=count w;:(::;"@needs under @param ",fl,": it names no capability; write @needs <capability> [pair] [nowait]")];
-  if[count b:(1_w) except .needs.MOD;:(::;at,": unknown word ",(first b),"; after the capability come only pair and nowait")];
+  if[0=count w;:(::;"@needs under @param ",fl,": it names no capability; write @needs <capability> [pair] [nowait] [pull|push|both|register]")];
+  if[count b:(1_w) except .needs.MOD,.needs.FLOW;:(::;at,": unknown word ",(first b),"; after the capability come only pair, nowait and one of pull, push, both, register")];
+  if[1<count f:(1_w) inter .needs.FLOW;:(::;at,": two flows (",(" and " sv f),"); a need has one of pull, push, both, register (none is pull)")];
   many:$[1<count p;"[]}"~-3#p 1;0b];
-  (`arg`provides`many`optional`pair`wait!(fl except "[]";`$first w;many;"["=first fl;any (1_w)~\:"pair";not any (1_w)~\:"nowait");"")};
-// a header's tag table -> (needs: arg provides many optional pair wait; errors)
+  (`arg`provides`many`optional`pair`wait`flow!(fl except "[]";`$first w;many;"["=first fl;any (1_w)~\:"pair";not any (1_w)~\:"nowait";$[count f;`$first f;`pull]);"")};
+// a header's tag table -> (needs: arg provides many optional pair wait flow; errors)
 .needs.fromTags:{[t]
   if[not 98h=type t;:(.needs.empty;())];
   ty:t`tagType; v:.needs.val each t`lines;
   r:.needs.one[ty;v] each where ty=`$"@needs";
   ((.needs.empty),$[count k:where not (::)~/:r[;0];r[k;0];()];r[where 0<count each r[;1];1])};
-.needs.empty:([] arg:(); provides:`symbol$(); many:`boolean$(); optional:`boolean$(); pair:`boolean$(); wait:`boolean$());
+.needs.empty:([] arg:(); provides:`symbol$(); many:`boolean$(); optional:`boolean$(); pair:`boolean$(); wait:`boolean$(); flow:`symbol$());
 // a header's tag table -> (the settings its @env lines name, in order; errors)
 .needs.envOf:{[t]
   if[not 98h=type t;:(`symbol$();())];
@@ -88,7 +93,7 @@
   f:{[home;w;p] `role`file`ok`why!(`;.needs.abs[home;p];0b;w)}[home];
   s:(f["it is a catalog file, loaded by every process"] each cat),f["it is a common file, loaded by every process"] each com;
   $[count s;s;([] role:`symbol$(); file:(); ok:`boolean$(); why:())]};
-// what a component's files declare -> `needs (role arg provides many optional pair wait file), `env (file
+// what a component's files declare -> `needs (role arg provides many optional pair wait flow file), `env (file
 // settings: each file that names settings with @env), `from (file hash: each file needs.q records, with its
 // header's hash) and `errors (each a file's path and a problem)
 .needs.build:{[header;home;dir;S]
@@ -100,7 +105,7 @@
   // (a file that is also some role's own script or extension file is that role's, so its @needs stand)
   bad:bad where not bad in exec file from S where ok;
   e,:{[S;f] (f;"it declares @needs, but ",(first exec why from S where file~\:f, not ok),"; give the role its own script, or an extension row with neither")}[S] each bad;
-  n:$[count n;`role`arg`provides`many`optional`pair`wait`file#n;([] role:`symbol$(); arg:(); provides:`symbol$(); many:`boolean$(); optional:`boolean$(); pair:`boolean$(); wait:`boolean$(); file:())];
+  n:$[count n;`role`arg`provides`many`optional`pair`wait`flow`file#n;([] role:`symbol$(); arg:(); provides:`symbol$(); many:`boolean$(); optional:`boolean$(); pair:`boolean$(); wait:`boolean$(); flow:`symbol$(); file:())];
   own:.needs.own[home;dir] each fs;
   ef:fs where own&0<count each (value P)@\:`env;
   ev:([] file:rc each ef; settings:{[P;f] P[f]`env}[P] each ef);
@@ -121,9 +126,9 @@
   hd:("// ",(string c),"'s needs.q: generated by core/scripts/catalog.sh from the @needs and @env in the qdoc headers below.";
       "// Do not edit: edit an @needs or @env, then run core/scripts/catalog.sh",$[dir like "$RA_HOME*";"";" <its directory>"],". The resolver refuses a stale one.");
   fr:{"(",(.needs.str x`file),";",(.needs.str x`hash),")"} each F;
-  nr:{"(",(";" sv (.needs.sym x`role;.needs.str x`arg;.needs.sym x`provides;.needs.bool x`many;.needs.bool x`optional;.needs.bool x`pair;.needs.bool x`wait)),")"} each N;
+  nr:{"(",(";" sv (.needs.sym x`role;.needs.str x`arg;.needs.sym x`provides;.needs.bool x`many;.needs.bool x`optional;.needs.bool x`pair;.needs.bool x`wait;.needs.sym x`flow)),")"} each N;
   er:{"(",(.needs.str x`file),";",(.needs.syms x`settings),")"} each E;
-  hd,.needs.tab[".comp.needsFrom";`file`hash;fr],.needs.tab[".comp.needs";`role`arg`provides`many`optional`pair`wait;nr],
+  hd,.needs.tab[".comp.needsFrom";`file`hash;fr],.needs.tab[".comp.needs";`role`arg`provides`many`optional`pair`wait`flow;nr],
     $[count er;.needs.tab[".comp.env";`file`settings;er];()]};
 
 // ---- the resolver's check ----------------------------------------------------------------------------------------

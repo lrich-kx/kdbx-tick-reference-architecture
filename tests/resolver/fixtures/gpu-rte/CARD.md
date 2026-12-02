@@ -14,12 +14,12 @@ The script is core's; its card describes it.
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
-| `-tpPort` | long | the tickerplant's port | `tickerplant` |
+| `-tpPort` | long | the tickerplant's port, which it subscribes to and publishes back to | `tickerplant` (both: data flows both ways) |
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
 | `[-enrichFile]` | string | a q file of enrichments, loaded before the raw/final pairing; RTE_ENRICH_FILE when absent |  |
 
-Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`, `RTE_ENRICH_FILE`.
+Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`, `RTE_ENRICH_FILE`, `TP_RECONNECT_MS`.
 
 In `own:gpu-rte` (core, pu-rte and what it requires; no root stack has it), `RTE_GPU` runs:
 

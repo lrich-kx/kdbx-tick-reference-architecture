@@ -87,6 +87,7 @@ take their defaults.
 | `{long[]}` | Many: every provider's port, in stack order. `{long}` takes exactly one |
 | `pair` | Only the match with my index (a scaled worker and its partner) |
 | `nowait` | Start without waiting for the matches. By default an instance starts after them |
+| `pull`, `push`, `both`, `register` | The need's flow: which way data moves along it. `pull`, the default when none is written, from the provider to the needer (an RDB's `-tpPort`); `push` from the needer to the provider (an FH's `-tpPort`); `both` (an RTE's); `register` for a control edge that carries no data (an HDB's `-tpPort`, for end-of-day reloads). At most one |
 
 **A file names the settings it reads.** A file that reads a setting with `getenv` says so with an `@env`
 line in its header, beside the `@param`s. A container gets only the settings its files name, so a setting a
@@ -350,8 +351,10 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
   has `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
   `settings provides writes reads mounts ready resources placement` when set (`settings`: the names of the stack's
   settings it reads, whose values are in `env`). Renderers read only this.
-  `capabilities` is the capability map, one entry per capability: `capability providers neededBy external
-  meaning note`. `neededBy` is `INSTANCE -flag`; `external` is true when an exposed (loopback or public)
+  `capabilities` is the capability map, one entry per capability: `capability providers neededBy flow
+  external meaning note`. `neededBy` is `INSTANCE -flag`; `flow`, one per `neededBy` entry, is that need's
+  flow: `pull` (data from the provider to the needer, the default), `push`, `both` or `register`;
+  `external` is true when an exposed (loopback or public)
   instance provides it; `meaning` is the `@capability` in a providing role's file, read from its header in
   plain q; `note` says where a replacement changed the provider (intraday-writedown's `RDB` no longer
   provides `rdb`, so `CHAINED_RDB` does). `-show capabilities` prints the same.
@@ -418,7 +421,7 @@ stays in the contract, so a header has no usage line and doesn't say who connect
 | `@name` | The file's path in the repo (an add-on outside it: its path in the add-on): qdoc attaches a block to the next definition, so the name is explicit |
 | `@fileoverview` | What the role does, seen from outside; on an extension file, what the extension adds to the role |
 | `@param -flag {type} meaning` | One per flag the file reads; `[-flag]` when it is optional, `{type[]}` for a list |
-| `@needs <capability> [pair] [nowait]` | Directly below the `@param` of a flag that providers' ports fill (see [the page you need](#the-page-you-need)) |
+| `@needs <capability> [pair] [nowait] [pull\|push\|both\|register]` | Directly below the `@param` of a flag that providers' ports fill (see [the page you need](#the-page-you-need)); a flow word, `pull` when none is written (see the table there). The lint refuses any other word, and two flows |
 | `@capability <name> <meaning>` | What a capability the role provides means, written once in the repo |
 | `@env <SETTING> <meaning>` | A setting the file reads from the environment, or that something it loads reads (q's `SSL_*`, a Python library's variables). Also in the headers of catalog files and core's common files, which have no `@kind`. No default: that is the setting's `.comp.defaults` |
 | `@see` | A file in the repo, or a q name |

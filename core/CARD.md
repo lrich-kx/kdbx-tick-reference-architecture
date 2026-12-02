@@ -68,7 +68,7 @@ The historical database. It mounts the partitioned database under -hdbDir, creat
 | --- | --- | --- | --- |
 | `-hdbDir` | string | the HDB root |  |
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
-| `[-tpPort]` | long | the tickerplant to register with for end-of-day reloads; the HDB registers again when that connection drops | `tickerplant` (optional) |
+| `[-tpPort]` | long | the tickerplant to register with for end-of-day reloads; the HDB registers again when that connection drops | `tickerplant` (optional, register: control only, no data) |
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 
 Reads the settings `RA_HOME`, `RA_CORE`, `SCHEMA_DIR`.
@@ -87,7 +87,7 @@ The feedhandler. It connects to the tickerplant and, on every timer tick, runs e
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
-| `-tpPort` | long | the tickerplant's port | `tickerplant` |
+| `-tpPort` | long | the tickerplant's port, which it publishes to | `tickerplant` (push: data flows to the provider) |
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 | `-fhDir` | string | the directory of publisher files (.q) |  |
 | `[-fhTimer]` | long | the publish interval in milliseconds; 60000 when absent or unparseable |  |
@@ -108,7 +108,7 @@ The real-time engine. It subscribes to tables on the tickerplant, enriches each 
 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
-| `-tpPort` | long | the tickerplant's port | `tickerplant` |
+| `-tpPort` | long | the tickerplant's port, which it subscribes to and publishes back to | `tickerplant` (both: data flows both ways) |
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
 | `[-enrichFile]` | string | a q file of enrichments, loaded before the raw/final pairing; RTE_ENRICH_FILE when absent |  |

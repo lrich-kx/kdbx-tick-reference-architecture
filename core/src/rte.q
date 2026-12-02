@@ -11,8 +11,8 @@
 // with .rte.upd as its handler and replay `none. The RTE republishes what it enriches, so replaying the
 // day's log would publish every enriched row twice; raw rows published while it is away are never
 // enriched (OPERATIONS.md, "Known limits").
-// @param -tpPort {long} the tickerplant's port
-// @needs tickerplant
+// @param -tpPort {long} the tickerplant's port, which it subscribes to and publishes back to
+// @needs tickerplant both
 // @param [-tpHost] {string} the tickerplant's host; localhost when absent
 // @param [-schemaDir] {string} the schema directories; SCHEMA_DIR when absent
 // @param [-enrichFile] {string} a q file of enrichments, loaded before the raw/final pairing;

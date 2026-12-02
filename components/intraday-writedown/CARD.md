@@ -85,7 +85,7 @@ Adds the writedown role (-role writedown) to the RDB: it subscribes and replays 
 | Flag | Type | Meaning | Needs |
 | --- | --- | --- | --- |
 | `-idbDir` | string | the staging directory for the int-partitions and the watermark file |  |
-| `-idbPort` | long | the IDB's port, signalled after each flush | `idb` |
+| `-idbPort` | long | the IDB's port, signalled after each flush | `idb` (push: data flows to the provider) |
 | `[-idbHost]` | string | the IDB's host; localhost when absent |  |
 | `-flushIntvMin` | long | the flush interval in minutes, at least 1: the most data a crash can lose |  |
 | `[-tplogDir]` | string | the TP log directory, from which a re-issued day's un-flushed tail is recovered; without it that tail is lost |  |

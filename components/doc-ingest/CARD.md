@@ -24,7 +24,7 @@ The document ingest listener. It answers NVIDIA's .rag.* q-IPC protocol for an e
 | --- | --- | --- | --- |
 | `-hdbDir` | string | the HDB root the partitions are written to; HDB_DIR when absent |  |
 | `[-schemaDir]` | string | the schema directories; SCHEMA_DIR when absent |  |
-| `[-tpPort]` | long | the tickerplant whose registered HDBs (.u.hdbList) are refreshed after a write; without it, the HDB on HDB_PORT | `tickerplant` (optional) |
+| `[-tpPort]` | long | the tickerplant whose registered HDBs (.u.hdbList) are refreshed after a write; without it, the HDB on HDB_PORT | `tickerplant` (optional, register: control only, no data) |
 | `[-tpHost]` | string | the tickerplant's host; localhost when absent |  |
 | `-gwPort` | long | the gateway's port, for searches; GW_PORT when absent | `gateway` |
 | `[-gwHost]` | string | the gateway's host; localhost when absent |  |

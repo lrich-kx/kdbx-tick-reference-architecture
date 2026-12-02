@@ -10,7 +10,7 @@
 // @needs router
 // @param [-qrHost] {string} the router's host; localhost when absent
 // @param -gwPort {long} the gateway's port, for results
-// @needs gateway
+// @needs gateway push
 // @param [-gwHost] {string} the gateway's host; localhost when absent
 // @param -rdbPort {long} the port of this worker's RDB
 // @needs rdb-replica pair

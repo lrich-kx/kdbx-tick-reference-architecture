@@ -3,6 +3,6 @@
 .comp.needsFrom:flip `file`hash!flip (
   ("./ca.q";"a852b6bf1786c10093781891914c4848");
   ("./cb.q";"8a8a21a406fd6b6744d84511acb21ace"));
-.comp.needs:flip `role`arg`provides`many`optional`pair`wait!flip (
-  (`CA;"-bPort";`cb;0b;0b;0b;1b);
-  (`CB;"-aPort";`ca;0b;0b;0b;1b));
+.comp.needs:flip `role`arg`provides`many`optional`pair`wait`flow!flip (
+  (`CA;"-bPort";`cb;0b;0b;0b;1b;`pull);
+  (`CB;"-aPort";`ca;0b;0b;0b;1b;`pull));

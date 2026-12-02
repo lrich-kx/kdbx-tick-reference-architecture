@@ -6,8 +6,8 @@
 // blocks. Requests not answered within -reqTimeout fail with a timeout, and losing the router fails
 // every request in flight. q-IPC clients and the REST adapters share this path. Every reply passes through
 // .kxgw.resume, and .kxgw.submit sends a request without suspending, for clients that are not sync.
-// @param -qrPort {long} the router's port
-// @needs router
+// @param -qrPort {long} the router's port, which it hands each request to
+// @needs router push
 // @param [-qrHost] {string} the router's host; localhost when absent
 // @param [-reqTimeout] {string} the request timeout, in seconds ("45") or as a timespan
 // ("0D00:00:45"); 60 seconds when absent

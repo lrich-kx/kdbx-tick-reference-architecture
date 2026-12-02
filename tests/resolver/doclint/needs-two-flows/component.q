@@ -1,0 +1,5 @@
+// A role whose script's qdoc doclint checks: tests/resolver/catalog.sh, case needs-two-flows.
+.comp.name:`$"lint-needs-two-flows"; .comp.core:"2.0.0";
+.comp.defaults:(enlist `WIDGET_PORT)!enlist "5091";
+.comp.roles:flip `name`script`port`args`provides!flip enlist
+  (`WIDGET; .comp.dir,"/widget.q"; `WIDGET_PORT; ("-widgetDir";"/tmp/w"); enlist `widget);

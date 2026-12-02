@@ -3,13 +3,13 @@
 .comp.needsFrom:flip `file`hash!flip (
   ("./src/idb.q";"5a804ed7970642b36a40b8fd7bad5ad9");
   ("core/src/rdb.q";"ce088786f5c2ac6589415b8212ef8d0d");
-  ("./src/rdb-writedown.q";"9509aa3b89f7d86a296c76cd1887fee6");
+  ("./src/rdb-writedown.q";"b54ec60be1e2545287525e0e1c61d112");
   ("./src/gw-ext.q";"1313225741b23fec83e872cc44c85390"));
-.comp.needs:flip `role`arg`provides`many`optional`pair`wait!flip (
-  (`RDB;"-tpPort";`tickerplant;0b;0b;0b;1b);
-  (`CHAINED_RDB;"-tpPort";`tickerplant;0b;0b;0b;1b);
-  (`RDB;"-idbPort";`idb;0b;0b;0b;1b);
-  (`GW;"-idbPort";`idb;0b;0b;0b;1b));
+.comp.needs:flip `role`arg`provides`many`optional`pair`wait`flow!flip (
+  (`RDB;"-tpPort";`tickerplant;0b;0b;0b;1b;`pull);
+  (`CHAINED_RDB;"-tpPort";`tickerplant;0b;0b;0b;1b;`pull);
+  (`RDB;"-idbPort";`idb;0b;0b;0b;1b;`push);
+  (`GW;"-idbPort";`idb;0b;0b;0b;1b;`pull));
 .comp.env:flip `file`settings!flip (
   ("./src/idb.q";`RA_HOME`RA_CORE`SCHEMA_DIR);
   ("./src/rdb-writedown.q";enlist `TPLOG_NAME));

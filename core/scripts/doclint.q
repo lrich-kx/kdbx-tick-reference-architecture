@@ -20,8 +20,9 @@
 //   5. each component's README.md opens with the section ## In a stack: its first ## heading, holding the
 //      bullets - **Purpose:**, - **External capabilities:** and - **Qualities:**, in that order, each with
 //      text. A component in the repo must have a README; an add-on's is checked when it has one.
-//   6. every @needs sits directly below the @param of the flag it fills, and is well formed (core/scripts/needs.q
-//      reads it, as the catalog step does to generate needs.q);
+//   6. every @needs sits directly below the @param of the flag it fills, and is well formed: after the capability
+//      only pair, nowait and at most one flow word (pull, push, both, register); core/scripts/needs.q reads it, as the
+//      catalog step does to generate needs.q;
 //   7. every capability an @needs names is provided by some role in the contract;
 //   8. in each of their scripts, extension files, catalog files and core's common files that calls getenv, every
 //      setting the code names (`NAME, a name some .comp.defaults declares, or RA_SCALE, S_FLAG, RA_COMPONENTS)

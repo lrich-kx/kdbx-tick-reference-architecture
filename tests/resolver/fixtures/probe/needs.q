@@ -2,5 +2,5 @@
 // Do not edit: edit an @needs or @env, then run core/scripts/catalog.sh <its directory>. The resolver refuses a stale one.
 .comp.needsFrom:flip `file`hash!flip enlist
   ("./probe.q";"fcced56df0f53c004bb863ba65d72fac");
-.comp.needs:flip `role`arg`provides`many`optional`pair`wait!flip enlist
-  (`PROBE;"-gwPort";`gateway;0b;0b;0b;1b);
+.comp.needs:flip `role`arg`provides`many`optional`pair`wait`flow!flip enlist
+  (`PROBE;"-gwPort";`gateway;0b;0b;0b;1b;`pull);
