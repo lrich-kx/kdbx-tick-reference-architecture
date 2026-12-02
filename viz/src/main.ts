@@ -2,11 +2,12 @@ import './style.css';
 import { buildGraph, type Graph } from './model';
 import { layout } from './layout';
 import { CARD_W, buildView, cardHeight, touchedBy, type View } from './view';
-import { highlight, render, select, shortName } from './render';
+import { highlight, render, select, shortName, type Extras } from './render';
+import { deployView, refusalMarks } from './deploy';
 import { cardIdOf, cardPanel, emptyPanel, h, linkPanel, type PanelCtx } from './panel';
 import { codePanel } from './code';
-import { pickSource, type Sources } from './source';
-import type { Instance, StackJson } from './types';
+import { pickSource, type Info, type Sources } from './source';
+import type { Instance, Refusal, StackJson, Units } from './types';
 import { filesOf } from './panel';
 
 const source = pickSource();
@@ -30,8 +31,14 @@ const code = h('section', { class: 'code', hidden: '' });
 app.append(h('header', {}, h('div', { class: 'brand' }, 'KDB-X STACKS · STACK VISUALIZER'), tabs), title, tools,
   h('main', {}, h('div', { class: 'stage' }, canvas, legend), panel), code);
 
-interface State { name: string; stack: StackJson; graph: Graph; view: View; expanded: Set<string>; focus: string | null; sources: Sources | null; }
+interface State {
+  name: string; stack: StackJson; graph: Graph; view: View; expanded: Set<string>; focus: string | null; sources: Sources | null;
+  targets: string[]; mode: string;                     // 'stack', or a deployment target
+  deploy: { stack: StackJson; units: Units } | null;   // the target's own resolve and render
+  refusal: Refusal | null;
+}
 let st: State | null = null;
+let info: Info | null = null;           // set when viz.sh serves the page
 
 const setPanel = (n: HTMLElement) => panel.replaceChildren(n);
 const filesFor = (i: Instance) => st?.sources?.instances[i.name] ?? filesOf(i);
@@ -39,7 +46,7 @@ const filesFor = (i: Instance) => st?.sources?.instances[i.name] ?? filesOf(i);
 function ctx(): PanelCtx {
   const s = st!;
   return {
-    stack: s.stack, view: s.view,
+    stack: s.deploy?.stack ?? s.stack, view: s.view, units: s.deploy?.units,
     selectLink: id => { const l = s.view.links.find(x => x.id === id); if (l) { select(svg, id); setPanel(linkPanel(l, ctx())); } },
     selectCard: id => { const c = s.view.cards.find(x => x.id === id); if (c) { select(svg, id); setPanel(cardPanel(c, ctx(), filesFor)); } },
     toggleGroup: role => {
@@ -66,16 +73,45 @@ async function showCode(path: string, from: string) {
 
 async function draw() {
   const s = st!;
+  const extras: Extras = {};
+  s.graph = buildGraph(s.deploy?.stack ?? s.stack);
   s.view = buildView(s.graph, { expanded: s.expanded });
+  if (s.deploy) {
+    const d = deployView(s.view, s.deploy.units);
+    s.view = d.view;
+    extras.frame = d.frame;
+  }
+  if (s.refusal) {
+    const m = refusalMarks(s.view, s.refusal);
+    extras.marked = new Set([...m.cards, ...m.links]);
+    m.dangling.forEach((d, k) => {
+      const id = `missing:${k}`;
+      s.view.cards.push({ id, kind: 'missing', title: d.label.split(' needs ').pop() ?? d.label, subtitle: s.refusal!.message, rows: [], provenance: [] });
+      s.view.links.push({ id: `missing-link:${k}`, kind: 'missing', source: id, target: d.from, flows: [], arrowAtSource: false, arrowAtTarget: true, edges: [] });
+      extras.marked!.add(id); extras.marked!.add(`missing-link:${k}`);
+    });
+  }
   const placed = await layout(
     s.view.cards.map(c => ({ id: c.id, width: CARD_W, height: cardHeight(c) })),
-    s.view.links.map(l => ({ id: l.id, source: l.source, target: l.target })));
+    s.view.links.map(l => ({ id: l.id, source: l.source, target: l.target })),
+    { top: extras.frame ? 48 : 24 });
   render(svg, s.view, placed, {
     onCard: c => { select(svg, c.id); setPanel(cardPanel(c, ctx(), filesFor)); },
     onLink: l => { select(svg, l.id); setPanel(linkPanel(l, ctx())); },
     onBackground: () => { select(svg, null); setPanel(emptyPanel()); },
-  });
+  }, extras);
   highlight(svg, s.focus ? touchedBy(s.view, s.focus) : null);
+}
+
+async function setMode(mode: string) {
+  const s = st!;
+  s.mode = mode;
+  s.deploy = mode === 'stack' ? null : await source.deployment(s.name, mode);
+  tools.querySelectorAll<HTMLButtonElement>('.view-switch button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  const u = new URL(location.href); mode === 'stack' ? u.searchParams.delete('view') : u.searchParams.set('view', mode);
+  history.replaceState(null, '', u);
+  setPanel(emptyPanel());
+  await draw();
 }
 
 function drawTools(s: State) {
@@ -92,33 +128,65 @@ function drawTools(s: State) {
     (all as HTMLButtonElement).textContent = allOpen ? 'Expand all scaled roles' : 'Collapse all scaled roles';
     draw();
   };
-  tools.replaceChildren(sel, all);
+  const views = s.targets.length ? h('div', { class: 'view-switch', role: 'group', 'aria-label': 'View' },
+    ...['stack', ...s.targets].map(m => {
+      const b = h('button', { type: 'button', 'data-mode': m, class: m === s.mode ? 'active' : '' }, m === 'stack' ? 'Stack' : m);
+      b.onclick = () => setMode(m);
+      return b;
+    })) : '';
+  tools.replaceChildren(views, sel, all, ...(info ? [composer(info)] : []));
+}
+
+/** viz.sh only: toggle components and re-resolve. Add-ons given with -x stay attached. */
+function composer(i: Info) {
+  const box = h('fieldset', { class: 'composer' }, h('legend', {}, 'Components'));
+  const extra = new Set(i.available.filter(a => !i.components.includes(a) && i.extra.some(d => d.endsWith(`/${a}`) || d.endsWith(a))));
+  for (const c of i.available) {
+    const fixed = extra.has(c);
+    const cb = h('input', { type: 'checkbox', value: c, ...(i.components.includes(c) || fixed ? { checked: '' } : {}), ...(fixed ? { disabled: '' } : {}) }) as HTMLInputElement;
+    cb.onchange = async () => {
+      const chosen = [...box.querySelectorAll<HTMLInputElement>('input:checked:not(:disabled)')].map(x => x.value);
+      box.classList.add('busy');
+      try { await source.resolve(chosen); } catch { /* a refusal: the page shows it */ }
+      info = await source.info();
+      box.classList.remove('busy');
+      await show('local');
+    };
+    box.append(h('label', { title: fixed ? 'attached with -x' : '' }, cb, ` ${c}`));
+  }
+  return box;
 }
 
 async function show(name: string) {
-  history.replaceState(null, '', `?stack=${encodeURIComponent(name)}`);
+  history.replaceState(null, '', `?stack=${encodeURIComponent(name)}${new URLSearchParams(location.search).get('view') ? `&view=${new URLSearchParams(location.search).get('view')}` : ''}`);
   tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.stack === name));
   setPanel(emptyPanel());
   code.hidden = true;
   const got = await source.load(name);
-  if (got.kind === 'refused') {
+  const refusal = got.kind === 'refused' ? got.refusal : null;
+  if (got.kind === 'refused' && !(refusal && refusal.stack.instances.length)) {
     st = null;
-    title.replaceChildren(h('h1', {}, name), h('p', { class: 'refused' }, 'The resolver refuses this stack: ', h('code', {}, got.message.trim())));
+    title.replaceChildren(h('h1', {}, name), h('div', { class: 'refusal-box' }, 'The resolver refuses this stack: ', h('code', {}, got.message.trim())));
     tools.replaceChildren();
     svg.replaceChildren();
     return;
   }
-  const s = got.stack;
+  const s = got.kind === 'stack' ? got.stack : refusal!.stack;
   title.replaceChildren(h('h1', {}, name),
-    h('p', {}, `Components: core${s.components.length ? ', ' + s.components.join(', ') : ''} · ${s.instances.length} instances`));
-  st = { name, stack: s, graph: buildGraph(s), view: { cards: [], links: [] }, expanded: new Set(), focus: null, sources: null };
+    h('p', {}, `Components: core${s.components.length ? ', ' + s.components.join(', ') : ''} · ${s.instances.length} instances`),
+    ...(refusal ? [h('div', { class: 'refusal-box' }, h('strong', {}, `Refused (${refusal.kind}). `), h('code', {}, refusal.message), h('p', { class: 'muted' }, 'Drawn from the rows the resolver resolved before it refused; what it refused is marked in red.'))] : []));
+  const targets = refusal ? [] : await source.targets(name);
+  st = { name, stack: s, graph: buildGraph(s), view: { cards: [], links: [] }, expanded: new Set(), focus: null, sources: null,
+         targets, mode: 'stack', deploy: null, refusal };
   const mine = st;
   source.sources(name).then(x => { mine.sources = x; });
   drawTools(st);
-  await draw();
+  const want = new URLSearchParams(location.search).get('view');
+  if (want && targets.includes(want)) await setMode(want); else await draw();
 }
 
 (async () => {
+  info = await source.info();
   const names = await source.list();
   tabs.replaceChildren(...names.map(n => {
     const b = h('button', { 'data-stack': n }, n);

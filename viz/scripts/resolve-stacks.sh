@@ -24,6 +24,7 @@ for s in $STACKS; do
   msg=$(resolve_one "$s" "$d" 2>&1)
   if [ -f "$d/stack.json" ]; then
     rm -f "$d/stack.tsv" "$d/stack.env" "$d/stack.modules"
+    "$Q" "$RA_HOME/viz/scripts/sources.q" -in "$d" -out "$d/sources.json" -q < /dev/null || echo "resolve-stacks: $s: sources.json failed" >&2
     echo "resolve-stacks: $s"
   else
     printf '%s\n' "$msg" > "$d/refused.txt"; echo "resolve-stacks: $s refused"
@@ -31,3 +32,5 @@ for s in $STACKS; do
   list="$list${list:+,}\"$s\""
 done
 echo "[$list]" > "$OUT/index.json"
+# the deployment view: each stack rendered for every target
+"$RA_HOME/viz/scripts/render-stacks.sh" "$OUT"

@@ -17,7 +17,7 @@ export interface Placed {
 
 const elk = new ELK();
 
-export async function layout(nodes: LNode[], edges: LEdge[]): Promise<Placed> {
+export async function layout(nodes: LNode[], edges: LEdge[], opts: { top?: number } = {}): Promise<Placed> {
   const graph: ElkNode = {
     id: 'root',
     layoutOptions: {
@@ -30,7 +30,7 @@ export async function layout(nodes: LNode[], edges: LEdge[]): Promise<Placed> {
       'elk.layered.spacing.nodeNodeBetweenLayers': '64',
       'elk.spacing.edgeNode': '18',
       'elk.spacing.edgeEdge': '12',
-      'elk.padding': '[top=24,left=24,bottom=24,right=24]',
+      'elk.padding': `[top=${opts.top ?? 24},left=24,bottom=24,right=24]`,
     },
     children: nodes.map(n => ({ id: n.id, width: n.width, height: n.height })),
     edges: edges.map(e => ({ id: e.id, sources: [e.source], targets: [e.target] }) as ElkExtendedEdge),

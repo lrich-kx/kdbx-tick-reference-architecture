@@ -49,3 +49,40 @@ export interface StackJson {
   modules: string[];
   extras: string[];
 }
+
+/** render.q's units.json (ADDONS.md, Outputs): what a renderer made of each instance and shared directory. */
+export interface Unit {
+  instance: string;
+  unit: string;
+  kind: string;            // service, Deployment, unit, program
+  group?: string;
+  image?: string;
+  ports: number[];
+  expose: Expose;
+  serviceType?: string;
+  replicas?: number;
+}
+export interface Volume {
+  name: string;
+  setting: string;
+  path: string;
+  kind: 'named' | 'pvc' | 'host' | string;
+  writers: string[];
+  readers: string[];
+  claim?: string;
+  accessMode?: string;
+  storageClass?: string;
+  size?: string;
+}
+export interface Units { target: string; project: string; units: Unit[]; volumes: Volume[]; }
+
+/** The resolver's refusal.json (ADDONS.md, Outputs). */
+export interface Refusal {
+  kind: string;
+  message: string;
+  instances?: string[];
+  setting?: string;
+  capability?: string;
+  flag?: string;
+  stack: StackJson;
+}

@@ -21,11 +21,13 @@ interface CardBase {
 export interface InstanceCard extends CardBase { kind: 'instance'; expose: Instance['expose']; instance: Instance; }
 export interface GroupCard extends CardBase { kind: 'group'; role: string; expose: Instance['expose']; members: string[]; instances: Instance[]; }
 export interface DirCard extends CardBase { kind: 'dir'; dir: Dir; }
-export type Card = InstanceCard | GroupCard | DirCard;
+/** What a refused stack lacks: the provider of an unmet need. */
+export interface MissingCard extends CardBase { kind: 'missing'; }
+export type Card = InstanceCard | GroupCard | DirCard | MissingCard;
 
 export interface Link {
   id: string;
-  kind: 'need' | 'write' | 'read';
+  kind: 'need' | 'write' | 'read' | 'missing';
   source: string;               // layout direction: where data leaves
   target: string;               // where data arrives
   flows: Flow[];

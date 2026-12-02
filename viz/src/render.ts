@@ -25,7 +25,7 @@ const pathOf = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y
 export const shortName = (c: string) => (c.includes('-') ? c.split('-').map(w => w[0]).join('') : c);
 
 function markers(defs: SVGDefsElement) {
-  for (const f of ['pull', 'push', 'both', 'mixed', 'write', 'read']) {
+  for (const f of ['pull', 'push', 'both', 'mixed', 'write', 'read', 'missing']) {
     const m = el('marker', { id: `arrow-${f}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
     m.append(el('path', { d: 'M0,0 L10,5 L0,10 z', class: `arrowhead flow-${f}` }));
     defs.append(m);
@@ -51,14 +51,22 @@ function rows(g: SVGGElement, c: Card, width: number, top: number) {
     const y = top + 22 * i;
     g.append(el('rect', { class: 'row-box', x: 8, y, width: width - 16, height: 18, rx: 2 }));
     g.append(el('text', { class: 'row-label', x: 14, y: y + 12.5 }, r.label.toUpperCase()));
-    g.append(el('text', { class: 'row-value', x: width - 14, y: y + 12.5, 'text-anchor': 'end' }, r.value));
+    const room = Math.floor((width - 28 - (r.label.length * 5.8 + 10)) / 6.4);   // mono 10.5px ~ 6.4px a character
+    const v = r.value.length > room ? `…${r.value.slice(r.value.length - room + 1)}` : r.value;
+    const t = el('text', { class: 'row-value', x: width - 14, y: y + 12.5, 'text-anchor': 'end' }, v);
+    if (v !== r.value) t.append(el('title', {}, r.value));
+    g.append(t);
   });
 }
 
 function drawCard(c: Card, box: Box, h: Handlers): SVGGElement {
   const g = el('g', { class: `card card-${c.kind}${'expose' in c ? ` expose-${c.expose}` : ''}`, transform: `translate(${box.x},${box.y})`, 'data-id': c.id, tabindex: 0 });
   g.append(el('title', {}, c.kind === 'group' ? `${c.title}: click to expand` : c.title));
-  if (c.kind === 'dir') {
+  if (c.kind === 'missing') {
+    g.append(el('rect', { class: 'missing-body', width: box.width, height: box.height, rx: 3 }));
+    g.append(el('text', { class: 'missing-title', x: 10, y: 20 }, c.title));
+    g.append(el('text', { class: 'missing-subtitle', x: 10, y: 34 }, 'NOTHING PROVIDES IT'));
+  } else if (c.kind === 'dir') {
     const w = box.width, hh = box.height, ry = 7;
     g.append(el('path', { class: 'dir-body', d: `M0,${ry} A${w / 2},${ry} 0 0 0 ${w},${ry} L${w},${hh - ry} A${w / 2},${ry} 0 0 1 0,${hh - ry} Z` }));
     g.append(el('ellipse', { class: 'dir-top', cx: w / 2, cy: ry, rx: w / 2, ry }));
@@ -104,7 +112,9 @@ function drawLink(l: Link, pts: Point[], h: Handlers): SVGGElement {
   return g;
 }
 
-export function render(svg: SVGSVGElement, view: View, placed: Placed, h: Handlers) {
+export interface Extras { frame?: { label: string }; marked?: Set<string>; }
+
+export function render(svg: SVGSVGElement, view: View, placed: Placed, h: Handlers, extras: Extras = {}) {
   svg.replaceChildren();
   svg.setAttribute('viewBox', `0 0 ${Math.max(placed.width, CARD_W)} ${placed.height}`);
   svg.setAttribute('width', String(placed.width));
@@ -113,7 +123,14 @@ export function render(svg: SVGSVGElement, view: View, placed: Placed, h: Handle
   const links = el('g', { class: 'links' }), cards = el('g', { class: 'cards' });
   for (const l of view.links) { const pts = placed.edges.get(l.id); if (pts) links.append(drawLink(l, pts, h)); }
   for (const c of view.cards) { const b = placed.nodes.get(c.id); if (b) cards.append(drawCard(c, b, h)); }
+  if (extras.frame) {
+    const f = el('g', { class: 'frame' });
+    f.append(el('rect', { x: 6, y: 6, width: placed.width - 12, height: placed.height - 12, rx: 6 }));
+    f.append(el('text', { x: 18, y: 26 }, extras.frame.label.toUpperCase()));
+    svg.append(f);
+  }
   svg.append(links, cards);
+  if (extras.marked) svg.querySelectorAll<SVGGElement>('[data-id]').forEach(e => e.classList.toggle('refused', extras.marked!.has(e.dataset.id!)));
   svg.onclick = () => h.onBackground();
 }
 

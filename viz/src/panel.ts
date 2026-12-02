@@ -1,7 +1,7 @@
 // The side panel: what is selected, in words.
 
 import type { Card, Link, View } from './view';
-import type { Instance, StackJson } from './types';
+import type { Instance, StackJson, Units } from './types';
 import type { NeedEdge } from './model';
 
 export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) => {
@@ -26,6 +26,7 @@ export interface PanelCtx {
   selectCard(id: string): void;
   toggleGroup(role: string): void;
   openFile(path: string, from: string): void;
+  units?: Units;            // in the deployment view: what the renderer made of each instance
 }
 
 const button = (label: string, onClick: () => void, cls = 'linkish') => {
@@ -89,6 +90,7 @@ function instanceBody(i: Instance, ctx: PanelCtx, files: string[]) {
     h('ul', { class: 'prov-list' }, ...i.from.map((c, k) =>
       h('li', {}, `${MARK_WORDS[k === 0 ? (i.replaces ? 'replaced' : 'added') : 'extended']} `, h('strong', {}, c),
         k === 0 && i.replaces ? ` (replacing ${i.replaces}'s ${i.role})` : ''))),
+    ...unitSection(i, ctx),
     h('h3', {}, 'Command line'),
     commandLine(i, ctx),
     h('h3', {}, 'Files, in load order'),
@@ -102,13 +104,26 @@ function instanceBody(i: Instance, ctx: PanelCtx, files: string[]) {
   ];
 }
 
+function unitSection(i: Instance, ctx: PanelCtx) {
+  const u = ctx.units?.units.find(x => x.instance === i.name);
+  if (!u) return [];
+  const rows: [string, string][] = [['kind', u.kind], ['name', u.unit]];
+  if (u.group) rows.push(['group', u.group]);
+  if (u.image) rows.push(['image', u.image]);
+  rows.push(['ports', u.ports.length ? u.ports.join(', ') : 'none published']);
+  if (u.serviceType) rows.push(['Service type', u.serviceType]);
+  if (u.replicas !== undefined) rows.push(['replicas', String(u.replicas)]);
+  return [h('h3', {}, `${ctx.units!.target} unit`), h('table', { class: 'settings' }, ...rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))];
+}
+
 export function cardPanel(c: Card, ctx: PanelCtx, filesFor: (i: Instance) => string[] = filesOf): HTMLElement {
   if (c.kind === 'dir') {
     const d = c.dir;
     const list = (xs: string[]) => xs.length ? h('ul', {}, ...xs.map(x => h('li', {}, button(x, () => ctx.selectCard(cardIdOf(ctx.view, x)))))) : h('p', { class: 'muted' }, 'None.');
     return h('div', { class: 'panel-body' },
-      h('h2', {}, d.settings[0]),
-      h('p', { class: 'panel-sub' }, `shared directory · ${relHome(d.path)}`),
+      h('h2', {}, c.title),
+      h('p', { class: 'panel-sub' }, `${c.subtitle} · ${relHome(d.path)}`),
+      h('table', { class: 'settings' }, ...c.rows.map(r => h('tr', {}, h('th', {}, r.label), h('td', {}, r.value)))),
       d.settings.length > 1 ? h('p', {}, `Also named by ${d.settings.slice(1).join(', ')}.`) : '',
       h('h3', {}, 'Writers'), list(d.writers),
       h('h3', {}, 'Readers'), list(d.readers));
@@ -123,6 +138,9 @@ export function cardPanel(c: Card, ctx: PanelCtx, filesFor: (i: Instance) => str
       h('ul', {}, ...c.instances.map(i => h('li', {}, h('code', {}, i.name), ` port ${i.token}`))),
       h('p', { class: 'muted' }, `What follows is ${first.name}'s; the others differ only in their ports and pairs.`),
       ...instanceBody(first, ctx, filesFor(first)));
+  }
+  if (c.kind === 'missing') {
+    return h('div', { class: 'panel-body' }, h('h2', {}, c.title), h('p', { class: 'refused' }, c.subtitle));
   }
   const i = c.instance;
   const scaled = i.index !== undefined && i.role.endsWith('_N');

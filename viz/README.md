@@ -9,17 +9,49 @@ composes, starts or stops anything.
   from the needer to the provider, `both` both ways, and `register` (dotted) no data. Arrowheads point where
   data arrives. Clicking an edge lists each need on it with its flag and the capability's meaning.
 - Which provider fills a need is read from the needer's command line: the port after the need's flag.
+- **Shared directories** are drums, with solid edges from their writers and dashed edges to their readers.
+- **Scaled roles** (`HDB_N`, `QP_N`) are one stacked card that expands to its instances.
+- **Provenance**: each card has a badge per component that added it, replaced an earlier component's role of that
+  name (`replaces` in stack.json), or extended it. The highlight menu dims everything a component did not touch.
+- **Panels**: an instance's command line (each flag linked to its edge), its files in load order, the settings it
+  reads and its readiness check; a file opens in the code panel, its source beside its own qdoc.
+- **Deployment view**: Compose, Helm, systemd or supervisord, as `render.q` rendered the stack (its `units.json`):
+  each instance in its unit, each shared directory as its volume, what is published, framed by the project, release
+  or target.
+- **Refusals**: a stack the resolver refuses is drawn from its `refusal.json`, the rows resolved before the refusal,
+  with what it refused marked in red (the writers of one directory, or an unmet need as a dangling edge).
 
 ## Running it
 
 Needs Node 20 or later and a q with the qdoc parser on its module path.
 
 ```bash
-Q=~/.kx/bin/q viz/scripts/resolve-stacks.sh     # resolve every root stack into viz/public/stacks/
+Q=~/.kx/bin/q viz/scripts/resolve-stacks.sh     # resolve and render every root stack into viz/public/stacks/
 npm --prefix viz install
 npm --prefix viz run dev                        # http://localhost:5173/?stack=iw
 npm --prefix viz test                           # the model's tests, against the resolved root stacks
 npm --prefix viz run build                      # a static site in viz/dist
 ```
 
-A stack the resolver refuses is shown with the resolver's message.
+`resolve-stacks.sh` writes, per root stack, `stack.json` (or `refused.txt` and `refusal.json`), `sources.json`
+(`scripts/sources.q`: each instance's files and their parsed qdoc) and `deploy/<target>/` (`scripts/render-stacks.sh`:
+the stack resolved for the target's host mode, and `render.q`'s `units.json`).
+
+## Seeing your own stack
+
+```bash
+viz/viz.sh -c intraday-writedown [-x <addon-dir>[,...]] [-scale N] [-port 5180] [-e envfile] [-o outdir]
+```
+
+Resolves the stack you name (stack.sh's flags; `-c ''` is core alone) and serves the app with it at
+http://localhost:5180/, building `viz/dist` first when it is missing and npm is on PATH. The stack appears as `local`,
+and the Components box re-resolves it when you tick a component; add-ons given with `-x` stay attached. It writes only
+under its output directory, starts no stack process, opens no handle to any instance, and listens on 127.0.0.1 only.
+
+## Tests
+
+```bash
+npm --prefix viz test                           # the model, view and deployment tests (after resolve-stacks.sh)
+q viz/scripts/sources-test.q                    # the sources bundle, on iw
+viz/scripts/viz-sh-test.sh                      # viz.sh end to end
+```

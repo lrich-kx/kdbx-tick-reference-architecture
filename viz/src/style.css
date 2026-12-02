@@ -153,3 +153,23 @@ ol.source li.def { background: var(--gold-soft); }
 .qdoc ul { padding-left: 18px; }
 .qdoc li { margin: 6px 0; }
 .qdoc .need { margin: 4px 0; padding: 3px 8px; font-size: 12px; }
+
+/* deployment frame, refusals */
+.frame rect { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 8 5; }
+.frame text { fill: var(--muted); font: 800 11px var(--font); letter-spacing: .08em; }
+.view-switch { display: inline-flex; border: 1px solid var(--ink); }
+.view-switch button { font: 700 11px var(--font); letter-spacing: .05em; text-transform: uppercase; background: var(--paper); color: var(--ink); border: 0; border-right: 1px solid var(--ink); padding: 6px 10px; cursor: pointer; }
+.view-switch button:last-child { border-right: 0; }
+.view-switch button.active { background: var(--head); color: var(--gold); }
+.missing-body { fill: var(--paper); stroke: var(--refused); stroke-width: 2; stroke-dasharray: 6 4; }
+.missing-title { fill: var(--refused); font: 800 12px var(--mono); }
+.missing-subtitle { fill: var(--refused); font: 700 8.5px var(--font); letter-spacing: .08em; }
+.link.link-missing .link-line { stroke: var(--refused); stroke-width: 2; stroke-dasharray: 5 4; }
+.arrowhead.flow-missing { fill: var(--refused); }
+.card.refused .card-body, .card.refused .dir-body { stroke: var(--refused); stroke-width: 3; }
+.link.refused .link-line { stroke: var(--refused) !important; stroke-width: 3.5; }
+.refusal-box { border-left: 4px solid var(--refused); background: var(--row); padding: 8px 12px; margin-top: 8px; max-width: 110ch; }
+.refusal-box code { white-space: pre-wrap; }
+.composer { display: flex; flex-wrap: wrap; gap: 4px 12px; border: 1px solid var(--line); padding: 4px 10px 6px; margin: 0; font-size: 12px; }
+.composer legend { font: 700 11px var(--font); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.composer.busy { opacity: .5; pointer-events: none; }
