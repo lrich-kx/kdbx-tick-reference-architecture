@@ -18,7 +18,7 @@ comps=""; extra=""; scale=""; port=5180; envfile=""; out=""; mode=serve
 while [ $# -gt 0 ]; do
   case $1 in
     -c) comps=${2-}; shift 2 ;;
-    -x) extra=""; IFS=, read -ra xs <<< "${2-}"
+    -x) IFS=, read -ra xs <<< "${2-}"
         for x in "${xs[@]+"${xs[@]}"}"; do [ -n "$x" ] || continue; [ -f "$(abs "$x")/component.q" ] || { echo "viz.sh: no component.q in $x" >&2; exit 1; }
           extra="$extra${extra:+,}$(abs "$x")"; done; shift 2 ;;
     -scale) scale=${2-}; shift 2 ;;
@@ -80,7 +80,6 @@ for x in "${xs[@]+"${xs[@]}"}"; do
 done
 
 resolve_local "$comps"; echo "viz: $([ -f "$out/stacks/local/stack.json" ] && echo resolved || echo "refused (see the page)")  [$out]" >&2
-export VIZ_OUT="$out" VIZ_EXTRA="$extra" VIZ_SCALE="$scale" VIZ_SH="$VIZ/viz.sh" VIZ_COMPONENTS="$comps" VIZ_AVAILABLE="$avail" VIZ_EXTRA_NAMES="$xnames" VIZ_DIST="$VIZ/dist" \
-       VIZ_ENVFILE="$envfile" Q
+export VIZ_OUT="$out" VIZ_EXTRA="$extra" VIZ_SCALE="$scale" VIZ_SH="$VIZ/viz.sh" VIZ_COMPONENTS="$comps" VIZ_AVAILABLE="$avail" VIZ_EXTRA_NAMES="$xnames" VIZ_DIST="$VIZ/dist" Q
 echo "viz: http://localhost:$port/" >&2
 exec "$Q" "$VIZ/scripts/serve.q" -p "127.0.0.1:$port" < /dev/null

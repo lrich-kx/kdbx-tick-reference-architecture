@@ -361,12 +361,13 @@
       res:$[`res in key `.res;.res.res;n#enlist `cmd`wait`env`from`load`settings`writes`reads`code!(();`symbol$();(`symbol$())!();`symbol$();();`symbol$();();();())];
       if[not `ob in key `.res;.res.ob:.res.OV!(count .res.OV)#enlist n#0N];
       T:.res.mkT[res;til n]; .res.C:@[.res.capmap;T;{()}]; .res.stackJson T};();
-    {[e] -2 "stackerr ",e; "{\"instances\":[],\"env\":{},\"capabilities\":[],\"components\":[]}"}];
+    {[e] "{\"instances\":[],\"env\":{},\"capabilities\":[],\"components\":[]}"}];
   f:{[k;v] ",\"",k,"\":",.j.j v};
   j:"{\"kind\":",(.j.j string k),",\"message\":",.j.j x;
   j,:raze {[f;m;k] $[k in key m;f[string k;string m k];""]}[f;m] each `instances`setting`capability`flag;
   j,:",\"stack\":",st,"}";
-  .[{system "mkdir -p \"",x,"\""; .res.wr[x,"/refusal.json";enlist y]};(.res.out;j);{[e] -2 "refusal.json: ",e}]};
+  .[{system "mkdir -p \"",x,"\""; system "rm -f \"",x,"/stack.json\" \"",x,"/stack.tsv\" \"",x,"/stack.env\"";   // a refused stack leaves no stack
+      .res.wr[x,"/refusal.json";enlist y]};(.res.out;j);{[e] -2 "refusal.json: ",e}]};
 
 .res.main:{[]
   a:.Q.opt .z.x; show_:`show in key a;

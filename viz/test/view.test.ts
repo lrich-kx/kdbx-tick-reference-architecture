@@ -77,4 +77,12 @@ describe('provenance', () => {
     expect([...t].filter(id => !id.includes(':')).sort())
       .toEqual(['CHAINED_RDB', 'GW', 'IDB', 'RDB', 'TP']);
   });
+  it('keeps an extended instance\'s core needs out of the component\'s highlight', () => {
+    const v = buildView(buildGraph(load('qs2')));
+    const t = touchedBy(v, 'query-scaling');
+    const gwRdb = linkBetween(v, 'GW', 'RDB')!;
+    expect(t.has('GW')).toBe(true);
+    expect(t.has(gwRdb.id)).toBe(false);
+    expect(v.links.filter(l => l.kind === 'need' && t.has(l.id)).length).toBeGreaterThan(0);
+  });
 });

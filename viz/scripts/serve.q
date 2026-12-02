@@ -5,15 +5,17 @@
 //   VIZ_COMPONENTS the components now resolved (comma list), VIZ_AVAILABLE every attachable one, VIZ_EXTRA the -x dirs
 //   VIZ_SH         viz.sh, which re-resolves `local` for /api/resolve
 //
-// GET only. Serves files under those two roots and the two /api routes; no listings, no `..`, no symlink out of
-// a root. Writes nothing itself (viz.sh --resolve writes under VIZ_OUT). Answers no q IPC call.
+// GET only, and only to a request whose Host is this machine's loopback (no page elsewhere can reach it through
+// a rebound name). Serves files under those two roots and the two /api routes; no listings, no `..` (a symlink
+// under a root is followed: both roots are written by viz.sh and the build). Writes nothing itself (viz.sh --resolve writes under VIZ_OUT). Answers no q IPC call.
 
 .viz.env:{$[count r:getenv x;r;""]};
 .viz.dist:.viz.env`VIZ_DIST; .viz.out:.viz.env`VIZ_OUT;
-.viz.comps:{x where 0<count each x} "," vs .viz.env`VIZ_COMPONENTS;
-.viz.avail:{x where 0<count each x} "," vs .viz.env`VIZ_AVAILABLE;
-.viz.xnames:{x where 0<count each x} "," vs .viz.env`VIZ_EXTRA_NAMES;
-.viz.extra:{x where 0<count each x} "," vs .viz.env`VIZ_EXTRA;
+.viz.list:{x where 0<count each x} "," vs;     // a comma list, empty items dropped
+.viz.comps:.viz.list .viz.env`VIZ_COMPONENTS;
+.viz.avail:.viz.list .viz.env`VIZ_AVAILABLE;
+.viz.xnames:.viz.list .viz.env`VIZ_EXTRA_NAMES;
+.viz.extra:.viz.list .viz.env`VIZ_EXTRA;
 
 .viz.types:(".html";".js";".mjs";".css";".json";".svg";".txt";".woff2";".woff";".png";".ico";".map";".md")!
   ("text/html; charset=utf-8";"text/javascript; charset=utf-8";"text/javascript; charset=utf-8";"text/css; charset=utf-8";
@@ -55,7 +57,7 @@
 
 // re-resolve `local` with the components named; viz.sh --resolve writes OUT/stacks/local/ (stack.json, or refused.txt)
 .viz.resolve:{[cs]
-  names:{x where 0<count each x} "," vs cs;
+  names:.viz.list cs;
   if[not all .viz.okname each names;:.viz.text["400 Bad Request";"bad component name\n"]];
   if[count bad:names where not names in .viz.avail;
     :.viz.text["400 Bad Request";"not an attachable component: ",(", " sv bad),"\n"]];
@@ -66,7 +68,12 @@
   $[count key hsym`$rf;.viz.text["409 Conflict";"c"$read1 hsym`$rf];
     .viz.reply["200 OK";"application/json; charset=utf-8";"{\"ok\":true}"]]};
 
+// a Host header naming the loopback: 127.0.0.1, localhost or [::1], with or without a port
+.viz.local:{[hd] h:$[`Host in key hd;hd`Host;`host in key hd;hd`host;""]; h:$[h like "[[]*";(1+h?"]")#h;(h?":")#h];
+  h in ("127.0.0.1";"localhost";"[::1]")};
+
 .z.ph:{[x]
+  if[not .viz.local x 1;:.viz.text["403 Forbidden";"loopback Host only\n"]];
   u:"/",first x; i:first u?"?"; path:i#u; q:(i+1)_u;
   r:.[{[path;q]
     if[path~"/api/info.json";:.viz.reply["200 OK";"application/json; charset=utf-8";.viz.info[]]];

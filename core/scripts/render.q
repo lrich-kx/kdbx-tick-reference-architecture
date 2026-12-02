@@ -329,7 +329,7 @@ renderSupervisord:{
 //   volumes: one per shared directory: name, setting, path, kind (named, pvc, host), writers, readers, and on Helm
 //   claim, accessMode, storageClass, size (the chart's defaults from render/helm/values.yaml; values.json sets none).
 // Helm's chart renders no Ingress, so there is no `ingress` key.
-chartDefault:{[k] f:(first system "dirname ",string .z.f),"/render/helm/values.yaml"; if[()~key hsym `$f;:""];
+chartDefault:{[k] f:string .z.f; f:($[any f="/";(last where f="/")#f;"."]),"/render/helm/values.yaml"; if[()~key hsym `$f;:""];
   l:read0 hsym `$f; m:l where l like k,":*"; if[0=count m;:""];
   v:trim first "#" vs trim (1+(first m)?":")_first m; ssr[v;"\"";""]};
 unitOfRow:{[r]

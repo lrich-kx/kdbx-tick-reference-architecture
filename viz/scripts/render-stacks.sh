@@ -6,18 +6,13 @@
 set -u
 RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; export RA_HOME
 OUT="${1:-$RA_HOME/viz/public/stacks}"
-Q="${Q:-$HOME/.kx/bin/q}"
+Q="${Q:-$HOME/.kx-modules/bin/q}"
 . "$RA_HOME/tests/resolver/stacks.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 # render_one STACK TARGET MODE DEST — in a subshell, with the stack's scale knobs
 render_one() (
-  unset RA_SCALE VECTOR_HDB_COUNT CUVS_HDB_COUNT
-  case $1 in
-    qs2|iw-qs2)    export RA_SCALE=2 ;;
-    iw-qs3-dm)     export RA_SCALE=3 VECTOR_HDB_COUNT=2 ;;
-    iw-qs3-dm-gpu) export RA_SCALE=3 VECTOR_HDB_COUNT=2 CUVS_HDB_COUNT=1 ;;
-  esac
+  stack_env "$1" service            # the scale knobs, and no private directories: the resolver's defaults are drawn
   r="$tmp/$1-$2"; rm -rf "$r"; mkdir -p "$r/resolved" "$r/rendered"
   "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$r/resolved" -components "$(stack_components "$1")" -hostMode "$3" < /dev/null > /dev/null 2>&1 || exit 1
   "$Q" "$RA_HOME/core/scripts/render.q" -in "$r/resolved" -target "$2" -out "$r/rendered" < /dev/null > /dev/null 2>&1 || exit 1

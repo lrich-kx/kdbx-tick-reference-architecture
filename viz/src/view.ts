@@ -157,17 +157,17 @@ export const flowClass = (l: Pick<Link, 'kind' | 'flows'>) =>
  *  needs comes from a card the component touched and the component is among that card's provenance. */
 export function touchedBy(v: View, component: string): Set<string> {
   const t = new Set<string>();
+  const added = new Set<string>();
   for (const c of v.cards) {
+    const is = c.kind === 'instance' ? [c.instance] : c.kind === 'group' ? c.instances : [];
+    for (const i of is) if (i.from[0] === component) added.add(i.name);
     if (c.provenance.some(p => p.component === component)) t.add(c.id);
     if (c.kind === 'group' && c.instances.some(i => i.from.includes(component))) t.add(c.id);
   }
   for (const l of v.links) {
-    if (l.kind === 'need' && (t.has(l.source) || t.has(l.target))) {
-      const needers = new Set(l.edges.flatMap(e => e.needs.map(n => n.needer)));
-      const touched = v.cards.filter(c => t.has(c.id)).some(c =>
-        c.kind === 'instance' ? needers.has(c.instance.name) : c.kind === 'group' ? c.members.some(m => needers.has(m)) : false);
-      if (touched) t.add(l.id);
-    }
+    // a need is the component's when the component added (or replaced) either end: extending an instance does not
+    // make its other needs the component's (query-scaling extends the GW, not the GW's core -rdbPort need)
+    if (l.kind === 'need' && l.edges.some(e => e.needs.some(n => added.has(n.needer) || added.has(n.provider)))) t.add(l.id);
     if ((l.kind === 'write' || l.kind === 'read') && (t.has(l.source) || t.has(l.target))) { t.add(l.id); t.add(l.dir!.id); }
   }
   return t;
