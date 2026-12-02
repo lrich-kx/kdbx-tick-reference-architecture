@@ -11,8 +11,9 @@ composes, starts or stops anything.
 - Which provider fills a need is read from the needer's command line: the port after the need's flag.
 - **Shared directories** are drums, with solid edges from their writers and dashed edges to their readers.
 - **Scaled roles** (`HDB_N`, `QP_N`) are one stacked card that expands to its instances.
-- **Provenance**: each card has a badge per component that added it, replaced an earlier component's role of that
-  name (`replaces` in stack.json), or extended it. The highlight menu dims everything a component did not touch.
+- **Provenance**: a card has a badge per component that added it (gold), replaced an earlier component's role of
+  that name (magenta, `replaces` in stack.json) or extended it (outlined `+`). What core adds carries no badge, so a
+  badge always marks something a component changed. The highlight menu dims everything a component did not touch.
 - **Panels**: an instance's command line (each flag linked to its edge), its files in load order, the settings it
   reads and its readiness check; a file opens in the code panel, its source beside its own qdoc.
 - **Deployment view**: Compose, Helm, systemd or supervisord, as `render.q` rendered the stack (its `units.json`):

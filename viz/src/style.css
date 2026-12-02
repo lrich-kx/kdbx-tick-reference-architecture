@@ -15,6 +15,7 @@
   --mixed: #7a4fc2;
   --write: #b8891a;
   --refused: #c0392b;
+  --replace: #a8327a;   /* a replaced role: its own hue, apart from the card head's dark and gold and the flows */
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -22,13 +23,13 @@
   :root:not([data-theme="light"]) {
     --bg: #141413; --paper: #1e1d1b; --ink: #ece9e1; --muted: #a29d91; --line: #3a3833;
     --head: #0b0b0a; --row: #24231f; --gold-soft: #3b3220;
-    --pull: #6aa0ff; --push: #f0954f; --both: #3cc1bd; --register: #77736a; --mixed: #a885ea;
+    --pull: #6aa0ff; --push: #f0954f; --both: #3cc1bd; --register: #77736a; --mixed: #a885ea; --replace: #e07bb8;
   }
 }
 :root[data-theme="dark"] {
   --bg: #141413; --paper: #1e1d1b; --ink: #ece9e1; --muted: #a29d91; --line: #3a3833;
   --head: #0b0b0a; --row: #24231f; --gold-soft: #3b3220;
-  --pull: #6aa0ff; --push: #f0954f; --both: #3cc1bd; --register: #77736a; --mixed: #a885ea;
+  --pull: #6aa0ff; --push: #f0954f; --both: #3cc1bd; --register: #77736a; --mixed: #a885ea; --replace: #e07bb8;
 }
 
 * { box-sizing: border-box; }
@@ -126,11 +127,11 @@ table.settings td { font-family: var(--mono); color: var(--muted); word-break: b
 .prov text { fill: var(--head); font: 800 8.5px var(--font); letter-spacing: .03em; }
 .prov-extended rect { fill: none; }
 .prov-extended text { fill: var(--ink); }
-.prov-replaced rect { fill: var(--head); stroke: var(--gold); }
-.prov-replaced text { fill: var(--gold); }
+.prov-replaced rect { fill: var(--replace); stroke: var(--replace); }
+.prov-replaced text { fill: #fff; }
 .chip { display: inline-block; font: 800 10px var(--font); padding: 0 6px; border-radius: 7px; margin-right: 5px; border: 1px solid var(--gold); }
 .chip-added { background: var(--gold); color: var(--head); }
-.chip-replaced { background: var(--head); color: var(--gold); }
+.chip-replaced { background: var(--replace); border-color: var(--replace); color: #fff; }
 .chip-extended { color: var(--ink); }
 
 .link.link-write .link-line { stroke: var(--write); stroke-width: 2; }

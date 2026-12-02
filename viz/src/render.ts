@@ -2,7 +2,7 @@
 // Shared directories are drawn as drums, scaled roles as a stack of cards.
 
 import type { Placed, Point } from './layout';
-import { CARD_W, type Card, type Link, type Provenance, type View, flowClass } from './view';
+import { CARD_W, type Card, type Link, type Provenance, type View, badgesFor, flowClass } from './view';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, text?: string) => {
@@ -90,7 +90,8 @@ function drawCard(c: Card, box: Box, h: Handlers): SVGGElement {
       gg.append(el('text', { class: 'badge-expose-text', x: box.width - 33, y: 20, 'text-anchor': 'middle' }, c.expose.toUpperCase()));
     }
     let y = 40;
-    if (c.provenance.length) { badges(gg, c.provenance, y); y += 18; }
+    const b = badgesFor(c.provenance);
+    if (b.length) { badges(gg, b, y); y += 18; }
     rows(gg, c, box.width, y);
     g.append(gg);
   }

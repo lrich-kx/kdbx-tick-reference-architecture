@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { buildGraph } from '../src/model';
-import { buildView, provenance, touchedBy } from '../src/view';
+import { badgesFor, buildView, provenance, touchedBy } from '../src/view';
 import type { StackJson } from '../src/types';
 
 const load = (s: string): StackJson =>
@@ -84,5 +84,18 @@ describe('provenance', () => {
     expect(t.has('GW')).toBe(true);
     expect(t.has(gwRdb.id)).toBe(false);
     expect(v.links.filter(l => l.kind === 'need' && t.has(l.id)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('badges', () => {
+  it('draws none for what core added, so a badge always means a component changed something', () => {
+    expect(badgesFor([{ component: 'core', mark: 'added' }])).toEqual([]);
+    expect(badgesFor([{ component: 'core', mark: 'added' }, { component: 'intraday-writedown', mark: 'extended' }]))
+      .toEqual([{ component: 'intraday-writedown', mark: 'extended' }]);
+    expect(badgesFor([{ component: 'intraday-writedown', mark: 'replaced' }])).toHaveLength(1);
+  });
+  it('leaves the core stack without a badge', () => {
+    const v = buildView(buildGraph(load('core')));
+    expect(v.cards.filter(c => badgesFor(c.provenance).length)).toEqual([]);
   });
 });

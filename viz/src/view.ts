@@ -42,7 +42,7 @@ export interface ViewOptions { expanded?: Set<string>; }
 
 export const CARD_W = 196;
 export const cardHeight = (c: Card) =>
-  c.kind === 'dir' ? 48 + 22 * c.rows.length + 12 : 34 + (c.provenance.length ? 18 : 0) + 22 * c.rows.length + 8 + (c.kind === 'group' ? 8 : 0);
+  c.kind === 'dir' ? 48 + 22 * c.rows.length + 12 : 34 + (badgesFor(c.provenance).length ? 18 : 0) + 22 * c.rows.length + 8 + (c.kind === 'group' ? 8 : 0);
 
 const base = (p: string) => p.split('/').pop() ?? p;
 const relHome = (p: string) => p.replace(/^\$\{?RA_HOME\}?\//, '');
@@ -58,6 +58,10 @@ export function provenance(i: Instance): Provenance[] {
   return i.from.map((component, k) =>
     ({ component, mark: k === 0 ? (i.replaces ? 'replaced' : 'added') : 'extended' }) as Provenance);
 }
+
+/** The badges a card draws: its provenance less "added by core", which every core card would carry and which says
+ *  nothing; a badge then always means a component added, replaced or extended something. */
+export const badgesFor = (prov: Provenance[]) => prov.filter(p => !(p.mark === 'added' && p.component === 'core'));
 
 const isScaled = (i: Instance) => i.index !== undefined && i.role.endsWith('_N');
 
