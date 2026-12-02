@@ -1,7 +1,7 @@
 # KDB-X Tick Reference Architecture: Core and Pluggable Components
 
 Status: the vision and inventory written on 2026-10-14 and the decisions of 2026-10-22, now
-built: core 2.1.0 and nine components, every component harness green on macOS, the Linux pass
+built: core 2.2.0 and nine components, every component harness green on macOS, the Linux pass
 and CAGRA on the L4 recorded in `reports/`. The progress log in
 [IMPLEMENTATION.md](IMPLEMENTATION.md) records what landed and when, and §5.2 and §7 below are
 kept current. How a stack is composed (each component's `component.q` tables, the resolver,
