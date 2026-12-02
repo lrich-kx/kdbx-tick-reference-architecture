@@ -6,7 +6,7 @@
 #
 # Build (from the repository root):
 #   docker build -f components/deploy/docker/enrich.Dockerfile -t kdbx-tick-enrich:dev .
-# Build-context prerequisite: components/deploy/docker/kdb-x.tgz (see core.Dockerfile).
+# Build-context prerequisite: components/deploy/docker/kdb-x.tgz, the KDB-X distribution (operator-supplied).
 # The CPU torch wheel is enough for the default MiniLM model; reserve a GPU (Compose GPU overlay,
 # chart enrichJob.gpu) for a large model and set EMBED_DEVICE=cuda.
 

@@ -43,3 +43,7 @@ Settings. INGEST_TOKENIZE=1 tokenizes each chunk on write with the EMBED_MODEL t
 - `INGEST_TOKENIZE` `1`
 - `INGEST_PYTHON` (computed)
 - `PYKX_Q` (empty)
+
+INGEST's image: the RA's app-pykx target (core/scripts/render/docker), FROM kdbx-pykx. Pin a registry tag here.
+
+- `PYKX_IMAGE` `kdbx-ra:app-pykx`

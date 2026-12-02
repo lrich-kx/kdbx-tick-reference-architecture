@@ -1,0 +1,40 @@
+{{- /* One Deployment (and Service, when it has a port) per instance row. */ -}}
+{{- range $i := .Values.instances }}
+{{- $svc := $i.svc }}
+{{- $labels := dict "app.kubernetes.io/name" $svc "app.kubernetes.io/instance" $.Release.Name "app.kubernetes.io/managed-by" "kdbx-stack" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc }}
+  labels: {{ toJson $labels }}
+spec:
+  replicas: 1
+{{- if $i.writer }}
+  {{- /* a writer of a shared directory: an upgrade stops the old pod before it starts the new one, never two writers */}}
+  strategy:
+    type: Recreate
+{{- end }}
+  selector:
+    matchLabels: {{ toJson (pick $labels "app.kubernetes.io/name" "app.kubernetes.io/instance") }}
+  template:
+    metadata:
+      labels: {{ toJson $labels }}
+    spec:
+{{ include "ra.podspec" (dict "root" $ "inst" $i) | indent 6 }}
+{{- if $i.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+  labels: {{ toJson $labels }}
+spec:
+  type: {{ if eq ($i.expose | default "internal") "public" }}LoadBalancer{{ else }}ClusterIP{{ end }}
+  selector: {{ toJson (pick $labels "app.kubernetes.io/name" "app.kubernetes.io/instance") }}
+  ports:
+    - name: q
+      port: {{ int $i.port }}
+      targetPort: q
+{{- end }}
+{{- end }}

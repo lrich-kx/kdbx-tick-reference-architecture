@@ -10,7 +10,7 @@ Added to other components' roles, in load order.
 
 ### `GW`: `./auth-ext.q`
 
-adds `--nocompile`; sets `DEMO_USERPASS`, `HEALTHCHECK_CREDS_FILE`; sets the instance's ready, expose.
+adds `--nocompile`; sets `DEMO_USERPASS`, `HEALTHCHECK_CREDS_FILE`; sets the instance's mounts, ready, expose.
 
 A stub of the kx-auth Envoy-gateway demo's gateway extension, which adds authentication and authorisation to the gateway. It does nothing: the fixture exercises the resolver's extension contract.
 

@@ -64,6 +64,9 @@
       [pend:(); run:0b]]];
   g};
 .card.default:{[v] $[0=count v;"(empty)";(v like "{*")&(type v)=10h;"(computed)";.card.c v]};
+// a setting's container value, when the component's .comp.serviceDefaults gives one
+.card.svc:(`symbol$())!();
+.card.inSvc:{[n] $[n in key .card.svc;" (in containers ",(.card.c .card.svc n),")";""]};
 
 // ---- the resolved stacks -------------------------------------------------------------------------------------
 .card.has:{[s;c] j:.card.S s; $[99h<>type j;0b;`instances in key j;(c=`core)|any (string c)~/:j`components;0b]};
@@ -96,6 +99,7 @@
   if[count X; l,:("## Extensions";"";"Added to other components' roles, in load order.";""),raze .card.ext[c] each X];
   ks:distinct raze R`provides;
   if[count ks; l,:("## Capabilities it provides";""),({"- ",(.card.c string x),": ",.card.meaning x} each ks),enlist ""];
+  .card.svc:$[`service in key m;m`service;(`symbol$())!()];
   l,:.card.settings[c;m`defaults];
   .card.cmd[c] each -1_l};
 .card.role:{[c;r]
@@ -135,7 +139,7 @@
     $[count x`writes;"writes ",.card.ss x`writes;""];
     $[count x`reads;"reads ",.card.ss x`reads;""];
     $[null x`when;"";"only when ",(.card.c string x`when)," is set and not 0"];
-    {$[count x;"sets the instance's ",", " sv x;""]} string `ready`expose where {not (x~`)|(x~"")|0=count x} each x`ready`expose);
+    {$[count x;"sets the instance's ",", " sv x;""]} string `mounts`ready`expose`resources`placement`image where {not (x~`)|(x~"")|0=count x} each x`mounts`ready`expose`resources`placement`image);
   fs:.needs.abs[.card.home] each x`load;
   l:enlist "### ",tg,$[count fs;": ",.card.cs .card.path[c] each fs;""];
   l,:enlist "";
@@ -147,9 +151,9 @@
 .card.settings:{[c;d] if[0=count d;:()];
   g:.card.groups c; seen:raze {x[;0]} each g[;1];
   l:("## Settings";"";"Defaults, which the environment overrides. `-show settings` shows where each value came from.";"");
-  l,:raze {[d;x] $[count x 0;(x 0;"");()],({[d;y] "- ",(.card.c string y 0)," ",(.card.default d y 0),$[count y 1;": ",y 1;""]}[d] each x 1),enlist ""}[d] each g where {[d;x] any (x[1][;0]) in key d}[d] each g;
+  l,:raze {[d;x] $[count x 0;(x 0;"");()],({[d;y] "- ",(.card.c string y 0)," ",(.card.default d y 0),(.card.inSvc y 0),$[count y 1;": ",y 1;""]}[d] each x 1),enlist ""}[d] each g where {[d;x] any (x[1][;0]) in key d}[d] each g;
   rest:(key d) except seen;
-  if[count rest; l,:({[d;n] "- ",(.card.c string n)," ",(.card.default d n)}[d] each rest),enlist ""];
+  if[count rest; l,:({[d;n] "- ",(.card.c string n)," ",(.card.default d n),.card.inSvc n}[d] each rest),enlist ""];
   l};
 
 // ---- a root stack's card ---------------------------------------------------------------------------------------

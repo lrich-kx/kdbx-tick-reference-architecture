@@ -108,7 +108,7 @@ busy_rows() {
 if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
 # Resolve (pure, cheap) every time: its stack.env says where this stack keeps its state.
 NEW="$(mktemp -d)"; trap 'rm -rf "$NEW"' EXIT
-q "$RA_CORE/scripts/resolve.q" -out "$NEW" -components "$comps"  \
+q "$RA_CORE/scripts/resolve.q" -out "$NEW" -components "$comps" -hostMode local \
   ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null || { echo "resolve failed" >&2; exit 1; }
 load_env() {
   local line
@@ -339,7 +339,7 @@ case $action in
       eval "$ORIG_ENV" 2>/dev/null
       if [ -n "$a_env" ]; then set -a; . "$a_env"; set +a; fi
       for s in ${sets[@]+"${sets[@]}"}; do export "$s"; done
-      q "$RA_CORE/scripts/resolve.q" -out "$SC" -components "$a_comps"  \
+      q "$RA_CORE/scripts/resolve.q" -out "$SC" -components "$a_comps" -hostMode local \
         ${a_scale:+-scale "$a_scale"} ${a_extra:+-extra "$a_extra"} < /dev/null ) || { echo "resolve failed" >&2; exit 1; }
     read_rows "$SC/stack.tsv"; NROWS=(${RROWS[@]+"${RROWS[@]}"})
     names() { local l; for l in "$@"; do printf '%s\n' "${l%%"$TAB"*}"; done; }

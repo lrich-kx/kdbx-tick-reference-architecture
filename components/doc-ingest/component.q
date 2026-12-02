@@ -19,11 +19,13 @@
 .comp.defaults[`INGEST_TOKENIZE]:"1";
 .comp.defaults[`INGEST_PYTHON]:{[] $[count p:.res.env`DM_PYTHON;p;"$RA_HOME/components/dual-mode/.venv/bin/python"]};
 .comp.defaults[`PYKX_Q]:"";
+// INGEST's image: the RA's app-pykx target (core/scripts/render/docker), FROM kdbx-pykx. Pin a registry tag here.
+.comp.defaults[`PYKX_IMAGE]:"kdbx-ra:app-pykx";
 
 // ---- contract (ADDONS.md) ----------------------------------------------------------------------------
 // The listener refreshes every HDB registered with the TP (core HDB plus any worker HDBs, including one added
 // later), reading the TP's list when it refreshes, and searches through the gateway.
 // It splays content and vectors into HDB_DIR itself (.hdbw.savePart), so it declares that write: the
 // single-writer check flags it against the RDB.
-.comp.roles:flip `name`script`port`args`writes!flip enlist
-  (`INGEST; "components/doc-ingest/src/ingest.q"; `INGEST_PORT; ("-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR"); enlist `HDB_DIR);
+.comp.roles:flip `name`script`port`args`writes`image!flip enlist
+  (`INGEST; "components/doc-ingest/src/ingest.q"; `INGEST_PORT; ("-hdbDir";"$HDB_DIR";"-schemaDir";"$SCHEMA_DIR"); enlist `HDB_DIR; "$PYKX_IMAGE");

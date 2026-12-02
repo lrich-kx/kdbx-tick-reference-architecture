@@ -7,8 +7,8 @@ terms are defined there.
 
 A stack is the union of its components' tables. `core/scripts/resolve.q` reads every chosen
 `component.q`, resolves the tables into one row per instance with its full command line, and writes that
-one resolved stack. The bash runner runs it, and nothing else composes a stack, so whatever runs one later
-reads the same command lines.
+one resolved stack. The bash runner runs it, and `render.q` turns it into Compose or Helm. Nothing else
+composes a stack, so every target runs the same command lines.
 
 ## Why contracts
 
@@ -79,8 +79,9 @@ which ones a process reads. Most never reach a process as environment at all. Po
 fill command lines (`"$HDB_DIR"`), which the resolver expands, and `RA_SCALE` and the settings computed from
 it are read only by the resolver. So a file that reads a setting says so, as `@env <SETTING> <meaning>` in
 its header, the way it says which flags it reads; the catalog step compiles the lines into `needs.q` beside
-the needs, and an instance's settings are the ones its files name (`settings` in `stack.json`): on iw-qs3-dm
-at scale 2, 10 to 16 an instance.
+the needs, and an instance's environment is the settings its files name. On iw-qs3-dm at scale 2 that is 10
+to 16 settings an instance, 196 environment entries where there were 858, and scaling it no longer changes a
+running service's definition.
 
 No load graph is declared: every role's script loads `core/utils/main.q`, which loads the same utilities,
 so core lists them once (`.comp.common`), and an instance's files are its script, its extension files, the
@@ -121,14 +122,17 @@ TP's one list when they need it. Registration alone is robust where that mattere
 
 | Retired | Replaced by | Why |
 |---|---|---|
-| The bash launcher (`launch.sh`) and each component's `hooks.sh` | The resolver and the bash runner (`stack.sh`) | One composition system, so a command line changes in one place |
+| The bash launcher (`launch.sh`), each component's `hooks.sh`, `run-proc.sh`, the hand-kept Compose file and Helm chart | The resolver, the bash runner (`stack.sh`) and two renderers | One composition system, so a command line changes in one place |
 | `component.env` files and the env-file parser | `.comp.defaults`, overridden by the environment | One settings mechanism, in q |
 | `roles.q` and the `.res.role`, `.res.group`, `.res.ext`, `.res.default`, `.res.derive`, `.res.append`, `.res.prepare` builders | The three tables in `component.q` | A stack you can read as data |
 | Extension selectors (by kind, tier, provides and more) | Needs match by capability; extensions by role name | One matching rule each |
 | Extension stages (`early`, `process`, `all`) | Load order; `.comp.catalog` for files every process loads | Order already said what stages said |
 | `set`, `produces`, groups and their `count` lambda | Override columns, `writes`, a `scale` column with `_N` and `pair` | Fewer forms, each checked |
 | The prepare step, its script and its Kubernetes Job | Processes that set themselves up | No step that must run first on every target |
-| `command` and `external` roles (Envoy, Keycloak), jobs and cron | q roles only; an add-on runs its own beside the stack | The RA models what it runs |
+| `command` and `external` roles (Envoy, Keycloak), jobs and cron | q roles only; an add-on brings its own Compose file | The RA models what it runs |
+| Per-instance image baking | An `image` column naming one of a few prebuilt standard images | No image built per instance |
+
+The systemd and supervisord renderers were retired in this list on 2026-11-05 and reinstated on 2026-11-08: see [ADR 0001](adr/0001-reinstate-systemd-and-supervisord.md).
 | Bash-style word-splitting of a `$VAR` token | A token is one argument | The command line is what the row says |
 
 ## Evidence
@@ -137,7 +141,7 @@ The rewrite kept every command line: `tests/resolver/run.sh` compares 7 stacks (
 the command lines captured from the bash launcher before it was deleted, now stored in
 `tests/resolver/golden/`. One change since was deliberate: core's RDB no longer gets `-tplogDir`, which `rdb.q`
 never read (the qdoc lint found it). Each refusal has a negative case. The probe add-on in
-[ADDONS.md](ADDONS.md) runs live on the bash runner. A fresh
+[ADDONS.md](ADDONS.md) is deployed live on Compose, on Helm through k3d, and on the bash runner. A fresh
 agent given only the manual and the probe wrote the Envoy demo's auth add-on with 31% fewer tokens than on
 the old model and no wrong turns on the model.
 
@@ -154,9 +158,10 @@ These are limits of the q application or of the model's scope:
 - **No shard routing in the GW, and `qp.q` takes one `-gwPort`.**
 - **`components/gpu` bundles the GPU runtime with the CAGRA index**; the `gpu-runtime` fixture shows the
   split.
-- **Scaling re-resolves the whole stack.** `stack.sh scale` applies the difference: only
+- **Scaling re-resolves the whole stack.** `stack.sh scale` and a re-render apply the difference: only
   instances whose row changed restart. Elastic registration with the GW is out of scope.
-- **The bash runner's processes inherit the whole `stack.env`**, so the bash runner never shows a missing
-  `@env`; the lint is what catches it.
-- **Not started by the stack:** the MCP server (not q; `mcp.sh start` beside the stack) and the batch loader
+- **The bash runner's processes inherit the whole `stack.env`**, so a missing `@env` shows only on Compose
+  and Helm; the lint is what catches it.
+- **Not started by the stack:** the MCP server (not q; `mcp.sh start` on the bash runner, its own
+  `compose.yaml` including the rendered project on Compose, `k8s/mcp.yaml` beside the chart) and the batch loader
   (`batch-load.sh`, run on demand).

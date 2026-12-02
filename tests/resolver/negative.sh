@@ -12,7 +12,7 @@ Q="${Q:-$HOME/.kx/bin/q}"
 pass=0; fail=0
 run() (
   stack_env core
-  stack_resolve "$HERE/out/negative" core "$1" 2>&1 >/dev/null
+  stack_resolve "$HERE/out/negative" core local "$1" 2>&1 >/dev/null
 )
 for d in "$HERE"/negative/*/; do
   c=$(basename "$d"); want=$(cat "$d/expect")

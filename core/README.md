@@ -68,12 +68,12 @@ Running without `-e` uses the shipped defaults: everything under the checkout, r
 | ANALYTIC_DIR | `$RA_HOME/samples/analytics` | `.q` files registering REST endpoints for the GW |
 | RTE_ENRICH_FILE | `$RA_HOME/samples/enrichments/enrich-sample.q` | Enrichment definitions loaded by the RTE (`""` to disable) |
 | SAMPLE_DATA | `$RA_HOME/samples/data` | Read by the CSV publishers via `getenv` |
-| DATA_DIR | `$RA_HOME/app` | The root every shared directory defaults under |
+| DATA_DIR | `$RA_HOME/app`; `/data` in containers | The root every shared directory defaults under; in containers (`-hostMode service`) the data volume |
 | TPLOG_DIR, TPLOG_NAME | `$DATA_DIR/tplogs`, `tpLog` | Tickerplant log directory and file prefix |
 | HDB_DIR | `$DATA_DIR/hdb` | Date-partitioned database root |
 | PROCESS_LOG_DIR | `$DATA_DIR/proclogs` | Per-process log files, `startup.log`, the stack record (`.stack/`) |
 | LOG_LEVEL | `info` | `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
-| LOG_STDOUT, LOG_FILE | `0`, `1` | Keep console sinks beside the file; `LOG_FILE=0` is console-only |
+| LOG_STDOUT, LOG_FILE | `0`, `1`; `1`, `0` in containers | Keep console sinks beside the file; `LOG_FILE=0` is console-only, as containers are |
 | TICK_PORT, RDB_PORT, HDB_PORT, GW_PORT, FH_PORT, RTE_PORT | 5010, 5011, 5012, 5013, 5014, 5016 | Process ports (GW serves q-IPC and REST on one port) |
 | FH_TIMER | 60000 | Feedhandler publish interval, ms |
 | QUERY_TIMEOUT | 60 | `-T` per-query timeout on RDB and HDB, seconds |
@@ -405,7 +405,7 @@ refusals that need the resolver or a running stack are tested there:
 core/
 ├── README.md
 ├── scripts/
-│   ├── resolve.q              the resolver
+│   ├── resolve.q  render.q    the resolver and the Compose/Helm renderers
 │   ├── stack.sh               the bash runner (up, down, status, restart, print, env)
 │   ├── startup.sh  shutdown.sh  restart.sh  monitor.sh  rotate-logs.sh  fh-timer.sh  makeCerts.sh
 ├── src/

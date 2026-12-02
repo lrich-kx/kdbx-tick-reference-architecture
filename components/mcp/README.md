@@ -35,9 +35,9 @@ adds:
   process, which the gateway never has (it holds no data), so against this architecture it is
   absent; the raw-table similarity module (`kdbx_sim_search.py`) needs `.ai` on the connected
   process and is absent for the same reason. What the client lists is what it can call.
-- **Lifecycle beside the stack.** The stack runs q processes only, so the component runs its
-  server itself, always against this stack's gateway with the deployment's `EMBED_*` settings
-  (see [Running it](#running-it)).
+- **Lifecycle beside the stack.** The RA renders and runs q processes only, so the component
+  runs its server itself on each target, always against this stack's gateway with the
+  deployment's `EMBED_*` settings (see [Running it](#running-it)).
   `mcp.sh` (`start|stop|restart|status`; the action is required, no action prints the usage
   and exits 1) acts on **this stack's** server only — the pid in the stack's
   `PROCESS_LOG_DIR/MCP.pid`, or, without a pid file, the process listening on the stack's
@@ -64,6 +64,8 @@ reachable by anything but q-IPC.
 | Hook | File | Effect |
 |---|---|---|
 | settings | `component.q` (`.comp.defaults`) | `MCP_*` and `EMBED_DEVICE`; no role, since the server is not a q process |
+| Compose | `compose.yaml`, `scripts/compose.sh`, `mcp.Dockerfile` | the `mcp` service beside the included, rendered stack |
+| Helm | `k8s/mcp.yaml` | a Deployment and Service beside the chart |
 | composed environment | `scripts/mcp.sh` | `KDBX_DB_PORT=$GW_PORT`, `KDBX_MCP_*` from `MCP_*`, `EMBED_MODEL/EMBED_DIMS/EMBED_QUERY_PREFIX` from dual-mode's settings, `KDBX_DB_TLS` from `TLS_MODE`; pid file and `MCP_<timestamp>.log` in `PROCESS_LOG_DIR`; `stop`/`status` scoped to that pid file and this stack's `MCP_PORT` (no pattern kill) |
 | GW (read only) | `kdb-x-mcp-server/src/mcp_server` | `.api.query/qsql/meta`, `.api.tables/schema/partitionedTables`, `.catalog.placement`, `.catalog.roles`content`vectors`; with dual-mode `.api.searchVec/searchTokens/listIndexes` |
 
@@ -71,8 +73,15 @@ Requires `query-api` (resolved automatically); `dual-mode` is optional and detec
 
 ## Running it
 
-The server is the one non-q process, so it runs beside the stack. Its settings are the resolved
-stack's (`GW_PORT`, `MCP_*`, `EMBED_*`, `TLS_MODE`), so an `-e` file sets them for both.
+The server is the one non-q process, so each target runs it beside the rendered stack. Its
+settings are always the resolved stack's (`GW_PORT`, `MCP_*`, `EMBED_*`, `TLS_MODE`), so an `-e`
+file sets them the same way everywhere.
+
+| Target | The q stack | The MCP server |
+|---|---|---|
+| Bash runner | `stack.sh up -c mcp[,dual-mode] -e .env` | `scripts/mcp.sh start -e .env` (then `status`, `restart`, `stop`): the server's uv venv, created on first start |
+| Compose | rendered into `.run/stack/` by `scripts/compose.sh render`, and included by this directory's `compose.yaml` | the `mcp` service in `compose.yaml`, image `kdbx-ra:mcp` (or `kdbx-ra:mcp-search` with dual-mode), from `mcp.Dockerfile` |
+| Helm | the generic chart (`core/scripts/render/helm`), as for any stack | `kubectl apply -f k8s/mcp.yaml` in the release's namespace: a Deployment and a Service |
 
 **Bash runner.**
 
@@ -85,6 +94,43 @@ stack's (`GW_PORT`, `MCP_*`, `EMBED_*`, `TLS_MODE`), so an `-e` file sets them f
 `monitor.sh` watches q processes only; `mcp.sh status -e .env` reports the server, and
 `/health`, `/ready` and `/metrics` are served on `MCP_PORT`. The first start runs
 `uv sync --frozen --no-dev --extra search --extra nim`.
+
+**Compose.** `compose.yaml` adds the `mcp` service and `include`s the rendered project, the
+pattern ADDONS.md gives for an add-on's other processes, so the server reaches the GW by its
+service name on the project's network.
+
+```bash
+./components/mcp/scripts/compose.sh up -e .env [-c dual-mode] [-x addon-dir]   # render, build, up --wait
+./components/mcp/scripts/compose.sh render -e .env                             # or render only, then:
+docker compose -f components/mcp/compose.yaml up -d --wait
+./components/mcp/scripts/compose.sh down                                       # down -v
+```
+
+`render` resolves core + mcp (+ `-c`, `-x`) for containers, renders it into `.run/stack/`
+with its `.env` (`RA_REPO`, `QLIC`, the licence directory), and writes `.env` beside `compose.yaml` with
+the resolved settings the `mcp` service reads. The server is published on
+`MCP_HOST:MCP_PORT` (127.0.0.1:8000 by default) and listens on every interface inside its
+container. With dual-mode the image is `mcp-search`, and the model cache
+(`HF_CACHE`, default `~/.cache/huggingface`, filled by `prestage-models.sh`) is mounted read-only.
+
+**Helm.** The chart renders q processes only, so `k8s/mcp.yaml` is applied beside it. It
+relies on two of the chart's names: the GW's Service `gw` and the licence Secret `kx-license`.
+Its ports are the component's defaults (`GW_PORT` 5013, `MCP_PORT` 8000); edit them if your
+stack's differ, and set `image` to where you pushed `mcp.Dockerfile`'s image. A static
+manifest rather than a second chart: it is one Deployment whose only inputs are those two
+names and two ports, and a chart would add a release to manage for no extra choice.
+`tests/resolver/helm-live.sh mcp` applies it on a k3d cluster beside the rendered chart and makes a
+`kdbx_query` tool call through it against the GW.
+
+**Image.** `mcp.Dockerfile` builds on kdbx-docker's `kdbx-pykx` (the same pinned tag as the
+core Dockerfile's `app-pykx`): its Python 3.12 and PyKX match the KDB-X version, and it reads
+the licence at `QLIC=/run/secrets/kx`, where the stack mounts the licence directory (`${QLIC:-~/.kx}`). The `mcp` target
+installs the server's locked base dependencies; `mcp-search` adds the `search` extra with
+CPU torch (`TORCH_INDEX` for CUDA wheels), since the lock's Linux torch pulls the CUDA toolkit.
+
+```bash
+docker build --target mcp -t kdbx-ra:mcp -f components/mcp/mcp.Dockerfile components/mcp/kdb-x-mcp-server
+```
 
 ## Mechanics
 
@@ -162,6 +208,7 @@ MCP_TEST_URL=http://127.0.0.1:8000/mcp .venv/bin/python mcp-tests/test_client.py
   `.api.qsql`, `.api.meta`, `.api.searchVec`, `.api.searchTokens`, `.api.listIndexes`), so the
   gateway defers each call to a worker and serves concurrent tool calls without blocking.
 - **doc-ingest**: ingested chunks are searchable through the same tools after the refresh.
+- **deploy**: nothing; the server's image is this directory's `mcp.Dockerfile`.
 
 ## Trade-offs
 
@@ -169,9 +216,13 @@ MCP_TEST_URL=http://127.0.0.1:8000/mcp .venv/bin/python mcp-tests/test_client.py
   (`prestage-models.sh`) and enough memory for torch; on a GPU host `EMBED_DEVICE=cuda` shares
   VRAM with a `cagra0` HDB.
 - It is not a q process: on the bash runner the watchdog does not restart it (`mcp.sh status`
-  / a process supervisor does), and it needs `uv`. `mcp.sh` finds the server through the pid file or the
+  / a process supervisor does), and it needs `uv`. Compose restarts it on failure; on
+  Kubernetes its Deployment does. `mcp.sh` finds the server through the pid file or the
   listener on `MCP_PORT`; with the `stdio` transport there is no listener, so a lost pid file
   means stopping the server by hand.
+- TLS on Helm: `k8s/mcp.yaml` mounts the CA from an optional `kx-tls-ca` Secret, but the chart gives the q
+  pods no certificates, so TLS on Helm is not run. On Compose, `compose.sh` copies the stack's
+  `SSL_*` files into `.run/tls/`, which every q container and the server see (`TLS=1 compose-live.sh`).
 - No SQL: `kdbx_run_sql_query` is absent against the gateway (see **SQL** above); LLM clients
   get q-SQL through `kdbx_run_q_sql_query` and structured queries through `kdbx_query`.
 - PyKX in licensed mode: the server host needs the KDB-X licence visible (`QLIC`).
@@ -182,6 +233,10 @@ MCP_TEST_URL=http://127.0.0.1:8000/mcp .venv/bin/python mcp-tests/test_client.py
 ```bash
 python3 components/mcp/tests/run_e2e.py                   # core + query-api + mcp: search tools absent
 python3 components/mcp/tests/run_e2e.py --with-dual-mode  # + batch-ingest + dual-mode: search tools present
+bash components/mcp/tests/compose-live.sh                 # Compose: compose.sh up, /health, tools/list, a kdbx_query call, down
+bash components/mcp/tests/compose-live.sh -c dual-mode    # + mcp-search: the DUKES corpus loaded, a kdbx_search_content call
+TLS=1 bash components/mcp/tests/compose-live.sh           # TLS_MODE=1 (or TLS=2): certificates for every service, the server verifies the GW
+bash tests/resolver/helm-live.sh mcp                      # Helm on k3d: k8s/mcp.yaml beside the chart, a kdbx_query call
 q tests/unit/run-unit.q -suite mcp -q                     # unit: manifest, capability gating, mcp.sh scoping
 components/mcp/kdb-x-mcp-server/.venv/bin/python -m unittest discover \
     -s components/mcp/kdb-x-mcp-server/mcp-tests -p test_gating.py   # the Python gate alone (no q needed)
@@ -189,6 +244,9 @@ components/mcp/kdb-x-mcp-server/.venv/bin/python -m unittest discover \
     -s components/mcp/kdb-x-mcp-server/mcp-tests -p test_errors.py   # the error contract (pykx licence, no stack)
 ```
 
+The dual-mode Compose case needs `uv` (to chunk the PDF with pypdf on the host) and the model
+pre-staged (`prestage-models.sh`): the corpus is embedded offline in a throwaway `mcp-search`
+container, loaded from inside the HDB's container, and the HDB refreshed before the search call.
 
 The e2e suite checks `/health` and `/ready`, the tool list seen by a real MCP client (search
 tools present exactly when the gateway has `.api.searchVec`; `kdbx_run_sql_query` and the

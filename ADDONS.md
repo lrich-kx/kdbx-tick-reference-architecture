@@ -2,7 +2,7 @@
 
 The manual for the stack model. An add-on author needs only the first section, **The page you need**,
 and the worked example after it. The [reference](#reference) at the end is for RA maintainers: every rule
-the resolver applies, its outputs, its refusals and the bash runner. Why the model is shaped this way is
+the resolver applies, its outputs, its refusals and the renderers. Why the model is shaped this way is
 [RESOLVER.md](RESOLVER.md).
 
 ## The page you need
@@ -28,6 +28,10 @@ needs. You never edit the RA's files.
 | **Shared directory** | A directory that holds a stack's state, which outlives any one instance (the HDB root, the TP log, an index) | Named by a setting; has **writers** and **readers**. A deployment gives each one its own storage, at the same path in every instance that uses it |
 | **Writer** | An instance that may write a shared directory (the HDB root, the TP log) | Every writer of one directory runs the same code, and that code decides which of them writes when: the TP promotes one RDB to save the day. Anything that may write is a writer, even if it rarely does |
 | **Reader** | An instance that reads a shared directory and never writes it | Reads what the directory's writers write; a deployment lets it read only |
+| **Target** | A deployment a renderer produces from a resolved stack: Compose, Helm, systemd or supervisord | Each target has its own column rules (see [the deployment columns](#renderers-and-runners)). The bash runner is the one target with no renderer |
+| **Service manager** | The host's own process supervisor, used by the systemd and supervisord targets | Starts, orders, restarts and stops the instances. `install.sh` hands it the rendered files, and starts or stops instances only with `--apply` |
+| **Sandbox path** | A shared directory an instance may write or read, as a systemd drop-in (`ReadWritePaths=`, `ReadOnlyPaths=`) | Enforced only where the unit also sets `ProtectSystem=`, which the systemd target does not yet |
+| **Start order** | The order instances start in, from `AFTER` | Each dependent waits for its upstreams' readiness. On supervisord it is a `priority=` per program |
 
 A flag for an instance's current state (degraded, ready, healthy) is its status, not a capability. Leadership
 and end-of-day saving keep their components' own terms: the leader and follower RDBs, the writedown RDB.
@@ -71,12 +75,13 @@ take their defaults.
 | `scale` | The setting holding the instance count, for a role named `…_N` |
 | `writes` | Settings naming the shared directories this role may write, even if it rarely does (a follower RDB writes the HDB once promoted). Every writer of one directory must run the same code: writers with different scripts or extension files are refused. Each is a setting ending `_DIR` |
 | `reads` | Settings naming the shared directories this role reads and never writes (an RDB replays the TP log, `TPLOG_DIR`). A directory no instance in the stack writes can't be read: it is refused |
-| `ready`, `env` | A readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), and process environment (`` `NAME!"value" ``) |
+| `mounts`, `ready`, `env` | Deployment: files made available (`SRC[=DEST][:rw]`), a readiness check (`` (`q;expr) ``, `` (`http;path) `` or `` (`cmd;line) ``), process environment (`` `NAME!"value" ``) |
+| `image` | The container image, as a setting (`"$PYKX_IMAGE"`), when the instance needs more than q. Default: the renderer's `-image` |
 | `replace` | `1b` makes this role a replacement for an earlier role of the same name; that role's needs go with it |
 
 | A need | |
 |---|---|
-| `@param -flag` | The flag the providers' ports fill, on every role whose script (or extension file) it is in |
+| `@param -flag` | The flag the providers' ports fill, on every role whose script (or extension file) it is in. On Compose and Helm a flag ending `Port` is followed by the same flag ending `Host`, naming the instances' services (`-hdbHost hdb`) |
 | `@needs <capability>` | The capability it needs, directly below the flag's `@param` |
 | `[-flag]` | Optional: no match emits nothing. Without brackets, no match is refused |
 | `{long[]}` | Many: every provider's port, in stack order. `{long}` takes exactly one |
@@ -84,8 +89,8 @@ take their defaults.
 | `nowait` | Start without waiting for the matches. By default an instance starts after them |
 
 **A file names the settings it reads.** A file that reads a setting with `getenv` says so with an `@env`
-line in its header, beside the `@param`s. Those are the instance's `settings` in `stack.json` and on its card, and
-the lint refuses a `getenv` without one. A readiness check's script is not one of those files (see [Readiness](#readiness)). Name a setting that
+line in its header, beside the `@param`s. A container gets only the settings its files name, so a setting a
+file reads without an `@env` is missing on Compose and Helm (the lint refuses it). A readiness check's script is not one of those files (see [Readiness](#readiness)). Name a setting that
 something the file loads reads too, such as q itself or a Python library:
 
 ```q
@@ -106,7 +111,7 @@ it writes `needs.q` beside your `component.q`, and the resolver refuses a stale 
 | `writes` | Shared directories the row's files may write, added to the instance's own (intraday-writedown's `rdb-writedown.q` makes a follower RDB a writer of `IDB_DIR`) |
 | `reads` | Shared directories the row's files read, added to the instance's own |
 | `when` | A setting name: the row applies only when that setting is set and not `0` |
-| `ready`, `expose` | Change the instance's readiness check or exposure. Two rows changing the same one on an instance are refused |
+| `mounts`, `ready`, `expose`, `resources`, `placement`, `image` | Change the instance's deployment. Two rows changing the same one on an instance are refused |
 
 **Settings.** `.comp.defaults` is a dictionary of setting names to string defaults (`$VAR` expands one
 already known). A default may be a niladic function that reads settings with `.res.env`, computed once all
@@ -114,7 +119,10 @@ plain defaults are known. That is the only place for logic: a lambda in a table 
 a computed setting instead (in `when`, or a `role` of `"$SETTING"`). The environment overrides any default,
 and `-show settings` prints each value and where it came from. The first component to declare a setting owns its
 default, so an add-on can't change core's `ANALYTIC_DIR`, say, by declaring it again: set it in the
-environment of whatever runs the resolver.
+environment of whatever runs the resolver. `.comp.serviceDefaults`, a dictionary of some of those names to
+strings, replaces their defaults when the stack resolves for containers (`-hostMode service`): core's puts
+`DATA_DIR`, under which every shared directory defaults, at `/data`, and sends logs to stdout
+only (`LOG_STDOUT=1`, `LOG_FILE=0`).
 
 **Catalog files.** `.comp.catalog` lists q files every q process loads (tables, tiers, validators).
 **Schemas.** `.comp.schemas` lists directories of table schemas, joined onto `SCHEMA_DIR` whoever set it.
@@ -140,7 +148,7 @@ and never redefine them or the RDB's `.u.endAs`. In any process, never assign `.
 
 **Seeing the result.** `q core/scripts/resolve.q -show -components a,b -extra <dir>,…` prints the resolved
 stack: one row per instance, with its port, exposure, contributing components, loaded files and command
-line. With no arguments it prints its usage. The runner reads the same table, and every refusal names
+line. With no arguments it prints its usage. Every renderer reads the same table, and every refusal names
 the component and row at fault and what to change. Core is always included; `-extra` directories load
 after every `-components` entry. Run `-show` without your add-on first: it lists the role names, flags and
 exposures you can extend. `-show capabilities` prints the stack's wiring: each capability, what it means, the
@@ -153,16 +161,30 @@ capabilities it provides; its settings with their comments. Each root stack has 
 capability map. A card answers what the role you extend reads, needs and provides without opening its
 script, README or ARCHITECTURE.md, and `core/scripts/catalog.sh <your dir>` writes your add-on's.
 
-**Readiness.** An instance reports its own readiness in `ready`; `stack.sh up` waits for every check (see [Readiness](#readiness)).
+**Readiness.** An instance reports its own readiness in `ready`; `stack.sh up` waits for every check, and Compose and Helm run it as a healthcheck and a readiness probe (see [Readiness](#readiness)).
 
-**Scaling a running stack.** `stack.sh scale RA_SCALE=4` re-resolves and applies (see [Scaling](#scaling-a-running-stack)).
+**Scaling a running stack.** `stack.sh scale RA_SCALE=4` re-resolves and applies; on Compose and Helm, re-render and apply (see [Scaling](#scaling-a-running-stack)).
 
-**Where things run.** The bash runner runs every instance on this host, and a process binds whatever its
-script binds. `expose` says who should reach an instance; the capability map reports a capability as external
-when an instance providing it is `loopback` or `public`.
+**Where things run. `loopback` means 127.0.0.1 on Compose, and cluster-internal on Helm; on the bash
+runner a process binds whatever its script binds. A component's directory is made available, at the same
+path, to every instance that refers to it, so don't list it in `mounts`. A file outside it (a policy file
+kept elsewhere, say) needs a `mounts` entry.
 
-**Other processes.** The stack runs q processes only. An add-on that needs a proxy, an identity provider or
-anything else runs it beside the stack.
+**Other processes.** The RA renders q processes only. An add-on that needs a proxy, an identity provider or
+anything else ships its own Compose file that `include`s the rendered project (`components/mcp/compose.yaml` is the in-repo example). The rendered `compose.yaml` reads `RA_REPO`
+and `QLIC`, the licence directory (default `~/.kx`, mounted at the images' `/run/secrets/kx`), from a `.env` beside it. The same file can merge small overrides over a rendered
+service, such as `user:` when a process must run as the host's uid; the RA itself sets no uid. On Helm, an add-on's own
+files reach pods as ConfigMaps (up to about 1 MB each): every `-extra` directory an instance refers to, at its
+own path, and every `mounts` source, at its destination, read-only. Files whose names start with `.` stay
+behind. A larger add-on builds an image `FROM` the RA app image (`core/scripts/render/docker`, target `app`),
+copying each of those sources to the same path, and renders with `-image <it> -filesInImage 1`:
+
+```dockerfile
+FROM kdbx-ra:app
+COPY --chown=kx:kx . /abs/path/of/my-addon/
+```
+
+**Images.** An instance needing more than q sets `image`: `app-pykx` or `app-cuvs`, or for KX Dashboards an `app-dashboards` it builds.
 
 ## Worked example: a probe
 
@@ -202,8 +224,8 @@ o:.Q.opt .z.x; h:hopen `$":",(raze o`gwHost),":",first o`gwPort;
 
 `-show` then lists one new instance, `PROBE`, internal, with `-gwPort` filled from the GW's port, and the
 GW loading `probe-gw.q` after the RA's own extensions. Nothing else changes. This add-on is
-[`tests/resolver/fixtures/probe/`](tests/resolver/fixtures/probe/), and `core/scripts/stack.sh up -c
-intraday-writedown -x tests/resolver/fixtures/probe` runs it.
+[`tests/resolver/fixtures/probe/`](tests/resolver/fixtures/probe/), and `tests/resolver/compose-live.sh iw
+tests/resolver/fixtures/probe` (or `helm-live.sh`, the same) deploys it and asks the GW for `.probe.ping[]`.
 
 ## Reference
 
@@ -214,7 +236,7 @@ above. [CATALOG.md](CATALOG.md) indexes the generated cards, as a lookup.
 
 ```
 q core/scripts/resolve.q [-show [settings|capabilities]] [-out <dir>] [-components c,...|all] [-extra dir,...]
-                         [-scale n] [-contract <dir>]
+                         [-scale n] [-hostMode local|service] [-contract <dir>]
 ```
 
 The resolver loads `core/component.q`, then each `-components` entry through its `.comp.requires`
@@ -229,10 +251,12 @@ fills needs, binds extensions, validates and writes its outputs. It starts nothi
 
 ### Settings
 
-1. `RA_HOME` stays the literal `$RA_HOME` all the way to `stack.json`; whatever runs the stack places it.
+1. `RA_HOME` stays the literal `$RA_HOME` all the way to `stack.json`; the runner and renderers place it.
 2. Plain defaults, in component order: the first component to declare a name wins; its value is the
    environment's if non-empty, else the string with each `$VAR` expanded against the settings known so
-   far (then the environment). There is no `${...}`; a component's own paths use `.comp.dir`.
+   far (then the environment). There is no `${...}`; a component's own paths use `.comp.dir`. With
+   `-hostMode service` a name in the component's `.comp.serviceDefaults` takes that string instead (source
+   `<component>:service`); a service default for a name the component doesn't declare is refused.
 3. `SCHEMA_DIR` (core's default or the environment's) is joined with `:` to each component's
    `.comp.schemas`, in component order, a directory already in it skipped; its source reads
    `core+dual-mode` or `env+dual-mode`. A relative directory is under `$RA_HOME`; one that is not a
@@ -246,16 +270,18 @@ Every declared name is a runtime setting, written with its value to `stack.env` 
 when non-empty. `-show settings` prints `setting value source` (`env`, a component, `-scale`, `resolver`).
 Most settings only fill command lines (`"$HDB_DIR"`), which the resolver expands; a process reads few
 itself. An instance's `settings` are those it reads: the `@env` of its script, its extension files, every
-catalog file and core's common files (`.comp.common`, the files `core/utils/main.q` loads), kept when set:
-about 12 of the 50-odd in a stack. The bash runner's processes inherit the whole `stack.env`, as the tools
-beside a stack do (`stack.sh env`).
+catalog file and core's common files (`.comp.common`, the files `core/utils/main.q` loads), kept when set.
+Compose and Helm give a container only these (about 12 of the 50-odd in a stack), plus its own `env`. The
+bash runner's processes inherit the whole `stack.env`, as the tools beside a stack do (`stack.sh env`).
 
 ### Rules beyond the column tables
 
 - **Roles.** A duplicate name without `replace`, or a `replace` with nothing to replace, is refused. A
   replacement keeps the original's position; the needs earlier components declared for it are dropped,
   their extensions stay. A literal port token's port is the digits after its last comma; `rp,` ports are
-  exempt from the duplicate-port check.
+  exempt from the duplicate-port check. `resources` and `placement` exist only on extension rows. `image` is a
+  string, `$VAR` expanded in `stack.json` (a symbol `` `S `` means `"$S"`); empty, or a setting that is
+  empty, means the renderer's `-image`.
 - **Needs** match every other instance that provides the capability, in stack order. An extension file's
   `@needs` is a need of every role its row names (intraday-writedown's `-idbPort` on the GW). A row whose
   role is a `"$SETTING"`, or that has a `when`, may not load a file with `@needs`: a need has no condition.
@@ -268,6 +294,8 @@ beside a stack do (`stack.sh env`).
   `.res.when[SETTING;tokens]`. No cell of a table may hold a function at any depth.
 - **Command line**: `q $RA_HOME/<script> -p <port> <args> <needs> <extension args> -s $S_FLAG
   [-E $TLS_MODE] -procName <name>`, with `-E` when `TLS_MODE` is set and not `0`.
+- **Host mode.** `local` (the bash runner) emits no host flags. `service` (Compose, Helm) names each
+  instance's host by its service name, `name` lower-cased with `_` → `-` (`chained-rdb`).
 - **Order.** Stack order is component order, then row order; scaled roles expand index-major at the first
   row with their scale setting, across every row with it (`RDB_0 HDB_0 QP_0 RDB_1 …`). Start order is
   topological over `wait`, stack order breaking ties.
@@ -290,7 +318,7 @@ stack registers itself with the process that must know about it, over a connecti
 - **HDBs with the TP.** Core's `HDB` and query-scaling's `HDB_N` need the `tickerplant` as `-tpPort` (with
   `wait`), and `hdb.q` sends `.u.registerHdb[`procName`host`port!…]` at start-up, retrying briefly and then
   on its housekeeping timer, which is also how it registers again after the TP restarts. `host` is the HDB's
-  service name when it was given `-*Host` flags (a container deployment), else `localhost`. The TP keeps `.u.hdbs`,
+  service name when it was given `-*Host` flags (Compose, Helm), else `localhost`. The TP keeps `.u.hdbs`,
   keyed by that connection; a closed connection leaves it. Whichever RDB owns the end-of-day save (the leader,
   intraday-writedown's replacement, or a follower the TP promoted) calls `.rdb.reloadHdbs[]` after it, which
   reads `.u.hdbList[]` from the TP and reloads each HDB; doc-ingest reads the same list. A component that
@@ -318,10 +346,10 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
 - `stack.tsv`: `NAME PORT AFTER ENV CMD READY` in start order, `ENV` holding `RA_EXT_<NAME>`, `RA_EXT_ALL` and
   the instance's env, `READY` the `ready` check's kind and value. The bash runner reads it.
 - `stack.env`: `K=V` for every runtime setting. `stack.modules`: the declared KDB-X modules.
-- `stack.json`: `instances`, `env`, `capabilities`, `components`, `modules`, `extras`. Each instance
-  has `name role port token expose from load after env cmd`, `index` where it applies, and
-  `settings provides writes reads ready` when set (`settings`: the names of the stack's settings it reads,
-  whose values are in `env`). The cards and the catalog read it.
+- `stack.json`: `instances`, `env`, `capabilities`, `hostMode`, `components`, `modules`, `extras`. Each instance
+  has `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
+  `settings provides writes reads mounts ready resources placement` when set (`settings`: the names of the stack's
+  settings it reads, whose values are in `env`). Renderers read only this.
   `capabilities` is the capability map, one entry per capability: `capability providers neededBy external
   meaning note`. `neededBy` is `INSTANCE -flag`; `external` is true when an exposed (loopback or public)
   instance provides it; `meaning` is the `@capability` in a providing role's file, read from its header in
@@ -426,45 +454,111 @@ The resolver stops at the first problem, printing `resolve: <message>` and exiti
 the component and row (`component <c>, .comp.<table> row <i> (<name>)`), or the instances, and says what
 to change. It refuses: an unknown column; a table that is not a table; a lambda in a table; a
 `.comp.defaults` that is not a dictionary, a default that is neither a string nor a function, or a function
-that fails or returns no string; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
+that fails or returns no string; a `.comp.serviceDefaults` that is not a dictionary of strings, or that names a setting the component does not declare; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
 is not a number; a bad `port`; a hand-written `.comp.needs` or `.comp.env`; a `.comp.common` outside core; a stale `needs.q`; a need without `arg` or
 `provides`; a need nothing provides (not optional); several matches for a need that takes one; two extensions setting one column on one instance; two instances on one
 port; writers of one directory that run different code; a `writes` or `reads` setting not ending `_DIR`; a reader of a directory no instance writes; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
 for each.
 
-### The bash runner
+### Renderers and runners
 
-`core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` on this
-host (then `status`, `summary`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`). `summary` is a table
-of every instance: port, pid, up or DEAD, uptime and what it starts after, then the count; it exits with the
-number dead. `down`, `restart` and `scale` stop an instance with SIGTERM, then SIGKILL if it is still running
-after `RA_STOP_TIMEOUT` seconds (10), reporting it Stopped or Killed; `--force` sends SIGKILL at once. Shared
-directories are this host's (the single-writer rule still applies), and `expose` changes nothing: a process
-binds what its script binds.
+`q core/scripts/render.q -in <dir> -target compose|helm|systemd|supervisord -out <dir> [-project kdbx-tick] [-image I] [-raHome /opt/ra]
+[-filesInImage 1]` reads `stack.json`: resolved with `-hostMode service` for Compose and Helm, or `-hostMode local` for systemd and supervisord (each refuses the other's). Each shared directory an instance writes or reads is a volume named after
+its setting (`HDB_DIR` → `hdb`, `TPLOG_DIR` → `tplog`; one path, one volume), mounted at the setting's path,
+read-write in its writers and read-only in its readers. `-project` names the
+Compose project and the Helm release. `-image` is the image of every instance that names none: by default
+`kdbx-ra:dev` on Compose and `kdbx-ra:app` on Helm (below).
+
+| Target | Output |
+|---|---|
+| Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `summary`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`). `summary` is a table of every instance: port, pid, up or DEAD, uptime and what it starts after, then the count; it exits with the number dead. `down`, `restart` and `scale` stop an instance with SIGTERM, then SIGKILL if it is still running after `RA_STOP_TIMEOUT` seconds (10), reporting it Stopped or Killed; `--force` sends SIGKILL at once |
+| `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `ready` (each form; see Readiness); `deploy.resources` from `resources` (the table below); `image` from the instance's, else `-image`; the repo, the licence directory (`${QLIC:-~/.kx}` at `/run/secrets/kx`, read-only, as kdbx-docker mounts it) and its shared directories' volumes; a one-shot `ra-volumes` service, run as root, makes every volume kx's (uid 10001) first, since a new named volume at a path the image lacks comes up root-owned, and each instance with a volume `depends_on` it completing |
+| `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`; the licence from the Secret `licenseSecret` (default `kx-license`), mounted as the directory `/run/secrets/kx` and required, so a pod without it waits rather than starting q unlicensed; a PersistentVolumeClaim per shared directory (`<release>-<volume>`, `helm.sh/resource-policy: keep`, so `helm uninstall` keeps the data), mounted read-write in writers and read-only in readers, sized by `volumeSize` or `volumes.<name>.size`, or an `existingClaim`; `strategy: Recreate` on every writer's Deployment, so an upgrade never runs two writers; required pod affinity on the node, so a release's pods share one node as node-local volumes need, and the stack's placements merged into one `nodeSelector` every pod gets (two that disagree are refused). Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
+| `systemd` | Units for one host, `-hostMode local`: `<project>.target`, which wants `<project>-ready.service` (a oneshot that runs after every service and waits for each one's readiness) and starts after it, and a `<project>-<svc>.service` per instance: `Type=simple`, its command line, `EnvironmentFile=` for its environment, `Wants=` and `After=` from AFTER, an `ExecStartPre=` readiness wait for each upstream (with a `TimeoutStartSec=` long enough for all of them), `Restart=on-failure`, `CPUQuota=` and `MemoryMax=` from `resources`, `PartOf=` the target (so stopping or restarting the target does each instance), and output to the journal. The renderer also writes each instance's environment, single-quoted (`$RA_HOME` left literal; a value with a single quote is refused), with `LOG_STDOUT=1` and `LOG_FILE=0`, since the service manager keeps the output, and its sandbox paths. `install.sh` (below) writes the environment files with `$RA_HOME` expanded, a drop-in per service with the account, the working directory and the sandbox paths, copies the units into `/etc/systemd/system` and creates the shared directories. With `--boot` it enables the target, so the stack starts at boot; boot then completes only once the stack is ready, and a stack that cannot get ready holds boot for its units' `TimeoutStartSec=`, so it is off unless asked. It starts nothing unless given `--apply`. A request and a GPU are refused |
+| `supervisord` | `<project>.conf` for one host, `-hostMode local`: one `[program:]` per instance and no group (supervisor restarts every program of a group when any one changes, so a scale or a one-instance change would restart the stack), `priority=` from the start order (sources first, the gateway last), `autorestart=unexpected` (as `Restart=on-failure`: a clean exit stays down), and a `command=` that sources the environment files, waits for each upstream's readiness, then `exec`s q. Output goes to a rotated file per instance under `/var/log/<project>` (q logs to the console only, as on systemd). supervisord counts a program `RUNNING` once its shell is up, while it may still be waiting for an upstream, so `supervisorctl status` does not show readiness; with no group, the stack is stopped by naming its programs, which `install.sh` prints in reverse start order. `install.sh` adds `user=` (the service account) to each program and copies the config where the host's `supervisord.conf` includes it (`/etc/supervisord.d/<project>.ini` with EPEL's package on RHEL and Rocky, `/etc/supervisor/conf.d/<project>.conf` on Debian and Ubuntu), creates the log and shared directories, and runs `supervisorctl reread`. It starts nothing unless given `--apply`. `cpu` and `memory` are written as a comment saying they are not enforced; a GPU is refused |
+
+`install.sh` (in `core/scripts/render/systemd/`, shared by both targets) runs from the rendered directory with `--ra-home`, `--qhome`, `--user` and `--root`. The first run needs `--ra-home`; the account defaults to `kx`, and q to the recorded one, else `$QHOME/bin/q`, else the q on PATH; later runs use the recorded values. systemd will not run a variable as a unit's program, so `install.sh` writes that q into each unit's `ExecStart=`; everything else in a unit stays as rendered. It refuses to overwrite a unit, drop-in, config or environment file it did not render (each carries the renderer's first line) and shows a diff when an environment file changes. Every run prints a plan, comparing what is installed with what was rendered: `start` (instances the render adds, in the start order the renderer wrote to `<project>.order`), `stop` (instances it drops, last started first), `restart` (instances whose unit, drop-in, environment or program block changed, or all of them when the project environment changed) and `untouched`. Without `--apply` the files are installed and the plan is only printed; `--dry-run` prints it and changes nothing; `--apply` carries it out with the service manager (systemd: `stop`, `restart` and `start` per instance, then the ready unit; supervisord: `stop` the dropped ones, then `update`, which starts the new programs and restarts those whose program block changed, then `restart` for those whose environment alone changed; then, on systemd, the target). `--root DIR` installs under a temporary tree for tests, the shared directories included, and `SYSTEMCTL` or `SUPERVISORCTL` name a stand-in service manager to test `--apply` against.
+
+**The deployment columns, per target.** A renderer renders a column wherever its target has the concept, and the
+table says "n/a" where it doesn't; nothing is dropped silently.
+
+| Column | Bash runner | Compose | Helm | systemd | supervisord |
+|---|---|---|---|---|---|
+| `writes`, `reads` | n/a: one host's directories (the single-writer rule still applies) | a volume per shared directory, read-only in readers; `ra-volumes` makes them kx's | a PVC per shared directory, read-only in readers; writers `Recreate` | a drop-in per service: `ReadWritePaths=` for writers, `ReadOnlyPaths=` for readers. Enforced only once the unit sets `ProtectSystem=`, which it does not yet (open, ticket 61) | n/a: no sandboxing; `install.sh` still creates the directories |
+| `mounts` | n/a: every file is on the host | a bind mount, read-only unless `:rw` | a ConfigMap per source, read-only | n/a: every file is on the host | n/a: every file is on the host |
+| `ready` `` (`q) `` / `` (`cmd) `` / `` (`http) `` | `ready.q` / `sh -c` / `curl`, waited for by `stack.sh up` | a `healthcheck`: `ready.q` / `CMD-SHELL` / `curl` | a readiness probe: `exec` `ready.q` / `exec` `sh -c` / `httpGet` | `wait-ready.sh` as an `ExecStartPre=` of each dependent (`q` / `cmd` / `http`) | `wait-ready.sh`, run by the program's shell before q starts |
+| `expose` `internal` / `loopback` / `public` | n/a: a process binds what its script binds | no port / `127.0.0.1:port` / every interface | `ClusterIP` / `ClusterIP` / `LoadBalancer` | n/a: a process binds what its script binds | n/a: a process binds what its script binds |
+| `start order` (`after`) | `stack.sh up` starts in order, waiting on each | `depends_on`, with `service_healthy` where the upstream has a check | a `wait-for-deps` init container | `Wants=` and `After=` each upstream | `priority=`, from the dependency level |
+| `resources` | n/a | `deploy.resources`: limits and reservations (`cpu` → `cpus`, `500m` → `0.5`; `memory` → `memory`, `Gi` → `g`), and `nvidia.com/gpu` as an nvidia device reservation; any other key is refused | the container's `resources`, as written | `CPUQuota=` (`cpu`, `500m` → 50%) and `MemoryMax=` (`memory`); a GPU request is refused | `cpu` and `memory` are written as a comment that they are not enforced; a GPU request is refused |
+| `placement` | n/a | n/a: one host | `nodeSelector`: the stack's placements merged onto every pod, since a release shares one node; two that disagree are refused | n/a: one host | n/a: one host |
+| `image` | n/a: the host's q | the service's `image`, else `-image` | the container's `image`, else `-image` | n/a: the host's q (`RA_USER` and `QBIN` in the environment) | n/a: the host's q |
+
+Images: `docker build --target runtime -t kdbx-ra:dev -f core/scripts/render/docker/Dockerfile .` for
+Compose (the repo is mounted), `--target app -t kdbx-ra:app` for Helm (the repo is in the image). The
+kdbx-docker base tags are the Dockerfile's `Q_IMAGE`, `PYKX_IMAGE` and `CUVS_IMAGE` arguments, and nowhere else.
+Every pod of a release runs on one node, so `ReadWriteOnce`, node-local storage is enough; layer a values file after
+`values.json` to size the volumes or pick the node (`nodeSelector`).
+
+**A local cluster** (k3d, as `tests/resolver/helm-live.sh` makes one; on macOS through colima):
+```bash
+k3d cluster create ra --k3s-arg "--disable=traefik@server:0" -p "5013:5013@loadbalancer" \
+  --k3s-arg "--kubelet-arg=eviction-hard=nodefs.available<200Mi,imagefs.available<200Mi@server:0" \
+  --k3s-arg "--kubelet-arg=image-gc-high-threshold=100@server:0" --k3s-arg "--kubelet-arg=image-gc-low-threshold=99@server:0" \
+  --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait
+k3d kubeconfig write ra --output ./kubeconfig && export KUBECONFIG=$PWD/kubeconfig   # ~/.kube/config untouched
+k3d image import kdbx-ra:app -c ra                                                   # nothing is pulled
+kubectl create secret generic kx-license --from-file=kc.lic="$HOME/.kx/kc.lic"
+```
+- **Disk.** The kubelet's default eviction (under 5% free) taints the node with disk-pressure, and every pod
+  stays Pending; on colima the Docker disk is the VM's and fills with images. The two kubelet arguments evict
+  only below 200Mi and collect images only when the disk is full. `eviction-minimum-reclaim=0%` is rejected
+  and hangs `--wait`.
+- **Ports.** A `public` instance gets a `LoadBalancer` Service, which k3d's load balancer maps to the host
+  with `-p port:port@loadbalancer`; a mapping needs the load balancer, so not with `--no-lb`. A `loopback` or
+  `internal` instance (the GW by default) is a `ClusterIP`: reach it with
+  `kubectl port-forward svc/gw 5013:5013` (each Service is named after its instance), as `helm-live.sh` does.
+- **Images.** Each pod's image must be in the cluster: `k3d image import` every `image` the stack names.
+
+Per-instance images are the Dockerfile's other targets, each a kdbx-docker standard image (pinned rocky9
+tags) with the `app` layout on top: the core's two modules, `/data` owned by kx, the repo at `/opt/ra`
+(which Compose's mount shadows, so one image serves both targets). The bash runner ignores `image`.
+
+| Target | `FROM` | Setting (default) | Used by |
+|---|---|---|---|
+| `app-pykx` | `kdbx-pykx:5.0.20260723-pykx4.0-python3.12-rocky9-r1` | `PYKX_IMAGE` (`kdbx-ra:app-pykx`) | doc-ingest's INGEST |
+| `app-cuvs` | `kdbx-q-cuvs:5.0.20260723-cuvs1.0.0-cuda13-rocky9-r1`, amd64 only | `GPU_IMAGE` (`kdbx-ra:app-cuvs`) | gpu's designated HDBs |
+
+kdbx-docker's README documents no `kdbx-q-cuvs` tag: that one follows its build script, and is not yet on
+`portal.dl.kx.com`. There is no `app-dashboards` target, since `kdbx-q-dashboards` is not on the portal
+either: an add-on that runs Dashboards builds one `FROM` it with the same layout and sets `image` to it.
+With `-filesInImage 1`, an instance on its own image gets no ConfigMaps either, so that image must hold the
+add-on's files too.
 
 ### Readiness
 
 An instance is ready when its own `ready` check passes; one with no check is ready once it listens. Each process
 reports about itself, and never on a peer reaching it: the QR's readiness is that it listens, because the QPs
-reach it before it has any, and gating it on its workers would deadlock (`core/utils/metrics.q`).
+reach it through its Service, and gating it on its workers would deadlock on Kubernetes (`core/utils/metrics.q`).
 A QP is ready once the QR has acknowledged its registration (`.qr.register` replies `.qp.ack`, which sets
 `.qp.registered`), so query-scaling's `QP_N` row has `` (`q;".qp.registered") ``; when dual-mode is scaled, its
 vector workers' QPs (`DM_VECTOR_QPS`) also need `vectorCapable` in the capabilities the QR acknowledged.
 
-| Form | Bash runner |
-|---|---|
-| `` (`q;expr) `` | `q core/scripts/ready.q -port P -expr expr` |
-| `` (`cmd;line) `` | `sh -c line`, with the instance's environment |
-| `` (`http;path) `` | `curl` on the instance's port |
+| Form | Bash runner | Compose | Helm | systemd | supervisord |
+|---|---|---|---|---|---|
+| `` (`q;expr) `` | `q core/scripts/ready.q -port P -expr expr` | that command, as a `healthcheck` | that command, as an `exec` readiness probe | `wait-ready.sh q expr port` as `ExecStartPre=` of each dependent | `wait-ready.sh q expr port`, in the program's shell |
+| `` (`cmd;line) `` | `sh -c line`, with the instance's environment | `CMD-SHELL line` | `sh -c line` | `wait-ready.sh cmd line`, as above | the same, in the program's shell |
+| `` (`http;path) `` | `curl` on the instance's port | `curl` on its own port, as a `healthcheck` | an `httpGet` probe | `wait-ready.sh http path port`, as above | the same, in the program's shell |
 
-A check's line is not one of the instance's files, so the resolver reads no `@env` from a script the check runs.
-Put what the check needs on its line as `$SETTING`, which the resolver expands: `` (`cmd;"q checks/ready.q -q -port $GW_PORT -creds $CREDS_FILE") ``.
+A check's line is not one of the instance's files, so the resolver reads no `@env` from a script the check runs,
+and the container gets no setting for it. Put what the check needs on its line as `$SETTING`, which the resolver
+expands: `` (`cmd;"q checks/ready.q -q -port $GW_PORT -creds $CREDS_FILE") ``.
 
 `core/scripts/ready.q` asks the instance on its own port for `expr` and exits 0 only on `1b`. `stack.sh up`
 starts every instance, then waits until each passes its check or dies, `RA_READY_TIMEOUT` seconds (120) in all,
 and prints `[OK]`, `[NOT READY]` or `[DEAD]` for each; it exits 1 unless all are OK. `scale` waits the same way for
-what it started. `status` reports only whether each process is alive, as `monitor.sh` restarts it.
+what it started. `status` reports only whether each process is alive, as `monitor.sh` restarts it. On Compose a
+dependant of an instance with a check waits for it to be healthy (`service_healthy`). On systemd and supervisord, `core/scripts/render/wait-ready.sh` polls each upstream before the dependent's q starts, for up to `-readyTimeout` seconds (render.q's option, 300); a timeout fails the dependent, and its restart policy retries it.
 
 ### Scaling a running stack
 
@@ -472,11 +566,18 @@ Scaling is re-resolve and apply, for any scaled role (`RA_SCALE` for query-scali
 for its REST adapters, or an add-on's own setting). Running processes learn of new peers by registration, so
 nothing that keeps running is restarted unless its own row changed.
 
-`stack.sh scale RA_SCALE=4 [-e file]` re-resolves the installed stack (the options `up` was given, recorded in its `stack.args`, plus earlier `scale` values) with the new value, installs it, stops the instances it no longer has (last started first), restarts those whose `stack.tsv` row changed, and starts the new ones in start order. `--dry-run` prints those three lists, and each started instance's command line, and changes nothing.
+| Target | Scale |
+|---|---|
+| Bash runner | `stack.sh scale RA_SCALE=4 [-e file]`: re-resolves the installed stack (the options `up` was given, recorded in its `stack.args`, plus earlier `scale` values) with the new value, installs it, stops the instances it no longer has (last started first), restarts those whose `stack.tsv` row changed, and starts the new ones in start order. `--dry-run` prints those three lists, and each started instance's command line, and changes nothing |
+| Compose | Resolve with the new value, render, `docker compose up -d --remove-orphans`: Compose starts the new services, removes the old ones and recreates any whose definition changed |
+| Helm | Resolve with the new value, render, `helm upgrade <release> core/scripts/render/helm -f values.json`: Deployments added and deleted, unchanged pods left running |
+| systemd, supervisord | Resolve with the new value and render (anywhere: the host needs no resolver), copy the output to the host, run `install.sh --apply` (`--dry-run` first prints the plan): instances the render adds are started in start order, each waiting for its upstreams' readiness; ones it drops are stopped, last started first, and their files removed; only instances whose definition changed are restarted |
 
-`RA_SCALE` and the settings computed from it (dual-mode's `DM_VECTOR_HDBS`) are read by the resolver, not by a
-process, so scaling restarts only instances whose own row changed. When a worker goes away, the QR puts the
-request it was executing back on its queue for another worker. `tests/resolver/scale-live.sh bash` scales iw-qs2 from 2 to 3
+A container's environment holds only the settings its files read (`@env`), and `RA_SCALE` and the settings
+computed from it (dual-mode's `DM_VECTOR_HDBS`) are read by the resolver, not by a process, so scaling iw-qs3-dm
+from 2 to 3 adds three services on Compose and changes none of the 16 already there; the bash runner, likewise,
+restarts only instances whose own row changed. When a worker goes away, the QR puts the request it was executing back
+on its queue for another worker. `tests/resolver/scale-live.sh bash|compose|helm` scales iw-qs2 from 2 to 3
 and back to 1 under a query load and checks the registrations and an end of day.
 
 ### Tests
@@ -484,7 +585,8 @@ and back to 1 under a query load and checks the registrations and an end of day.
 `tests/resolver/run.sh` compares 7 stacks' `stack.tsv` with the stored references in
 `tests/resolver/golden/` (per instance; `ENV` as dicts; `CMD` after dropping `$RA_HOME/`, order-insensitive
 between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and this page's worked example,
-`catalog.sh` the generated files (every `needs.q` and card, CATALOG.md) and the qdoc lint. `promote-live.sh` runs iw-qs2 on the bash runner with one-minute flushes, stops the writedown RDB mid-day and checks that the promoted follower flushes on from the watermark and that end of day leaves every row in the HDB once. `bash-runner-live.sh` runs the core stack and checks `summary`, a graceful
+`catalog.sh` the generated files (every `needs.q` and card, CATALOG.md) and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
+`helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it. `promote-live.sh` runs iw-qs2 on the bash runner with one-minute flushes, stops the writedown RDB mid-day and checks that the promoted follower flushes on from the watermark and that end of day leaves every row in the HDB once. `bash-runner-live.sh` runs the core stack and checks `summary`, a graceful
 `down`, an instance whose `.z.exit` hangs (killed after `RA_STOP_TIMEOUT`) and `down --force`.
 
 A component's pure functions have q unit suites, `*-test.q` under `tests/unit/` or `components/<name>/tests/unit/`,
@@ -492,3 +594,14 @@ written against `.ut` (`tests/unit/run-unit.q` documents it). `q tests/unit/run-
 q process under a time budget, and writes `tests/unit/results/junit.xml`. CI runs them in the `unit` job
 (`.gitlab-ci.yml`) on a runner tagged `kdbx`, which exists only once the CI/CD variable `KDBX_RUNNER` is `1`
 ([tests/unit/README.md](tests/unit/README.md)).
+
+The systemd and supervisord targets have five checks of their own, which `render-check.sh` runs:
+`tests/resolver/wait-ready.sh` (the wait script's exit codes; needs a q on `$QBIN` or `~/.kx/bin/q`),
+`install-systemd.sh` (installs under a temporary root and checks the files, messages and refusals; needs q on PATH),
+`install-scale.sh` (the plan and `--apply` for both targets, against a stand-in service manager that logs its calls:
+what is started, stopped and restarted, in what order), `systemd-check.sh` (`systemd-analyze verify` on every unit in
+a Rocky 9 container) and `supervisord-check.sh` (supervisor's own parser loads the config in a Python container). The
+last two need docker. Both targets have been run in a Rocky 9 VM (systemd 252; EPEL's supervisor 4.2.5): install and start, the start order
+and readiness gate, a killed instance restarted, a clean stop (each q exits 0 on SIGTERM), and `install.sh --apply`
+scaling query-scaling 2 → 3 → 1 with every untouched instance keeping its pid. The units' sandbox is still open
+(ticket 61): with `ProtectSystem=strict`, every HDB and the IDB fail at load (`pwd. OS reports: Read-only file system`).

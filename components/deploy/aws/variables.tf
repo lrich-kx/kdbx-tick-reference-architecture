@@ -1,7 +1,7 @@
 # DRAFT — all values are placeholders. Override via terraform.tfvars.
 
 variable "region" {
-  description = "AWS region. Matches values-eks.yaml (eu-west-1)."
+  description = "AWS region."
   type        = string
   default     = "eu-west-1"
 }
@@ -19,7 +19,7 @@ variable "environment" {
 }
 
 variable "ecr_images" {
-  description = "ECR repositories to create: one per image the deploy component builds (docker/core|gpu|ingest|enrich|mcp.Dockerfile), named as the chart's image.repository defaults."
+  description = "ECR repositories to create: kdbx-tick (the RA app image), kdbx-tick-gpu and kdbx-tick-ingest (built FROM it, ADDONS.md), kdbx-tick-enrich (components/deploy/docker) and kdbx-tick-mcp (components/mcp/mcp.Dockerfile)."
   type        = list(string)
   default     = ["kdbx-tick", "kdbx-tick-gpu", "kdbx-tick-ingest", "kdbx-tick-enrich", "kdbx-tick-mcp"]
 }

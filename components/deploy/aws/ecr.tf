@@ -1,7 +1,8 @@
-# ECR repositories — one per image the deploy component builds (components/deploy/docker/
-# *.Dockerfile) and the Helm chart pulls (values-eks.yaml image.repository / cuvs.image /
-# ingest.image / enrichJob.image / mcpImage). The list is var.ecr_images; the output
-# ecr_repository_urls maps each name to its URL.
+# ECR repositories — one per image a deployment pulls: the RA app image
+# (core/scripts/render/docker, target app), images built FROM it for GPU or pykx (ADDONS.md),
+# and the enrichment and MCP images (components/deploy/docker/*.Dockerfile). The q image goes to
+# the rendered chart as `render.q -target helm -image <url>`. The list is var.ecr_images; the
+# output ecr_repository_urls maps each name to its URL.
 
 resource "aws_ecr_repository" "this" {
   for_each = toset(var.ecr_images)

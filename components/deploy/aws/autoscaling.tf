@@ -2,9 +2,9 @@
 # REST_GW and MCP (HPA) and cluster autoscaler for nodes").
 
 # ── metrics-server ──────────────────────────────────────────────────────────────
-# Prerequisite for any HPA. Without it, the dual-mode chart's HPAs for `rest-gw`
-# and `mcp` (REQUIREMENTS.md: HPA target QP/REST_GW CPU) sit inert — Kubernetes
-# has nowhere to read pod CPU/memory from.
+# Prerequisite for any HPA (REQUIREMENTS.md: HPA target QP/REST_GW CPU). The generic
+# chart (core/scripts/render/helm) renders none yet; without metrics-server one would sit
+# inert — Kubernetes has nowhere to read pod CPU/memory from.
 resource "helm_release" "metrics_server" {
   count = var.enable_metrics_server ? 1 : 0
 
@@ -68,6 +68,5 @@ module "cluster_autoscaler_irsa" {
 # HARD CONSTRAINT (CONTAINERIZATION.md §8): the query triplet (QP + its paired
 # RDB/HDB) must never be HPA-driven. Scaling a QP without its paired RDB/HDB
 # breaks the 1:1 triplet contract — capacity for the triplet stays a deliberate
-# operator action (`dual-mode/scripts/scale.sh up/down/to`), not something cluster
-# resources trigger. Nothing in this file (or the chart's HPAs) targets the
-# triplet StatefulSets.
+# operator action (re-resolve with a new RA_SCALE and re-render), not something
+# cluster resources trigger. Nothing in this file targets the triplet Deployments.

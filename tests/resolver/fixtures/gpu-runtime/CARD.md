@@ -12,7 +12,7 @@ Added to other components' roles, in load order.
 
 In `own:gpu-runtime`, GPU_RUNTIME_ROLES is empty.
 
-sets `OMP_NUM_THREADS`, `OMP_PLACES`, `OMP_PROC_BIND`.
+sets `OMP_NUM_THREADS`, `OMP_PLACES`, `OMP_PROC_BIND`; sets the instance's resources, placement.
 
 ## Settings
 

@@ -439,10 +439,6 @@ Can start as soon as Phase 1 has a `core/README.md`; grows one nav entry per com
 
 ## Phase 12: deployment rendering
 
-The rendering itself (`render.q`, the chart, `-hostMode service`, `.comp.serviceDefaults` and the `mounts`,
-`image`, `resources` and `placement` columns) now lands with the systemd and supervisord targets, in the
-deployment PR stacked on this one. This branch keeps the resolver and the bash runner.
-
 A resolved stack rendered for Compose or Helm runs only with the settings the test harness exports, shares
 one read-write volume between every instance, and drops some deployment columns silently. This phase makes
 `resolve.q -hostMode service` plus `render.q` produce a stack that is correct as rendered, and keeps the

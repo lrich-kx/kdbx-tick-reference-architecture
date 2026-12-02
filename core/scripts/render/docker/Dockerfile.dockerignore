@@ -1,0 +1,10 @@
+# Build context for core/scripts/render/docker/Dockerfile (the repo root): only what the app image copies.
+*
+!core/
+!components/
+!config/
+!samples/
+**/tests/
+**/e2e-results/
+**/.venv/
+**/__pycache__/
