@@ -1,7 +1,8 @@
 // A view and its layout -> SVG. Cards are the demo's anatomy: a dark header with the name in gold, then rows.
+// Shared directories are drawn as drums, scaled roles as a stack of cards.
 
 import type { Placed, Point } from './layout';
-import { CARD_W, type Card, type Link, type View, flowClass } from './view';
+import { CARD_W, type Card, type Link, type Provenance, type View, flowClass } from './view';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, text?: string) => {
@@ -17,39 +18,81 @@ export interface Handlers {
   onBackground(): void;
 }
 
+type Box = { x: number; y: number; width: number; height: number };
 const pathOf = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
 
+/** A component's short name on a badge: the initials of its words (intraday-writedown -> iw). */
+export const shortName = (c: string) => (c.includes('-') ? c.split('-').map(w => w[0]).join('') : c);
+
 function markers(defs: SVGDefsElement) {
-  for (const f of ['pull', 'push', 'both', 'mixed']) {
+  for (const f of ['pull', 'push', 'both', 'mixed', 'write', 'read']) {
     const m = el('marker', { id: `arrow-${f}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
     m.append(el('path', { d: 'M0,0 L10,5 L0,10 z', class: `arrowhead flow-${f}` }));
     defs.append(m);
   }
 }
 
-function drawCard(c: Card, box: { x: number; y: number; width: number; height: number }, h: Handlers): SVGGElement {
-  const g = el('g', { class: `card card-${c.kind} expose-${c.expose}`, transform: `translate(${box.x},${box.y})`, 'data-id': c.id, tabindex: 0 });
-  g.append(el('rect', { class: 'card-body', width: box.width, height: box.height, rx: 3 }));
-  g.append(el('rect', { class: 'card-head', width: box.width, height: 34, rx: 3 }));
-  g.append(el('text', { class: 'card-title', x: 10, y: 16 }, c.title));
-  g.append(el('text', { class: 'card-subtitle', x: 10, y: 28 }, c.subtitle.toUpperCase()));
-  if (c.expose !== 'internal') {
-    g.append(el('rect', { class: 'badge-expose', x: box.width - 58, y: 9, width: 50, height: 15, rx: 2 }));
-    g.append(el('text', { class: 'badge-expose-text', x: box.width - 33, y: 20, 'text-anchor': 'middle' }, c.expose.toUpperCase()));
+function badges(g: SVGGElement, prov: Provenance[], y: number) {
+  let x = 8;
+  for (const p of prov) {
+    const label = (p.mark === 'extended' ? '+' : p.mark === 'replaced' ? '⇄ ' : '') + shortName(p.component);
+    const w = 8 + label.length * 6.2;
+    const b = el('g', { class: `prov prov-${p.mark}` });
+    b.append(el('title', {}, `${p.mark} by ${p.component}`));
+    b.append(el('rect', { x, y, width: w, height: 14, rx: 7 }));
+    b.append(el('text', { x: x + w / 2, y: y + 10, 'text-anchor': 'middle' }, label));
+    g.append(b);
+    x += w + 4;
   }
+}
+
+function rows(g: SVGGElement, c: Card, width: number, top: number) {
   c.rows.forEach((r, i) => {
-    const y = 40 + 22 * i;
-    g.append(el('rect', { class: 'row-box', x: 8, y, width: box.width - 16, height: 18, rx: 2 }));
+    const y = top + 22 * i;
+    g.append(el('rect', { class: 'row-box', x: 8, y, width: width - 16, height: 18, rx: 2 }));
     g.append(el('text', { class: 'row-label', x: 14, y: y + 12.5 }, r.label.toUpperCase()));
-    g.append(el('text', { class: 'row-value', x: box.width - 14, y: y + 12.5, 'text-anchor': 'end' }, r.value));
+    g.append(el('text', { class: 'row-value', x: width - 14, y: y + 12.5, 'text-anchor': 'end' }, r.value));
   });
+}
+
+function drawCard(c: Card, box: Box, h: Handlers): SVGGElement {
+  const g = el('g', { class: `card card-${c.kind}${'expose' in c ? ` expose-${c.expose}` : ''}`, transform: `translate(${box.x},${box.y})`, 'data-id': c.id, tabindex: 0 });
+  g.append(el('title', {}, c.kind === 'group' ? `${c.title}: click to expand` : c.title));
+  if (c.kind === 'dir') {
+    const w = box.width, hh = box.height, ry = 7;
+    g.append(el('path', { class: 'dir-body', d: `M0,${ry} A${w / 2},${ry} 0 0 0 ${w},${ry} L${w},${hh - ry} A${w / 2},${ry} 0 0 1 0,${hh - ry} Z` }));
+    g.append(el('ellipse', { class: 'dir-top', cx: w / 2, cy: ry, rx: w / 2, ry }));
+    g.append(el('text', { class: 'dir-title', x: 10, y: 30 }, c.title));
+    g.append(el('text', { class: 'dir-subtitle', x: 10, y: 42 }, c.subtitle.toUpperCase()));
+    rows(g, { ...c, rows: c.rows }, w, 48);
+  } else {
+    let top = 0;
+    if (c.kind === 'group') {
+      for (const k of [2, 1]) g.append(el('rect', { class: 'card-shadow', x: 4 * k, y: -4 * k + 8, width: box.width, height: box.height - 8, rx: 3 }));
+      top = 8;
+    }
+    const gg = el('g', { transform: `translate(0,${top})` });
+    const hgt = box.height - top;
+    gg.append(el('rect', { class: 'card-body', width: box.width, height: hgt, rx: 3 }));
+    gg.append(el('rect', { class: 'card-head', width: box.width, height: 34, rx: 3 }));
+    gg.append(el('text', { class: 'card-title', x: 10, y: 16 }, c.title));
+    gg.append(el('text', { class: 'card-subtitle', x: 10, y: 28 }, c.subtitle.toUpperCase()));
+    if ((c.kind === 'instance' || c.kind === 'group') && c.expose !== 'internal') {
+      gg.append(el('rect', { class: 'badge-expose', x: box.width - 58, y: 9, width: 50, height: 15, rx: 2 }));
+      gg.append(el('text', { class: 'badge-expose-text', x: box.width - 33, y: 20, 'text-anchor': 'middle' }, c.expose.toUpperCase()));
+    }
+    let y = 40;
+    if (c.provenance.length) { badges(gg, c.provenance, y); y += 18; }
+    rows(gg, c, box.width, y);
+    g.append(gg);
+  }
   g.addEventListener('click', ev => { ev.stopPropagation(); h.onCard(c); });
   g.addEventListener('keydown', ev => { if (ev.key === 'Enter') h.onCard(c); });
   return g;
 }
 
 function drawLink(l: Link, pts: Point[], h: Handlers): SVGGElement {
-  const f = flowClass(l.flows);
+  const f = flowClass(l);
   const g = el('g', { class: `link link-${l.kind} flow-${f}`, 'data-id': l.id });
   const d = pathOf(pts);
   g.append(el('path', { class: 'link-hit', d }));
@@ -77,4 +120,10 @@ export function render(svg: SVGSVGElement, view: View, placed: Placed, h: Handle
 export function select(svg: SVGSVGElement, id: string | null) {
   svg.querySelectorAll('.selected').forEach(e => e.classList.remove('selected'));
   if (id) svg.querySelectorAll(`[data-id="${CSS.escape(id)}"]`).forEach(e => e.classList.add('selected'));
+}
+
+/** Dim everything outside `keep`; null clears the highlight. */
+export function highlight(svg: SVGSVGElement, keep: Set<string> | null) {
+  svg.classList.toggle('highlighting', !!keep);
+  svg.querySelectorAll<SVGGElement>('[data-id]').forEach(e => e.classList.toggle('kept', !!keep && keep.has(e.dataset.id!)));
 }

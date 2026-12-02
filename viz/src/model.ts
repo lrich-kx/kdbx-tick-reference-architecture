@@ -30,10 +30,20 @@ export interface InstanceNode {
   inst: Instance;
 }
 
+/** A shared directory: the settings that name one path, and the instances that write and read it. */
+export interface Dir {
+  id: string;
+  settings: string[];   // every setting naming this path, the first as its name
+  path: string;
+  writers: string[];
+  readers: string[];    // readers that do not also write it
+}
+
 export interface Graph {
   stack: StackJson;
   instances: InstanceNode[];
   needEdges: NeedEdge[];
+  dirs: Dir[];
 }
 
 const flagValue = (cmd: string[], flag: string): string | undefined => {
@@ -89,5 +99,22 @@ export function buildGraph(stack: StackJson): Graph {
       }
     });
   }
-  return { stack, instances, needEdges: [...edges.values()] };
+  return { stack, instances, needEdges: [...edges.values()], dirs: buildDirs(stack) };
+}
+
+function buildDirs(stack: StackJson): Dir[] {
+  const byPath = new Map<string, Dir>();
+  const at = (setting: string) => {
+    const path = stack.env[setting] ?? setting;
+    let d = byPath.get(path);
+    if (!d) { d = { id: `dir:${setting}`, settings: [], path, writers: [], readers: [] }; byPath.set(path, d); }
+    if (!d.settings.includes(setting)) d.settings.push(setting);
+    return d;
+  };
+  for (const i of stack.instances) for (const s of i.writes ?? []) { const d = at(s); if (!d.writers.includes(i.name)) d.writers.push(i.name); }
+  for (const i of stack.instances) for (const s of i.reads ?? []) {
+    const d = at(s);
+    if (!d.writers.includes(i.name) && !d.readers.includes(i.name)) d.readers.push(i.name);
+  }
+  return [...byPath.values()];
 }

@@ -27,6 +27,7 @@ export interface Instance {
   resources?: unknown;
   placement?: unknown;
   image?: string;
+  replaces?: string;     // the component whose role of this name it replaced
 }
 
 export interface Capability {

@@ -9,6 +9,30 @@ const load = (s: string): StackJson =>
 const edge = (g: ReturnType<typeof buildGraph>, a: string, b: string) =>
   g.needEdges.find(e => (e.a === a && e.b === b) || (e.a === b && e.b === a));
 
+describe('shared directories', () => {
+  const iw = buildGraph(load('iw'));
+  const dir = (s: string) => iw.dirs.find(d => d.settings.includes(s))!;
+
+  it('is one node per directory any instance writes or reads', () => {
+    expect(iw.dirs.map(d => d.settings[0]).sort()).toEqual(['HDB_DIR', 'IDB_DIR', 'TPLOG_DIR']);
+  });
+
+  it('knows its writers and readers', () => {
+    expect(dir('HDB_DIR').writers).toEqual(['RDB']);
+    expect(dir('HDB_DIR').readers.sort()).toEqual(['CHAINED_RDB', 'HDB', 'IDB']);
+    expect(dir('TPLOG_DIR').writers).toEqual(['TP']);
+    expect(dir('IDB_DIR').writers).toEqual(['RDB']);
+  });
+
+  it('carries the directory\'s path from the stack\'s settings', () => {
+    expect(dir('HDB_DIR').path).toBe(load('iw').env.HDB_DIR);
+  });
+
+  it('has none on a stack whose instances declare no directories', () => {
+    expect(buildGraph({ ...load('core'), instances: load('core').instances.map(i => ({ ...i, writes: undefined, reads: undefined })) }).dirs).toEqual([]);
+  });
+});
+
 describe('need edges', () => {
   const core = buildGraph(load('core'));
 
