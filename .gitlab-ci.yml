@@ -11,6 +11,8 @@
 #                     (e.g. from a file-type CI variable KDB_LICENSE_B64 decoded in before_script).
 #                     Without the variable, pipelines on this repository stay green with the
 #                     contract job alone. See tests/unit/README.md.
+#   viz             — builds the Stack Visualizer (viz/, Node 20) on the default branch; the pages job copies viz/dist
+#                     into the site (scripts/gen-docs-symlinks.sh), which the cards' stack links open.
 #   deploy pages    — every markdown file through the symlinked docs/ tree (mkdocs.yml and
 #                     scripts/gen-docs-symlinks.sh); publishes only from the default branch so
 #                     feature-branch pipelines never overwrite the live site.
@@ -53,9 +55,22 @@ unit:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
 
+viz:
+  stage: test
+  image: node:20-slim
+  script:
+    - npm --prefix viz ci --no-audit --no-fund
+    - npm --prefix viz run build
+  artifacts:
+    paths:
+      - viz/dist
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 pages:
   stage: deploy
   image: python:3.12-slim
+  needs: [viz]
   script:
     - pip install --no-cache-dir -r requirements-docs.txt
     - ./scripts/gen-docs-symlinks.sh

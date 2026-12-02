@@ -1,6 +1,7 @@
 // core/scripts/generate.q — the catalog step's generator: each component's needs.q, then the cards.
 //
 //   q core/scripts/generate.q -contract <dir>/contract -what needs [-extras 1] [-check 1]
+//   q core/scripts/generate.q -contract <dir>/contract -what snapshots -stacks <dir> -roots s,... [-check 1]
 //   q core/scripts/generate.q -contract <dir>/contract -what cards -stacks <dir> [-roots s,...] [-extras 1] [-check 1]
 //
 // Reads the tables resolve.q -contract <dir> saves and parses the qdoc header of every role script and extension
@@ -10,6 +11,8 @@
 // stack and CATALOG.md (core/scripts/cards.q), from the stacks core/scripts/catalog.sh resolved into -stacks:
 // root/<s>/stack.json, and own/<n>/ (a component on its own: target, its directory as the contract has it, and
 // stack.json or error). It covers the in-repo components, or with -extras 1 the -extra directories (add-ons).
+// -what snapshots writes, per root stack, stacks/<s>/stack.json (what the resolver wrote) or, for a stack it refuses,
+// stacks/<s>/refusal.json, and removes the other: the files the Stack Visualizer's pages in the docs read (viz/README.md).
 // -check 1 writes nothing and fails when a file differs. Run by core/scripts/catalog.sh, not by hand.
 // Exits 0, or 1 after printing "generate: <problem>" for each problem.
 
@@ -47,6 +50,12 @@ system "l ",.gen.home,"/core/scripts/cards.q";
     {[ck;home;D;B;cmp] b:(B (key D)?cmp) 1; dir:D cmp; d:.needs.expand[home;dir];
       if[count b`errors; .gen.errs,:{[home;e] (.gen.rel[home;e 0]),": ",e 1}[home] each b`errors; :()];
       .gen.put[ck;d,"/needs.q";$[count[b`needs]|count b`env;.needs.render[cmp;dir;{delete file from x} b`needs;b`env;b`from];()];.gen.fix dir]}[ck;home;D;B] each cs];
+  if[what=`snapshots;
+    if[not (`stacks in key a)&`roots in key a; -2 "generate: -what snapshots needs -stacks and -roots"; exit 1];
+    sd:first a`stacks;
+    {[ck;sd;s] p:sd,"/root/",(string s),"/"; ok:count .needs.lines p,"stack.json"; d:.gen.home,"/stacks/",(string s),"/";
+      .gen.put[ck;d,"stack.json";$[ok;.needs.lines p,"stack.json";()];""];
+      .gen.put[ck;d,"refusal.json";$[ok;();.needs.lines p,"refusal.json"];""]}[ck;sd] each `$"," vs first a`roots];
   if[what=`cards;
     if[not `stacks in key a; -2 "generate: -what cards needs -stacks <dir>"; exit 1];
     sd:first a`stacks;

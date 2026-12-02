@@ -20,15 +20,15 @@ One card per component and per root stack: follow a name to its card. [ADDONS.md
 
 ## Root stacks
 
-| Stack | Components | Instances |
-| --- | --- | --- |
-| [core](stacks/core.md) | core | 6 |
-| [iw](stacks/iw.md) | core, intraday-writedown | 8 |
-| [qs2](stacks/qs2.md) | core, query-scaling | 14 |
-| [iw-qs2](stacks/iw-qs2.md) | core, intraday-writedown, query-scaling | 16 |
-| [iw-qs3-dm](stacks/iw-qs3-dm.md) | core, intraday-writedown, query-scaling, query-api, batch-ingest, dual-mode | 19 |
-| [iw-qs3-dm-gpu](stacks/iw-qs3-dm-gpu.md) | core, intraday-writedown, query-scaling, query-api, batch-ingest, dual-mode, gpu | 19 |
-| [dm](stacks/dm.md) | core, query-api, batch-ingest, dual-mode | 6 |
+| Stack | Components | Instances | View |
+| --- | --- | --- | --- |
+| [core](stacks/core.md) | core | 6 | [Stack Visualizer](viz/index.html?stack=core) |
+| [iw](stacks/iw.md) | core, intraday-writedown | 8 | [Stack Visualizer](viz/index.html?stack=iw) |
+| [qs2](stacks/qs2.md) | core, query-scaling | 14 | [Stack Visualizer](viz/index.html?stack=qs2) |
+| [iw-qs2](stacks/iw-qs2.md) | core, intraday-writedown, query-scaling | 16 | [Stack Visualizer](viz/index.html?stack=iw-qs2) |
+| [iw-qs3-dm](stacks/iw-qs3-dm.md) | core, intraday-writedown, query-scaling, query-api, batch-ingest, dual-mode | 19 | [Stack Visualizer](viz/index.html?stack=iw-qs3-dm) |
+| [iw-qs3-dm-gpu](stacks/iw-qs3-dm-gpu.md) | core, intraday-writedown, query-scaling, query-api, batch-ingest, dual-mode, gpu | 19 | [Stack Visualizer](viz/index.html?stack=iw-qs3-dm-gpu) |
+| [dm](stacks/dm.md) | core, query-api, batch-ingest, dual-mode | 6 | [Stack Visualizer](viz/index.html?stack=dm) |
 
 ## Capabilities
 

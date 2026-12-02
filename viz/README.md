@@ -45,8 +45,18 @@ viz/viz.sh -c intraday-writedown [-x <addon-dir>[,...]] [-scale N] [-port 5180] 
 
 Resolves the stack you name (stack.sh's flags; `-c ''` is core alone) and serves the app with it at
 http://localhost:5180/, building `viz/dist` first when it is missing and npm is on PATH. The stack appears as `local`,
-and the Components box re-resolves it when you tick a component; add-ons given with `-x` stay attached. It writes only
-under its output directory, starts no stack process, opens no handle to any instance, and listens on 127.0.0.1 only.
+and the Components box re-resolves it when you tick a component; add-ons given with `-x` stay attached. Apart from that first
+build (`viz/node_modules`, `viz/dist`), it writes only under its output directory, starts no stack process, opens no handle to any instance, and listens on 127.0.0.1 only.
+
+## In the documentation site
+
+Each root stack has a page in the site: `viz/index.html?stack=<stack>`, opened from CATALOG.md's stack table and from
+each card (`stacks/<stack>.md`). The page reads the snapshot the catalog step commits, `stacks/<stack>/stack.json` (or
+`refusal.json` for a stack the resolver refuses, which the page draws as a refusal), and `core/scripts/catalog.sh -check`
+fails when one is stale. `scripts/gen-docs-symlinks.sh` puts the built app and the snapshots in `docs/viz/`, building
+`viz/dist` with `npm --prefix viz run build` when npm is on PATH and dist is missing or older than `viz/src` (the Pages
+job builds it in a Node image first). The snapshots carry no `sources.json` and no `deploy/`, so there the code panel and
+the deployment tabs report that they have nothing to show; `viz.sh` and `resolve-stacks.sh` give the full views.
 
 ## Tests
 

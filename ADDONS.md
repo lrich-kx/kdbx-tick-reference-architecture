@@ -421,11 +421,17 @@ its scale) and each component on its own, in a clean environment, and `core/scri
   resolves to in the smallest root stack that has it (else the component's own stack, or its refusal); per
   extension row, what it adds and its files' qdoc; each capability it provides with its `@capability`; and
   its settings, grouped by the comment above them in `component.q`, each with its trailing comment.
-- `stacks/<stack>.md` per root stack: its instances and its capability map (as `-show capabilities`).
+- `stacks/<stack>.md` per root stack: its instances and its capability map (as `-show capabilities`), and a link to
+  its page in the Stack Visualizer.
+- `stacks/<stack>/stack.json` per root stack, as the resolver wrote it, or `stacks/<stack>/refusal.json` for a root
+  stack it refuses (the other file is removed). These snapshots are what the Stack Visualizer draws on the
+  documentation site: `scripts/gen-docs-symlinks.sh` copies them with the built app (`viz/dist`) to `docs/viz/`, and
+  the cards' and CATALOG.md's `viz/index.html?stack=<stack>` links open them. A refused root stack gets a snapshot
+  but no card, and the catalog step exits 1 after writing the snapshots, naming it.
 - `CATALOG.md`: the index, with every capability and the roles on each side.
 
 Paths are from the repo root, and an add-on's own directory reads `<dir>`, so a card is the same on every
-machine. `tests/resolver/catalog.sh` fails when any card is stale.
+machine. `tests/resolver/catalog.sh` fails when any card or snapshot is stale.
 
 ### Script qdoc
 
