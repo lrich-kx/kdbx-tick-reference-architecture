@@ -14,15 +14,61 @@ run() (
   stack_env core
   stack_resolve "$HERE/out/negative" core local "$1" 2>&1 >/dev/null
 )
+# refusal.json (written beside the others when -out is given): its kind, its message (the one printed), and that no
+# stack file was written. refusal_kind CASE gives the kind a case must have; any other case is `other.
+refusal_kind() { case $1 in
+  two-writers|writer-ext-differs) echo writers ;; unmet-need) echo unmet ;; cycle) echo cycle ;;
+  reader-without-writer) echo reader ;; dup-port) echo port ;; many-zero) echo ambiguous ;; *) echo other ;; esac; }
+# refusal_check DIR KIND MSG — DIR/refusal.json is JSON of that kind whose message is MSG (the line after "resolve: ")
+refusal_check() {
+  [ -f "$1/refusal.json" ] || { echo "no refusal.json"; return 1; }
+  ls "$1"/stack.json "$1"/stack.tsv "$1"/stack.env > /dev/null 2>&1 && { echo "a stack file was written"; return 1; }
+  python3 -I - "$1/refusal.json" "$2" "$3" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); kind, msg = sys.argv[2], sys.argv[3]
+assert d["kind"] == kind, "kind %s, wanted %s" % (d["kind"], kind)
+assert d["message"] == msg, "message differs from the printed one"
+assert isinstance(d["stack"]["instances"], list) and "capabilities" in d["stack"] and "components" in d["stack"]
+PY
+}
 for d in "$HERE"/negative/*/; do
   c=$(basename "$d"); want=$(cat "$d/expect")
   msg=$(run "$d"); rc=$?
+  line=$(echo "$msg" | grep '^resolve: ' | head -1)
   if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: " && echo "$msg" | grep -qi -- "$want"; then
-    echo "PASS $c: $(echo "$msg" | grep '^resolve: ' | head -1 | cut -c1-150)"; pass=$((pass+1))
+    if why=$(refusal_check "$HERE/out/negative" "$(refusal_kind "$c")" "${line#resolve: }" 2>&1); then
+      echo "PASS $c: $(echo "$line" | cut -c1-150)"; pass=$((pass+1))
+    else echo "FAIL $c refusal.json: $why" | head -3; fail=$((fail+1)); fi
   else
     echo "FAIL $c (rc=$rc, wanted '$want'): $msg" | head -3; fail=$((fail+1))
   fi
 done
+# iw-qs2 (intraday-writedown + query-scaling, RA_SCALE=2) is refused by the writer rule, which runs once every
+# instance is resolved: refusal.json names the two writers and the setting, and carries the whole instance list
+iwq() ( cd "$RA_HOME"; stack_env iw-qs2; stack_resolve "$HERE/out/negative-iw-qs2" iw-qs2 local 2>&1 >/dev/null )
+msg=$(iwq); rc=$?
+if python3 -I - "$HERE/out/negative-iw-qs2/refusal.json" "${msg#resolve: }" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["kind"] == "writers" and d["setting"] == "HDB_DIR", d["kind"]
+assert d["message"] == sys.argv[2].strip()
+n = [i["name"] for i in d["stack"]["instances"]]
+assert d["instances"][0] in n and d["instances"][1] in n and len(n) == len(set(n)) > 10, n
+assert {"RDB", "RDB_0", "RDB_1", "HDB_1", "QP_1"} <= set(n), n
+r = [i for i in d["stack"]["instances"] if i["name"] == "RDB"][0]
+assert r["replaces"] == "core" and "replaces" not in d["stack"]["instances"][0]
+assert d["stack"]["components"] == ["intraday-writedown", "query-scaling"]
+PY
+then echo "PASS iw-qs2 refusal.json: writers, HDB_DIR, every instance listed"; pass=$((pass+1))
+else echo "FAIL iw-qs2 refusal.json (rc=$rc): $msg" | cut -c1-200; fail=$((fail+1)); fi
+# a stack that resolves removes a stale refusal.json from -out, and a refusal writes none without -out
+mkdir -p "$HERE/out/negative-ok"; echo '{}' > "$HERE/out/negative-ok/refusal.json"
+( cd "$RA_HOME"; stack_env core; "$Q" core/scripts/resolve.q -out "$HERE/out/negative-ok" -components "" < /dev/null >/dev/null 2>&1 )
+rm -rf "$HERE/out/negative-nout"; mkdir -p "$HERE/out/negative-nout"
+( cd "$RA_HOME"; stack_env core; "$Q" core/scripts/resolve.q -show -components nonesuch < /dev/null >/dev/null 2>&1 )
+if [ ! -e "$HERE/out/negative-ok/refusal.json" ] && [ -f "$HERE/out/negative-ok/stack.json" ] && [ -z "$(ls "$HERE/out/negative-nout")" ]; then
+  echo "PASS refusal.json: removed when a stack resolves, not written without -out"; pass=$((pass+1))
+else echo "FAIL refusal.json: stale file kept, or written without -out"; fail=$((fail+1)); fi
 # -env is gone: the caller sources the file (stack.sh -e), so the resolver refuses the flag and says so
 msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" -out "$HERE/out/negative" -env /dev/null < /dev/null 2>&1 >/dev/null); rc=$?
 if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: -env is gone: source the file"; then echo "PASS -env: $msg"; pass=$((pass+1))

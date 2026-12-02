@@ -359,6 +359,13 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
   plain q; `note` says where a replacement changed the provider (intraday-writedown's `RDB` no longer
   provides `rdb`, so `CHAINED_RDB` does). `-show capabilities` prints the same.
 
+On refusal, with `-out <dir>`, the resolver writes `<dir>/refusal.json` (and no `stack.json`, `stack.tsv` or
+`stack.env`); a stack that resolves removes a stale one, and the exit status and message are unchanged. It holds `kind`
+(`writers`, `unmet`, `ambiguous`, `cycle`, `reader`, `port`, `requires`, or `other`), `message` (the text after
+`resolve: `), the facts that apply (`instances`, `setting`, `capability`, `flag`), and `stack`: the `stack.json` object
+as far as it was resolved, which for the writer rule is every instance. In `stack.json`, an instance whose role replaces
+an earlier component's carries `replaces`, that component's name.
+
 `render.q` also writes `units.json` beside every target's files: what it made of each instance and each shared
 directory, so a reader such as the Stack Visualizer's deployment view places an instance without knowing the naming
 rules. `units` has one entry per instance, in `stack.json`'s order: `instance`, `unit` (the Compose service, the Helm

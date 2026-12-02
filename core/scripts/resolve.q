@@ -14,7 +14,12 @@
 // (core/scripts/catalog.sh), which regenerates them.
 // Exits 0, or 1 with "resolve: <message>" on stderr.
 
-.res.fail:{-2 "resolve: ",x; exit 1};
+// A refusal prints "resolve: <message>" and exits 1. With -out it also writes <dir>/refusal.json (.res.refuse), which
+// names the kind of refusal and the stack as far as it was resolved; .res.failx carries the kind and the facts
+// (instances, setting, capability, flag) a caller knows, .res.fail is the kind `other.
+.res.out:"";
+.res.failx:{[k;m;x] .res.refuse[k;m;x]; -2 "resolve: ",x; exit 1};
+.res.fail:{.res.failx[`other;()!();x]};
 .res.US:"c"$31;
 .res.g:{r:getenv x; $[10h=type r;r;""]};
 .res.s:{$[10h=type x;x;-10h=type x;enlist x;string x]};                 // anything -> string
@@ -154,7 +159,7 @@
 // the components whose requires are being added, outermost first: a component met again among them is a cycle
 .res.visiting:`symbol$();
 .res.addc:{[home;core;c]
-  if[c in .res.visiting;.res.fail "components require each other: "," -> " sv string ((.res.visiting?c)_.res.visiting),c];
+  if[c in .res.visiting;.res.failx[`requires;enlist[`instances]!enlist ((.res.visiting?c)_.res.visiting),c;"components require each other: "," -> " sv string ((.res.visiting?c)_.res.visiting),c]];
   if[c in .res.comps,key .res.man;:(::)];
   if[c=`deploy;.res.fail "component deploy is not attachable: it holds the renderers' files, not roles"];
   if["_"=first string c;.res.fail "component ",(string c)," is not attachable: a name starting with _ is a template; copy it under another name"];
@@ -231,9 +236,9 @@
     m:(where (n`provides) in/: .res.I[`provides]) except i;
     if[n`pair;m:m where (.res.I[`index] m)=me`index];
     if[(0=count m)&not n`optional;
-      .res.fail at,": nothing in the stack provides ",(string n`provides)," for ",(string me`name),"; add a component that does, or make the flag optional ([",(n`arg),"] on its @param)"];
+      .res.failx[`unmet;`instances`capability`flag!(enlist me`name;n`provides;`$n`arg);at,": nothing in the stack provides ",(string n`provides)," for ",(string me`name),"; add a component that does, or make the flag optional ([",(n`arg),"] on its @param)"]];
     if[(not n`many)&1<count m;
-      .res.fail at,": ",(string count m)," instances provide ",(string n`provides)," (",(.res.list .res.I[`name] m),") for ",(string me`name),"; give its @param a list type ({long[]}) to take them all"];
+      .res.failx[`ambiguous;`instances`capability`flag!(me[`name],.res.I[`name] m;n`provides;`$n`arg);at,": ",(string count m)," instances provide ",(string n`provides)," (",(.res.list .res.I[`name] m),") for ",(string me`name),"; give its @param a list type ({long[]}) to take them all"]];
     .res.W,:enlist `name`arg`provides`flow`from!(me`name;n`arg;n`provides;n`flow;.res.I[`name] m);
     if[count m;
       ps:.res.I[`port] m;
@@ -283,18 +288,19 @@
 
 // ---- validation ------------------------------------------------------------------------------------------
 .res.validate:{[res]
+  .res.res:res;
   I:.res.I; who:{[i] (string .res.I[`name] i)," (",(string .res.R[`comp] .res.I[`r] i),")"};
   // two instances on one port ("rp," reuse ports are exempt)
   k:where (0<count each I`port)&not (I`token) like "rp,*";
   ky:(I[`host] k),'":",'I[`port] k; d:where 1<count each g:group ky;
   if[count d;p:k g first d;
-    .res.fail "instances ",(who p 0)," and ",(who p 1)," both bind port ",(I[`port] p 0),"; give one of them another port"];
+    .res.failx[`port;enlist[`instances]!enlist I[`name] p 0 1;"instances ",(who p 0)," and ",(who p 1)," both bind port ",(I[`port] p 0),"; give one of them another port"]];
   // a reader needs a writer: a shared directory is state some instance in the stack produces
   wv:distinct raze {[res;i] .res.env each res[i]`writes}[res] each til count I;
   rv:raze {[res;i] {[i;s] (i;s;.res.env s)}[i] each res[i]`reads}[res] each til count I;
   if[count rv; rv:rv where 0<count each rv[;2]];
   if[count b:where not (rv[;2]) in wv; x:rv first b;
-    .res.fail "instance ",(who x 0)," reads the directory ",(x 2)," (",(string x 1),"), which no instance in the stack writes; a shared directory needs a writer: add the component whose role writes it, or drop the read"];
+    .res.failx[`reader;`instances`setting!(enlist I[`name] x 0;x 1);"instance ",(who x 0)," reads the directory ",(x 2)," (",(string x 1),"), which no instance in the stack writes; a shared directory needs a writer: add the component whose role writes it, or drop the read"]];
   // every writer of a directory runs the same code (its script and extension files): that code decides which of
   // them writes when, as the TP's promotion of one RDB does. Writers running different code are refused.
   w:raze {[res;i] {[i;v] (i;v;.res.env v)}[i] each res[i]`writes}[res] each til count I;
@@ -305,17 +311,18 @@
   if[count d;p:w (group w[;2]) first d; c:cd each p[;0]; j:first where not c~\:first c;
     rp:{h:.res.home,"/"; $[h~(count h)#x;(count h)_x;x]};             // a path from the repo root
     sh:{[rp;c] (rp first c),$[1<count c;" + ",", " sv rp each 1_c;""]}[rp];
-    .res.fail "instances ",(who p[0;0])," and ",(who p[j;0])," both write the directory ",(p[0;2]),
+    .res.failx[`writers;`instances`setting!(I[`name] p[0;0],p[j;0];p[0;1]);"instances ",(who p[0;0])," and ",(who p[j;0])," both write the directory ",(p[0;2]),
       " (",(string p[0;1]),", ",(string p[j;1]),") but run different code (",(sh first c),"; ",(sh c j),
-      "); every writer of a directory runs the same code, which decides which of them writes when: give them the same script and extension files, or let one of them write it"]};
+      "); every writer of a directory runs the same code, which decides which of them writes when: give them the same script and extension files, or let one of them write it"]]};
 
 // start order: a topological order over the waits, stack order breaking ties
 .res.order:{[res]
+  .res.res:res;
   nm:.res.I`name; deps:nm?res`wait; done:`long$();
   while[(count done)<count nm;
     left:(til count nm) except done;
     ok:left where {[dn;d] all d in dn}[done] each deps left;
-    if[0=count ok;.res.fail "the instances ",(.res.list nm left)," wait for each other; mark one of their @needs nowait"];
+    if[0=count ok;.res.failx[`cycle;enlist[`instances]!enlist nm left;"the instances ",(.res.list nm left)," wait for each other; mark one of their @needs nowait"]];
     done,:first ok];
   done};
 
@@ -323,8 +330,47 @@
 .res.xpv:{[v] t:type v; $[t=10h;.res.xp v;t=99h;(key v)!.res.xpv each value v;(t=0h)&0<count v;.res.xpv each v;v]};
 .res.wr:{[p;l] $[count l;(hsym `$p) 0: l;system "printf '' > \"",p,"\""]};
 
+// the resolved stack's rows, in the order ord, with the deployment columns after overrides
+.res.mkT:{[res;ord]
+  ov:{[c] {[c;i] o:.res.ob[c;i]; $[not null o;.res.X[c] o;c in cols .res.R;.res.R[c] .res.I[`r] i;()]}[c] each til count .res.I} each .res.OV;
+  T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`settings`provides`writes`reads!
+    (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;res`settings;
+     .res.I`provides;res`writes;res`reads);
+  (T,(.res.OV except `expose)!ov 0 1 3 4 5)@\:ord};
+
+// stack.json's text for the resolved table T (a refusal's "stack" is the same object, as far as it got)
+.res.stackJson:{[T]
+  rv:.res.decl where 0<count each .res.env each .res.decl;
+  rm:{[m;x] m[x`name]:x`was; m}/[(`symbol$())!`symbol$();.res.repl];     // role -> the component whose role it replaced
+  rp:{[rm;r] $[r in key rm;string rm r;""]}[rm];
+  js:{[T;rv;rp;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!
+      (r`name;r`role;$[count r`port;"J"$r`port;0N];r`token;.res.svc r`name;r`expose;r`from;r`load;r`wait;r`env;r`cmd);
+    if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
+    if[count s:rv inter r`settings;d[`settings]:s];                      // the stack's settings it reads, in stack.env order
+    if[count q:rp r`role;d[`replaces]:q];                                // the component whose role this one replaced
+    p:`provides`writes`reads`mounts`ready`resources`placement`image; v:.res.xpv each r p;
+    k:where 0<count each v; .j.j d,p[k]!v k}[T;rv;rp] each til count T`name;   // after expansion: an unset image setting is no image
+  "{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
+    ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}"};
+
+// refusal.json: kind, the message, the facts the refusal knows, and the stack as far as it got
+.res.refuse:{[k;m;x]
+  if[0=count .res.out;:(::)];
+  st:@[{[]
+      n:$[`I in key `.res;count .res.I;0]; if[0=n;:"{\"instances\":[],\"env\":{},\"capabilities\":[],\"components\":[]}"];
+      res:$[`res in key `.res;.res.res;n#enlist `cmd`wait`env`from`load`settings`writes`reads`code!(();`symbol$();(`symbol$())!();`symbol$();();`symbol$();();();())];
+      if[not `ob in key `.res;.res.ob:.res.OV!(count .res.OV)#enlist n#0N];
+      T:.res.mkT[res;til n]; .res.C:@[.res.capmap;T;{()}]; .res.stackJson T};();
+    {[e] -2 "stackerr ",e; "{\"instances\":[],\"env\":{},\"capabilities\":[],\"components\":[]}"}];
+  f:{[k;v] ",\"",k,"\":",.j.j v};
+  j:"{\"kind\":",(.j.j string k),",\"message\":",.j.j x;
+  j,:raze {[f;m;k] $[k in key m;f[string k;string m k];""]}[f;m] each `instances`setting`capability`flag;
+  j,:",\"stack\":",st,"}";
+  .[{system "mkdir -p \"",x,"\""; .res.wr[x,"/refusal.json";enlist y]};(.res.out;j);{[e] -2 "refusal.json: ",e}]};
+
 .res.main:{[]
   a:.Q.opt .z.x; show_:`show in key a;
+  if[(`out in key a)&10h=type first a`out;.res.out:first a`out];
   opt:{[a;k] $[k in key a;{x where 0<count each x} raze "," vs' a k;()]}[a];   // -k a,b c -> ("a";"b";"c")
   if[not show_|(`out in key a)|`contract in key a;
     .res.fail "usage: q core/scripts/resolve.q [-show] [-out <dir>] [-components c,..|all] [-extra dirs] [-scale n] [-hostMode local|service]"];
@@ -393,11 +439,7 @@
   .res.validate[res];
   ord:.res.order res;
   // the resolved stack: one row per instance, in start order, with the deployment columns after overrides
-  ov:{[c] {[c;i] o:.res.ob[c;i]; $[not null o;.res.X[c] o;c in cols .res.R;.res.R[c] .res.I[`r] i;()]}[c] each til count .res.I} each .res.OV;
-  T:`name`role`index`port`token`host`expose`from`load`cmd`wait`env`settings`provides`writes`reads!
-    (.res.I`name;.res.I`role;.res.I`index;.res.I`port;.res.I`token;.res.I`host;ov 2;res`from;res`load;res`cmd;res`wait;res`env;res`settings;
-     .res.I`provides;res`writes;res`reads);
-  T:(T,(.res.OV except `expose)!ov 0 1 3 4 5)@\:ord;
+  T:.res.mkT[res;ord];
   .res.T:T;
   .res.C:.res.capmap T;
   if[show_;system "c 2000 2000"; $[(enlist "capabilities")~a`show;
@@ -408,6 +450,7 @@
   if[not `out in key a;:(::)];
   od:first a`out; US:.res.US;
   system "mkdir -p \"",od,"\"";
+  system "rm -f \"",od,"/refusal.json\"";                              // a stack that resolves leaves no refusal
   .res.wr[od,"/stack.tsv";"\t" sv' flip (string T`name;T`port;US sv' string T`wait;{.res.US sv {(string x),"=",y}'[key x;value x]} each T`env;US sv' T`cmd;
     {.res.US sv .res.s each .res.xpv x} each T`ready)];                 // READY: kind and value, $VAR expanded
   // The stack's runtime settings: every name a .comp.defaults declares, set. stack.env holds them all, for the
@@ -423,14 +466,7 @@
   .res.wr[od,"/stack.env";({(string x),"=",.res.env x} each rv),te];
   // KDB-X modules the components declare: checked by whatever runs the stack, on the host that runs it
   .res.wr[od,"/stack.modules";string .res.mods];
-  js:{[T;rv;i] r:T[;i]; d:`name`role`port`token`svc`expose`from`load`after`env`cmd!
-      (r`name;r`role;$[count r`port;"J"$r`port;0N];r`token;.res.svc r`name;r`expose;r`from;r`load;r`wait;r`env;r`cmd);
-    if[not null r`index;d[`index]:r`index]; if[count r`host;d[`host]:r`host];
-    if[count s:rv inter r`settings;d[`settings]:s];                      // the stack's settings it reads, in stack.env order
-    p:`provides`writes`reads`mounts`ready`resources`placement`image; v:.res.xpv each r p;
-    k:where 0<count each v; .j.j d,p[k]!v k}[T;rv] each til count T`name;   // after expansion: an unset image setting is no image
-  top:"{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
-    ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}";
+  top:.res.stackJson T;
   .res.wr[od,"/stack.json";enlist top];};
 
 .res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{-2 "resolve: internal error: ",x; exit 1}]; exit 0};
