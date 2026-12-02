@@ -39,8 +39,9 @@ interface State {
 }
 let st: State | null = null;
 let info: Info | null = null;           // set when viz.sh serves the page
+let shownCard: string | null = null;    // the card the panel shows, redrawn when the stack's sources arrive
 
-const setPanel = (n: HTMLElement) => panel.replaceChildren(n);
+const setPanel = (n: HTMLElement, card: string | null = null) => { shownCard = card; panel.replaceChildren(n); };
 const filesFor = (i: Instance) => st?.sources?.instances[i.name] ?? filesOf(i);
 
 function ctx(): PanelCtx {
@@ -48,7 +49,7 @@ function ctx(): PanelCtx {
   return {
     stack: s.deploy?.stack ?? s.stack, view: s.view, units: s.deploy?.units,
     selectLink: id => { const l = s.view.links.find(x => x.id === id); if (l) { select(svg, id); setPanel(linkPanel(l, ctx())); } },
-    selectCard: id => { const c = s.view.cards.find(x => x.id === id); if (c) { select(svg, id); setPanel(cardPanel(c, ctx(), filesFor)); } },
+    selectCard: id => { const c = s.view.cards.find(x => x.id === id); if (c) { select(svg, id); setPanel(cardPanel(c, ctx(), filesFor), id); } },
     toggleGroup: role => {
       s.expanded.has(role) ? s.expanded.delete(role) : s.expanded.add(role);
       const keep = s.expanded.has(role) ? s.graph.instances.find(n => n.role === role)?.name ?? null : `group:${role}`;
@@ -179,7 +180,10 @@ async function show(name: string) {
   st = { name, stack: s, graph: buildGraph(s), view: { cards: [], links: [] }, expanded: new Set(), focus: null, sources: null,
          targets, mode: 'stack', deploy: null, refusal };
   const mine = st;
-  source.sources(name).then(x => { mine.sources = x; });
+  source.sources(name).then(x => {          // a card opened before they came lists its files again, in load order
+    mine.sources = x;
+    if (st === mine && shownCard) ctx().selectCard(shownCard);
+  });
   drawTools(st);
   const want = new URLSearchParams(location.search).get('view');
   if (want && targets.includes(want)) await setMode(want); else await draw();
@@ -193,6 +197,8 @@ async function show(name: string) {
     b.onclick = () => show(n);
     return b;
   }));
-  const want = new URLSearchParams(location.search).get('stack');
+  const q = new URLSearchParams(location.search), want = q.get('stack'), sel = q.get('select');
   if (names.length) await show(want && names.includes(want) ? want : names[0]);
+  const cur = st as State | null;                             // show() set it; TS cannot see through the await
+  if (sel && cur) ctx().selectCard(cardIdOf(cur.view, sel));  // ?select=RDB opens on that instance or directory
 })();
