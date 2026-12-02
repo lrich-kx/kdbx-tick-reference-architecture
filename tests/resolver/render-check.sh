@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # render-check.sh [stack-dir ...] -- render Compose and Helm from <stack-dir>/stack.json and validate each
 # with the target's own tooling (the bash runner reads stack.tsv and has no renderer); then run the systemd and
-# supervisord checks (tests/resolver/{wait-ready,install-systemd,install-scale,systemd-check,supervisord-check}.sh).
+# supervisord checks (tests/resolver/{wait-ready,install-systemd,install-scale,systemd-check,supervisord-check}.sh),
+# and units-check.sh (units.json of every target).
 # Default: both fixtures under tests/resolver/render-fixtures/.
 # Prints PASS/FAIL per (stack, target); exits non-zero if any FAIL.
 #
@@ -85,4 +86,6 @@ fi
 for s in wait-ready install-systemd install-scale systemd-check supervisord-check; do
   log="$WORK/$s.log"; bash "$HERE/$s.sh" >"$log" 2>&1; report "targets/$s" $? "$log"
 done
+# units.json, which every target writes: the iw stack rendered for each target (units-check.sh)
+log="$WORK/units.log"; bash "$HERE/units-check.sh" >"$log" 2>&1; report "targets/units-check" $? "$log"
 [ $FAILS -eq 0 ] && echo "ALL PASS" || { echo "$FAILS FAILED"; exit 1; }

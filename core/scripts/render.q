@@ -318,8 +318,45 @@ renderSupervisord:{
   copyInstall[];
   };
 
+// ---- units.json -----------------------------------------------------------------------------------------------
+// Every target also writes units.json: what this renderer made of each instance and of each shared directory, so a
+// reader (the Stack Visualizer's deployment view) places an instance in its unit without knowing the naming rules.
+//   target, project; units: one per instance, in stack.json's order: instance, unit (the Compose service, the Helm
+//   Deployment, the systemd unit file, the supervisord program), kind (service, Deployment, unit, program), group
+//   (the Compose project, the Helm release, the systemd target, none on supervisord, which has no [group:]), image
+//   (Compose and Helm), ports (published to the host on Compose, the Service's on Helm, the instance's own on
+//   systemd and supervisord), expose, serviceType (Helm, with a port), replicas (Helm);
+//   volumes: one per shared directory: name, setting, path, kind (named, pvc, host), writers, readers, and on Helm
+//   claim, accessMode, storageClass, size (the chart's defaults from render/helm/values.yaml; values.json sets none).
+// Helm's chart renders no Ingress, so there is no `ingress` key.
+chartDefault:{[k] f:(first system "dirname ",string .z.f),"/render/helm/values.yaml"; if[()~key hsym `$f;:""];
+  l:read0 hsym `$f; m:l where l like k,":*"; if[0=count m;:""];
+  v:trim first "#" vs trim (1+(first m)?":")_first m; ssr[v;"\"";""]};
+unitOfRow:{[r]
+  p:$[null r`port;"j"$();enlist r`port];
+  u:`instance`unit`kind`group!(r`name;"";"";"");
+  $[target~"compose";[u[`unit]:r`svc;u[`kind]:"service";u[`group]:prefix;u[`image]:r`image;
+       u[`ports]:$[r[`expose] in ("public";"loopback");p;"j"$()]];
+    target~"helm";[u[`unit]:r`svc;u[`kind]:"Deployment";u[`group]:prefix;u[`image]:r`image;u[`ports]:p;
+       if[count p;u[`serviceType]:$["public"~r`expose;"LoadBalancer";"ClusterIP"]];u[`replicas]:1];
+    target~"systemd";[u[`unit]:prefix,"-",r[`svc],".service";u[`kind]:"unit";u[`group]:prefix,".target";u[`ports]:p];
+    [u[`unit]:prefix,"-",r`svc;u[`kind]:"program";u[`ports]:p]];
+  if[target~"supervisord";u:`group _ u];
+  u[`expose]:r`expose; u};
+// an instance's use of a shared directory: `w if it writes it, `r if it only reads it, ` if it does not use it
+useOf:{[p;r] v:{x} each r`vols; hit:$[count v;v where {[p;x] p~x`path}[p] each v;()];
+  $[0=count hit;`;any {x`rw} each hit;`w;`r]};
+volumeOf:{[p] n:vol p; st:first exec setting from allDirs where path~\:p; u:useOf[p] each svcs;
+  w:(svcs`name) where u=`w; rd:(svcs`name) where u=`r;
+  v:`name`setting`path`kind!(n;st;p;$[target~"compose";"named";target~"helm";"pvc";"host"]);
+  if[target~"helm";v[`claim]:prefix,"-",n;v[`accessMode]:chartDefault "accessMode";v[`storageClass]:chartDefault "storageClass";v[`size]:chartDefault "volumeSize"];
+  v,`writers`readers!(w;rd)};
+renderUnits:{
+  out["units.json";enlist .j.j `target`project`units`volumes!(target;prefix;unitOfRow each svcs;volumeOf each vpaths)]};
+
 // ---- dispatch ------------------------------------------------------------------------------------------
 system "mkdir -p ",outDir;
 $[target~"compose";renderCompose;target~"helm";renderHelm;target~"supervisord";renderSupervisord;renderSystemd][];
+renderUnits[];
 -1 "rendered ",target," (",(string count svcs)," services) -> ",outDir;
 exit 0;

@@ -359,6 +359,17 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
   plain q; `note` says where a replacement changed the provider (intraday-writedown's `RDB` no longer
   provides `rdb`, so `CHAINED_RDB` does). `-show capabilities` prints the same.
 
+`render.q` also writes `units.json` beside every target's files: what it made of each instance and each shared
+directory, so a reader such as the Stack Visualizer's deployment view places an instance without knowing the naming
+rules. `units` has one entry per instance, in `stack.json`'s order: `instance`, `unit` (the Compose service, the Helm
+Deployment, the systemd unit `<project>-<svc>.service`, the supervisord program `<project>-<svc>`), `kind` (`service`,
+`Deployment`, `unit`, `program`), `group` (the Compose project, the Helm release, the systemd target; none on
+supervisord), `image` (Compose and Helm), `ports` (published to the host on Compose, the Service's on Helm, the
+instance's own on systemd and supervisord), `expose`, and on Helm `serviceType` and `replicas`. `volumes` has one entry
+per shared directory: `name`, `setting`, `path`, `kind` (`named`, `pvc`, `host`), `writers` and `readers`, and on Helm
+the PVC's `claim`, `accessMode`, `storageClass` and `size` from the chart's own `values.yaml` (a values file given to
+`helm` is not seen).
+
 `-contract <dir>` saves the unioned tables and manifests to `<dir>/contract` (`core/scripts/catalog.q`),
 reading no `needs.q`, for the catalog step and the qdoc lint.
 
