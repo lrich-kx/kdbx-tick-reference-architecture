@@ -1,4 +1,4 @@
-// A view and its layout -> SVG. Cards are the demo's anatomy: a dark header with the name in gold, then rows.
+// A view and its layout -> SVG. Cards are the demo's anatomy: a KX Black header with the name in KX Yellow, then rows.
 // Shared directories are drawn as drums, scaled roles as a stack of cards.
 
 import type { Placed, Point } from './layout';
