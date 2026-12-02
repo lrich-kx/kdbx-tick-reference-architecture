@@ -8,7 +8,7 @@
 .t.home:$[count h:getenv`RA_HOME;h;first system"pwd"];
 .t.opt:.Q.opt .z.x;
 .t.in:$[`in in key .t.opt;first .t.opt`in;.t.home,"/viz/public/stacks/iw"];
-.t.q:$[count e:getenv`Q;e;1_string first .z.X];
+.t.q:$[count e:getenv`Q;e;first .z.X];
 .t.out:first system "mktemp /private/tmp/sources-test.XXXXXX";
 if[()~key hsym `$.t.in,"/stack.json";-2 "sources-test: no stack.json in ",.t.in,"; run viz/scripts/resolve-stacks.sh first";exit 1];
 system .t.q," ",.t.home,"/viz/scripts/sources.q -in ",.t.in," -out ",.t.out," -q < /dev/null";
