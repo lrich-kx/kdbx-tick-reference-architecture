@@ -1,0 +1,8 @@
+{
+  "kind": "stale",
+  "message": "component probe: ./probe.q: its qdoc header has changed since needs.q was generated; run core/scripts/catalog.sh /work/addons/probe to regenerate its needs.q",
+  "component": "probe",
+  "addon": true,
+  "dir": "/work/addons/probe",
+  "fix": "core/scripts/catalog.sh /work/addons/probe"
+}

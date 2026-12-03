@@ -3,6 +3,8 @@
 import type { Card, Link, View } from './view';
 import type { Instance, StackJson, Units } from './types';
 import type { NeedEdge } from './model';
+import { componentGroups } from './view';
+import { copyText, shortName } from './render';
 
 export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) => {
   const e = document.createElement(tag);
@@ -34,6 +36,31 @@ const button = (label: string, onClick: () => void, cls = 'linkish') => {
   b.onclick = onClick;
   return b;
 };
+/** A button that copies a command and says so. */
+function copyButton(text: string) {
+  const b = h('button', { class: 'action copy-fix', type: 'button' }, 'Copy command');
+  b.onclick = async () => {
+    b.textContent = (await copyText(text)) ? 'Copied' : 'Copy failed';
+    setTimeout(() => { b.textContent = 'Copy command'; }, 1500);
+  };
+  return b;
+}
+
+/** The highlight menu: the repository's components, then the add-ons apart, each with its directory on hover. */
+export function highlightMenu(stack: StackJson): HTMLSelectElement {
+  const g = componentGroups(stack);
+  const repo = g.repository.map(c => h('option', { value: c }, `${c} (${shortName(c)})`));
+  const sel = h('select', { 'aria-label': 'Highlight a component' },
+    h('option', { value: '' }, 'Highlight a component…'),
+    ...(g.addons.length
+      ? [h('optgroup', { label: 'Repository components' }, ...repo),
+         h('optgroup', { label: 'Add-ons' }, ...g.addons.map(a => h('option', { value: a.name, title: a.dir, 'data-addon': a.dir }, `${a.name} (${shortName(a.name)})`)))]
+      : repo));
+  // a closed native menu shows no option title: the menu itself carries the chosen add-on's directory
+  sel.addEventListener('change', () => { sel.title = g.addons.find(a => a.name === sel.value)?.dir ?? ''; });
+  return sel;
+}
+
 const relHome = (p: string) => p.replace(/^\$\{?RA_HOME\}?\//, '');
 
 function needsSection(edges: NeedEdge[]) {
@@ -87,9 +114,14 @@ function instanceBody(i: Instance, ctx: PanelCtx, files: string[]) {
   const ready = i.ready && i.ready.length ? `${i.ready[0]}: ${i.ready[1]}` : 'listening on its port';
   return [
     h('h3', {}, 'Components'),
-    h('ul', { class: 'prov-list' }, ...i.from.map((c, k) =>
-      h('li', {}, `${MARK_WORDS[k === 0 ? (i.replaces ? 'replaced' : 'added') : 'extended']} `, h('strong', {}, c),
-        k === 0 && i.replaces ? ` (replacing ${i.replaces}'s ${i.role})` : ''))),
+    h('ul', { class: 'prov-list' }, ...i.from.map((c, k) => {
+      const dir = ctx.stack.addons?.[c];
+      return h('li', dir !== undefined ? { class: 'from-addon', title: `an add-on from ${dir}` } : {},
+        `${MARK_WORDS[k === 0 ? (i.replaces ? 'replaced' : 'added') : 'extended']} `, h('strong', {}, c),
+        ...(dir !== undefined ? [' ', h('span', { class: 'chip chip-addon' }, 'add-on')] : []),
+        k === 0 && i.replaces ? ` (replacing ${i.replaces}'s ${i.role})` : '',
+        ...(dir !== undefined ? [h('div', { class: 'addon-dir' }, dir)] : []));
+    })),
     ...unitSection(i, ctx),
     h('h3', {}, 'Command line'),
     commandLine(i, ctx),
@@ -138,6 +170,19 @@ export function cardPanel(c: Card, ctx: PanelCtx, filesFor: (i: Instance) => str
       h('ul', {}, ...c.instances.map(i => h('li', {}, h('code', {}, i.name), ` port ${i.token}`))),
       h('p', { class: 'muted' }, `What follows is ${first.name}'s; the others differ only in their ports and pairs.`),
       ...instanceBody(first, ctx, filesFor(first)));
+  }
+  if (c.kind === 'refused') {
+    const what = c.addon ? 'add-on' : 'component';
+    return h('div', { class: 'panel-body' },
+      h('h2', {}, c.title),
+      h('p', { class: 'panel-sub' }, `${what} · refused (${c.refusal}) · left out of the stack drawn`),
+      ...(c.dir ? [h('h3', {}, c.addon ? 'Add-on directory' : 'Directory'), h('p', { class: 'addon-dir' }, c.dir)] : []),
+      h('h3', {}, 'Why the resolver refused it'),
+      h('p', { class: 'refused-reason' }, c.reason),
+      h('h3', {}, 'Fix'),
+      ...(c.fix ? [h('pre', { class: 'cmd' }, c.fix), copyButton(c.fix),
+                   h('p', { class: 'muted' }, 'Run it from the repository root, then resolve again.')]
+        : [h('p', {}, c.note ?? 'See the reason above.')]));
   }
   if (c.kind === 'missing') {
     return h('div', { class: 'panel-body' }, h('h2', {}, c.title), h('p', { class: 'refused' }, c.subtitle));

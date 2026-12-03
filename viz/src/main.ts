@@ -2,9 +2,9 @@ import './style.css';
 import { buildGraph, type Graph } from './model';
 import { layout } from './layout';
 import { CARD_W, buildView, cardHeight, touchedBy, type View } from './view';
-import { highlight, render, select, shortName, type Extras } from './render';
-import { deployView, refusalMarks } from './deploy';
-import { cardIdOf, cardPanel, emptyPanel, h, linkPanel, type PanelCtx } from './panel';
+import { highlight, render, select, type Extras } from './render';
+import { deployView, refusalMarks, refusedCard } from './deploy';
+import { cardIdOf, cardPanel, emptyPanel, h, highlightMenu, linkPanel, type PanelCtx } from './panel';
 import { codePanel } from './code';
 import { pickSource, type Info, type Sources } from './source';
 import type { Instance, Refusal, StackJson, Units } from './types';
@@ -28,7 +28,8 @@ const legend = h('div', { class: 'legend' },
   h('span', { class: 'legend-item dir-read' }, h('i', {}), 'reads'),
   h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-added' }, 'iw'), 'added'),
   h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-replaced' }, '⇄ iw'), 'replaced'),
-  h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-extended' }, '+iw'), 'extended'));
+  h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-extended' }, '+iw'), 'extended'),
+  h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-addon' }, 'auth'), 'add-on'));
 const code = h('section', { class: 'code', hidden: '' });
 app.append(h('header', {}, h('div', { class: 'brand' }, 'KDB-X STACKS · STACK VISUALIZER'), tabs), title, tools,
   h('main', {}, h('div', { class: 'stage' }, canvas, legend), panel), code);
@@ -89,6 +90,8 @@ async function draw() {
   if (s.refusal) {
     const m = refusalMarks(s.view, s.refusal);
     extras.marked = new Set([...m.cards, ...m.links]);
+    const left = refusedCard(s.refusal);                 // a refused add-on, left out of the stack: a card of its own
+    if (left) { s.view.cards.push(left); extras.marked.add(left.id); }
     m.dangling.forEach((d, k) => {
       const id = `missing:${k}`;
       s.view.cards.push({ id, kind: 'missing', title: d.label.split(' needs ').pop() ?? d.label, subtitle: s.refusal!.message, rows: [], provenance: [] });
@@ -123,10 +126,7 @@ async function setMode(mode: string) {
 }
 
 function drawTools(s: State) {
-  const comps = ['core', ...s.stack.components];
-  const sel = h('select', { 'aria-label': 'Highlight a component' },
-    h('option', { value: '' }, 'Highlight a component…'),
-    ...comps.map(c => h('option', { value: c }, `${c} (${shortName(c)})`)));
+  const sel = highlightMenu(s.stack);
   sel.onchange = () => { s.focus = sel.value || null; highlight(svg, s.focus ? touchedBy(s.view, s.focus) : null); };
   const scaled = [...new Set(s.stack.instances.filter(i => i.index !== undefined && i.role.endsWith('_N')).map(i => i.role))];
   const all = scaled.length ? h('button', { type: 'button', class: 'action' }, 'Expand all scaled roles') : '';

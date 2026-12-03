@@ -1,0 +1,9 @@
+{
+  "kind": "pin",
+  "message": "component envoy-gateway-ra was written against core 1.0.0 but this core is 2.2.0; update it for core 2.2.0",
+  "component": "envoy-gateway-ra",
+  "addon": true,
+  "dir": "/work/envoy-gateway-ra",
+  "componentCore": "1.0.0",
+  "core": "2.2.0"
+}

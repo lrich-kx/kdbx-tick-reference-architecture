@@ -16,6 +16,9 @@ composes, starts or stops anything.
 - **Provenance**: a card has a badge per component that added it (gold), replaced an earlier component's role of
   that name (magenta, `replaces` in stack.json) or extended it (outlined `+`). What core adds carries no badge, so a
   badge always marks something a component changed. The highlight menu dims everything a component did not touch.
+  An add-on (a component attached with `-x`, a key of stack.json's `addons`) is marked apart from the repository's
+  components: its badges are black tags, the instance panel labels it, the highlight menu lists it under Add-ons,
+  and each shows the directory it came from (on hover, and in the panel).
 - **Panels**: an instance's command line (each flag linked to its edge), its files in load order, the settings it
   reads and its readiness check; a file opens in the code panel, its source beside its own qdoc.
 - **Deployment view**: Compose, Helm, systemd or supervisord, as `render.q` rendered the stack (its `units.json`):
@@ -23,7 +26,10 @@ composes, starts or stops anything.
   or target.
 - **Simulation**: a clock over any stack view, with synthetic rows moving along its edges (below).
 - **Refusals**: a stack the resolver refuses is drawn from its `refusal.json`, the rows resolved before the refusal,
-  with what it refused marked in red (the writers of one directory, or an unmet need as a dangling edge).
+  with what it refused marked in red (the writers of one directory, or an unmet need as a dangling edge). A refused
+  add-on (written against another core major, a stale `needs.q`, no `component.q`) is left out by the resolver, so
+  the rest of the stack is drawn with the add-on as a red card beside it: its name, the kind of refusal, the reason,
+  and the fix, which for a stale `needs.q` is the resolver's `core/scripts/catalog.sh <dir>` line with a copy button.
 
 ## Running it
 

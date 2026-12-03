@@ -202,3 +202,28 @@ ol.source li.def { background: var(--yellow-tint); }
 .live-timeline time { font-family: var(--mono); color: var(--muted); }
 .live-event-eod span, .live-event-merge span, .live-event-elected span, .live-event-election span { font-weight: 700; }
 .live-event-eod-failed span { color: var(--refused); font-weight: 700; }
+
+/* add-ons (components attached from outside the repository) and a refused component */
+.prov-addon rect { fill: var(--head); stroke: var(--head); }
+.prov-addon text { fill: var(--yellow); }
+.prov-addon.prov-replaced rect { fill: var(--head); stroke: var(--replace); stroke-width: 1.5; }
+.prov-addon.prov-replaced text { fill: var(--mixed); }
+.prov-addon.prov-extended rect { fill: none; stroke: var(--ink); stroke-dasharray: 3 2; }
+.prov-addon.prov-extended text { fill: var(--ink); }
+.chip-addon { background: var(--head); border-color: var(--head); color: var(--yellow); border-radius: 2px; }
+.prov-list li.from-addon { margin: 2px 0; }
+.addon-dir { font: 11px var(--mono); color: var(--muted); word-break: break-all; margin: 0; }
+.refused-body { fill: var(--card); stroke: var(--refused); stroke-width: 3; }
+.refused-head { fill: var(--refused); }
+.refused-title { fill: #fff; font: 800 13px var(--font); letter-spacing: .04em; }
+.refused-subtitle { fill: #fff; font: 700 8.5px var(--font); letter-spacing: .08em; }
+.refused-line { fill: var(--ink); font: 500 10.5px var(--font); }
+.card-refused.selected .refused-body, .card-refused:focus .refused-body { stroke-width: 5; }
+.copy-fix rect { fill: var(--head); }
+.copy-fix text { fill: var(--yellow); font: 800 8.5px var(--font); letter-spacing: .08em; }
+g.copy-fix { cursor: copy; }
+g.copy-fix:hover rect, g.copy-fix:focus rect { fill: var(--refused); }
+g.copy-fix:hover text, g.copy-fix:focus text { fill: #fff; }
+g.copy-fix:focus { outline: none; }
+button.copy-fix { margin-top: 6px; }
+.refused-reason { color: var(--refused); margin: 0; }

@@ -48,6 +48,7 @@ export interface StackJson {
   components: string[];
   modules: string[];
   extras: string[];
+  addons?: Record<string, string>;   // add-on name -> its directory; a component is an add-on when it is a key
 }
 
 /** render.q's units.json (ADDONS.md, Outputs): what a renderer made of each instance and shared directory. */
@@ -84,5 +85,11 @@ export interface Refusal {
   setting?: string;
   capability?: string;
   flag?: string;
+  component?: string;      // the component the refusal is about
+  addon?: boolean;         // it is an add-on (given with -x): left out, and `stack` is the stack without it
+  dir?: string;            // its directory
+  fix?: string;            // kind stale: the command that regenerates its needs.q
+  componentCore?: string;  // kind pin: the core it was written against
+  core?: string;           // kind pin: this core
   stack: StackJson;
 }

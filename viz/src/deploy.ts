@@ -4,9 +4,10 @@
 // its unit and what it publishes; each shared directory becomes the volume behind it; the whole is framed by the
 // target's grouping (Compose project, Helm release, systemd target, supervisord on one host).
 //
-// Refusal: what the resolver refused, marked on the rows it did resolve (refusal.json).
+// Refusal: what the resolver refused, marked on the rows it did resolve (refusal.json). A component it refused and
+// left out (an add-on written for another core major, or with a stale needs.q) is a card of its own, with its fix.
 
-import type { Card, View } from './view';
+import { wrap, type Card, type RefusedCard, type View } from './view';
 import type { Refusal, Unit, Units, Volume } from './types';
 
 export interface Frame { label: string; kind: string; }
@@ -77,4 +78,31 @@ export function refusalMarks(v: View, r: Refusal): Marks {
     if (from) m.dangling.push({ from, label: `${r.flag ?? ''} needs ${r.capability ?? ''}`.trim() });
   }
   return m;
+}
+
+/** The characters of a refused card's text that fit a line (sans 10.5px in a 196px card). */
+const REFUSED_COLS = 30;
+
+/** The card of a component the resolver refused and left out, or null when the refusal names none. It holds the
+ *  component's name, the refusal's kind, the reason in the resolver's words (less the name it opens with and the
+ *  fix it closes with, which the card draws apart), and the fix: the command the resolver gave (kind stale), or for
+ *  another core major (kind pin) what must be done, which no command does. */
+export function refusedCard(r: Refusal): RefusedCard | null {
+  const name = r.component ?? (r.addon && r.dir ? r.dir.replace(/\/+$/, '').split('/').pop() : undefined);
+  if (!name) return null;
+  const what = r.addon ? 'add-on' : 'component';
+  let reason = r.message.trim();
+  for (const p of [`component ${name}: `, `component ${name} `]) if (reason.startsWith(p)) { reason = reason.slice(p.length); break; }
+  if (r.fix) { const k = reason.indexOf(`; run ${r.fix}`); if (k >= 0) reason = reason.slice(0, k); }
+  let note: string | undefined;
+  if (r.kind === 'pin') {
+    reason = `written against core ${r.componentCore ?? '?'}; this core is ${r.core ?? '?'}`;
+    note = `The ${what} must be updated for core ${r.core ?? 'this core'}.`;
+  }
+  return {
+    id: `refused:${name}`, kind: 'refused', title: name, subtitle: `${what} · refused (${r.kind})`,
+    rows: [], provenance: [], component: name, refusal: r.kind, addon: !!r.addon, dir: r.dir, reason,
+    ...(r.fix ? { fix: r.fix } : {}), ...(note ? { note } : {}),
+    lines: [...wrap(reason, REFUSED_COLS), ...(note ? ['', ...wrap(note, REFUSED_COLS)] : [])],
+  };
 }

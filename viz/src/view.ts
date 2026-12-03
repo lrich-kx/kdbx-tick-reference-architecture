@@ -6,10 +6,11 @@
 // collapsed role's members) and writer and reader edges into and out of shared directories.
 
 import type { Dir, Graph, NeedEdge } from './model';
-import type { Flow, Instance } from './types';
+import type { Flow, Instance, StackJson } from './types';
 
 export type Mark = 'added' | 'replaced' | 'extended';
-export interface Provenance { component: string; mark: Mark; }
+/** `addon` is the directory of a component attached from outside the repository (stack.json's `addons`). */
+export interface Provenance { component: string; mark: Mark; addon?: string; }
 
 interface CardBase {
   id: string;
@@ -23,7 +24,19 @@ export interface GroupCard extends CardBase { kind: 'group'; role: string; expos
 export interface DirCard extends CardBase { kind: 'dir'; dir: Dir; }
 /** What a refused stack lacks: the provider of an unmet need. */
 export interface MissingCard extends CardBase { kind: 'missing'; }
-export type Card = InstanceCard | GroupCard | DirCard | MissingCard;
+/** A component the resolver refused and left out (refusal.json's `component`): why, and what fixes it. */
+export interface RefusedCard extends CardBase {
+  kind: 'refused';
+  component: string;
+  refusal: string;              // the refusal's kind: pin, stale, missing, ...
+  addon: boolean;
+  dir?: string;
+  reason: string;
+  fix?: string;                 // a command that fixes it
+  note?: string;                // what to do when no command does
+  lines: string[];              // the reason, then the note, wrapped to the card
+}
+export type Card = InstanceCard | GroupCard | DirCard | MissingCard | RefusedCard;
 
 export interface Link {
   id: string;
@@ -42,6 +55,7 @@ export interface ViewOptions { expanded?: Set<string>; }
 
 export const CARD_W = 196;
 export const cardHeight = (c: Card) =>
+  c.kind === 'refused' ? 34 + 10 + 13 * c.lines.length + (c.fix ? 59 : 0) + 6 :
   c.kind === 'dir' ? 48 + 22 * c.rows.length + 12 : 34 + (badgesFor(c.provenance).length ? 18 : 0) + 22 * c.rows.length + 8 + (c.kind === 'group' ? 8 : 0);
 
 const base = (p: string) => p.split('/').pop() ?? p;
@@ -54,9 +68,37 @@ export function scriptOf(i: Instance): string {
 
 /** Who made an instance what it is: its declaring component (added it, or replaced an earlier role of that
  *  name), then every component that extended it. */
-export function provenance(i: Instance): Provenance[] {
-  return i.from.map((component, k) =>
-    ({ component, mark: k === 0 ? (i.replaces ? 'replaced' : 'added') : 'extended' }) as Provenance);
+export function provenance(i: Instance, addons: Record<string, string> = {}): Provenance[] {
+  return i.from.map((component, k) => ({
+    component, mark: k === 0 ? (i.replaces ? 'replaced' : 'added') : 'extended',
+    ...(component in addons ? { addon: addons[component] } : {}),
+  }) as Provenance);
+}
+
+/** The components of a stack for the highlight menu: the repository's (core first), then the add-ons with their
+ *  directories. */
+export function componentGroups(s: Pick<StackJson, 'components' | 'addons'>): { repository: string[]; addons: { name: string; dir: string }[] } {
+  const a = s.addons ?? {};
+  return {
+    repository: ['core', ...s.components.filter(c => !(c in a))],
+    addons: s.components.filter(c => c in a).map(name => ({ name, dir: a[name] })),
+  };
+}
+
+/** Text wrapped to lines of at most `n` characters, a word longer than a line broken across lines. */
+export function wrap(text: string, n: number): string[] {
+  const out: string[] = [];
+  let line = '';
+  for (let w of text.split(/\s+/).filter(Boolean)) {
+    while (w.length > n) {
+      if (line) { out.push(line); line = ''; }
+      out.push(w.slice(0, n)); w = w.slice(n);
+    }
+    if (line && line.length + 1 + w.length > n) { out.push(line); line = ''; }
+    line = line ? `${line} ${w}` : w;
+  }
+  if (line) out.push(line);
+  return out;
 }
 
 /** The badges a card draws: its provenance less "added by core", which every core card would carry and which says
@@ -65,16 +107,16 @@ export const badgesFor = (prov: Provenance[]) => prov.filter(p => !(p.mark === '
 
 const isScaled = (i: Instance) => i.index !== undefined && i.role.endsWith('_N');
 
-function instanceCard(i: Instance): InstanceCard {
+function instanceCard(i: Instance, addons: Record<string, string>): InstanceCard {
   return {
     id: i.name, kind: 'instance', title: i.name,
     subtitle: i.role === i.name ? (i.provides ?? []).join(' · ') : i.role,
     rows: [{ label: 'q process', value: scriptOf(i) }, { label: 'port', value: i.token }],
-    expose: i.expose, instance: i, provenance: provenance(i),
+    expose: i.expose, instance: i, provenance: provenance(i, addons),
   };
 }
 
-function groupCard(role: string, members: Instance[]): GroupCard {
+function groupCard(role: string, members: Instance[], addons: Record<string, string>): GroupCard {
   const ports = members.map(m => m.token);
   const first = members[0];
   return {
@@ -82,7 +124,7 @@ function groupCard(role: string, members: Instance[]): GroupCard {
     subtitle: `${members.length} × ${(first.provides ?? []).join(' · ') || role.replace(/_N$/, '')}`,
     rows: [{ label: 'q process', value: scriptOf(first) },
            { label: 'ports', value: ports.length > 2 ? `${ports[0]} … ${ports[ports.length - 1]}` : ports.join(', ') }],
-    expose: first.expose, members: members.map(m => m.name), instances: members, provenance: provenance(first),
+    expose: first.expose, members: members.map(m => m.name), instances: members, provenance: provenance(first, addons),
   };
 }
 
@@ -95,6 +137,7 @@ function dirCard(d: Dir): DirCard {
 
 export function buildView(g: Graph, opts: ViewOptions = {}): View {
   const expanded = opts.expanded ?? new Set<string>();
+  const addons = g.stack.addons ?? {};
   const cardOf = new Map<string, string>();       // instance name -> the card it is drawn in
   const cards: Card[] = [];
 
@@ -108,10 +151,10 @@ export function buildView(g: Graph, opts: ViewOptions = {}): View {
   const placedGroups = new Set<string>();
   for (const n of g.instances) {
     if (groups.has(n.role)) {
-      if (!placedGroups.has(n.role)) { cards.push(groupCard(n.role, groups.get(n.role)!)); placedGroups.add(n.role); }
+      if (!placedGroups.has(n.role)) { cards.push(groupCard(n.role, groups.get(n.role)!, addons)); placedGroups.add(n.role); }
       cardOf.set(n.name, `group:${n.role}`);
     } else {
-      cards.push(instanceCard(n.inst));
+      cards.push(instanceCard(n.inst, addons));
       cardOf.set(n.name, n.name);
     }
   }
