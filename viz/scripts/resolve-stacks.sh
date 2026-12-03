@@ -20,6 +20,7 @@ for s in $STACKS; do
   if [ -f "$d/stack.json" ]; then
     rm -f "$d/stack.tsv" "$d/stack.env" "$d/stack.modules"
     "$Q" "$RA_HOME/viz/scripts/sources.q" -in "$d" -out "$d/sources.json" -q < /dev/null || echo "resolve-stacks: $s: sources.json failed" >&2
+    "$Q" "$RA_HOME/viz/scripts/schemas.q" -in "$d" -out "$d/schemas.json" -q < /dev/null > /dev/null || echo "resolve-stacks: $s: schemas.json failed" >&2
     echo "resolve-stacks: $s"
   else
     printf '%s\n' "$msg" > "$d/refused.txt"; echo "resolve-stacks: $s refused"

@@ -49,6 +49,8 @@ resolve_local() {
     rm -f "$work/stack.tsv" "$work/stack.env" "$work/stack.modules" "$work/refusal.json"
     [ -f "$VIZ/scripts/sources.q" ] && { "$Q" "$VIZ/scripts/sources.q" -in "$work" -out "$work/sources.json" < /dev/null > /dev/null 2>&1 \
         || rm -f "$work/sources.json"; }
+    [ -f "$VIZ/scripts/schemas.q" ] && { "$Q" "$VIZ/scripts/schemas.q" -in "$work" -out "$work/schemas.json" < /dev/null > /dev/null 2>&1 \
+        || rm -f "$work/schemas.json"; }
   else
     rm -f "$work/stack.json" "$work/stack.tsv" "$work/stack.env" "$work/stack.modules"
     printf '%s\n' "$msg" > "$work/refused.txt"

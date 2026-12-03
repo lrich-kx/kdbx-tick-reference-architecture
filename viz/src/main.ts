@@ -9,6 +9,7 @@ import { codePanel } from './code';
 import { pickSource, type Info, type Sources } from './source';
 import type { Instance, Refusal, StackJson, Units } from './types';
 import { filesOf } from './panel';
+import { simulation } from './simui';
 
 const source = pickSource();
 
@@ -30,6 +31,7 @@ const legend = h('div', { class: 'legend' },
 const code = h('section', { class: 'code', hidden: '' });
 app.append(h('header', {}, h('div', { class: 'brand' }, 'KDB-X STACKS · STACK VISUALIZER'), tabs), title, tools,
   h('main', {}, h('div', { class: 'stage' }, canvas, legend), panel), code);
+const sim = simulation({ tools, svg, canvas });
 
 interface State {
   name: string; stack: StackJson; graph: Graph; view: View; expanded: Set<string>; focus: string | null; sources: Sources | null;
@@ -102,6 +104,7 @@ async function draw() {
     onBackground: () => { select(svg, null); setPanel(emptyPanel()); },
   }, extras);
   highlight(svg, s.focus ? touchedBy(s.view, s.focus) : null);
+  sim.drawn(s.graph, s.view, placed, { name: s.name, off: !!(s.deploy || s.refusal) });
 }
 
 async function setMode(mode: string) {

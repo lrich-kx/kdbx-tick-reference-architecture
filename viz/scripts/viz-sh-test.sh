@@ -21,6 +21,7 @@ B=http://127.0.0.1:$PORT
 c=$(get "$B/"); ok "/ is html ($c)" $([ "$c" = 200 ] && grep -qi '<html' "$T/body" && echo 1 || echo 0)
 c=$(get "$B/stacks/index.json"); ok '/stacks/index.json is ["local"]' $([ "$c" = 200 ] && [ "$(tr -d ' \n' < "$T/body")" = '["local"]' ] && echo 1 || echo 0)
 c=$(get "$B/stacks/local/stack.json"); n=$(ninst "$T/body"); ok "stack.json has 8 instances ($n)" $([ "$n" = 8 ] && echo 1 || echo 0)
+c=$(get "$B/stacks/local/schemas.json"); ok "schemas.json served, with the idb tier ($c)" $([ "$c" = 200 ] && [ "$(has '"tiers":\["rdb","hdb","idb"\]')" = 1 ] && echo 1 || echo 0)
 c=$(get "$B/api/info.json"); ok "info: intraday-writedown resolved, query-scaling available" $([ "$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print("intraday-writedown" in d["components"] and "query-scaling" in d["available"] and "deploy" not in d["available"] and "_template" not in d["available"] and d["extra"]==[])' "$T/body")" = True ] && echo 1 || echo 0)
 c=$(get "$B/api/resolve?components=query-scaling"); ok "resolve query-scaling -> 200 ($c)" $([ "$c" = 200 ] && [ "$(has '"ok":true')" = 1 ] && echo 1 || echo 0)
 c=$(get "$B/stacks/local/stack.json"); n=$(ninst "$T/body"); ok "stack.json now 11 instances ($n)" $([ "$n" = 11 ] && echo 1 || echo 0)
