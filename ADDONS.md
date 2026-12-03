@@ -289,6 +289,9 @@ exports the file's settings and leaves `SF_FILE`, `SF_COMPONENTS`, `SF_ADDONS` (
 `components=`, `addons=` and `scale=` lines. The resolver never reads the file: it takes `-components`, `-extra`
 and `-scale`, and the settings from its environment, as before.
 
+The Stack Visualizer reads a stack file with `viz/viz.sh -f <file>`, and its Save writes one to the per-user
+config directory (`$KDBX_STACKS_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/kdbx-stacks`); see viz/README.md, Start page.
+
 ### Settings
 
 1. `RA_HOME` stays the literal `$RA_HOME` all the way to `stack.json`; the runner and renderers place it.

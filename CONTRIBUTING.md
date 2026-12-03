@@ -154,7 +154,8 @@ q core/scripts/resolve.q -show capabilities -components energy-alerts
 
 Run `catalog.sh` after every change to an `@param`, `@needs` or `@env`, or to a contract table;
 the resolver refuses a stale `needs.q`, and `tests/resolver/catalog.sh` fails on a stale card.
-Commit both generated files.
+Commit both generated files. The catalog step also writes `stacks/<stack>/schemas.json` and `stacks/start.json` for the
+Stack Visualizer's pages in the site; `-check` fails when one is stale.
 
 ### 2.5 Subscribing to the tickerplant
 
