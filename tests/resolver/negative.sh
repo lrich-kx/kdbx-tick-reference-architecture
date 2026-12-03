@@ -83,6 +83,28 @@ addon_refusal "a table that is not one" other not-a-table "$HERE/negative/not-a-
 addon_refusal "then a second refusal" pin core-major "$HERE/negative/core-major $HERE/negative/two-writers $HERE/negative/stale-needs"
 addon_refusal "beside one that loads" stale stale-needs "$HERE/negative/stale-needs $HERE/fixtures/probe" \
   'assert st["addons"] == {"probe": home + "/tests/resolver/fixtures/probe"} and "PROBE" in n, st["addons"]'
+# An internal error after an add-on was refused is not hidden behind that refusal: the add-on's refusal is still the
+# record and the first line, the error is printed after it and is the record's `note`. The fault is a stand-in: an
+# add-on that breaks a resolver function as it loads (.res.order, which runs once every instance is built).
+fa="$HERE/out/negative-fault"; rm -rf "$fa"; cp -R "$HERE/fixtures/probe" "$fa"
+sed -i.bak 's/`probe;/`fault;/' "$fa/component.q"; rm -f "$fa/component.q.bak"
+echo '.res.order:{[res] '"'"'"simulated fault"};' >> "$fa/component.q"
+out="$HERE/out/negative-addon"
+msg=$( cd "$RA_HOME"; stack_env iw; stack_resolve "$out" iw local "$HERE/negative/core-major" "$fa" 2>&1 >/dev/null ); rc=$?
+if [ "$rc" -eq 1 ] && [ "$(echo "$msg" | grep -c '^resolve: internal error: simulated fault$')" = 1 ] && python3 -I - "$out/refusal.json" "$msg" <<'PY'
+import json, os, sys
+d = json.load(open(sys.argv[1])); lines = sys.argv[2].strip().splitlines()
+assert lines[0] == "resolve: " + d["message"] and lines[1] == "resolve: internal error: simulated fault", lines
+assert d["kind"] == "pin" and d["component"] == "core-major" and d["addon"] is True, d
+assert d["note"] == "internal error: simulated fault", d.get("note")
+assert not os.path.exists(os.path.dirname(sys.argv[1]) + "/stack.json")
+PY
+then echo "PASS an internal error after a refused add-on: the add-on's refusal is the record, the error is printed and is its note"; pass=$((pass+1))
+else echo "FAIL an internal error after a refused add-on (rc=$rc): $msg" | cut -c1-400; fail=$((fail+1)); fi
+msg=$( cd "$RA_HOME"; stack_env iw; stack_resolve "$out" iw local "$fa" 2>&1 >/dev/null ); rc=$?
+if [ "$rc" -eq 1 ] && [ "$msg" = "resolve: internal error: simulated fault" ]; then
+  echo "PASS an internal error with no refused add-on is printed as one"; pass=$((pass+1))
+else echo "FAIL an internal error with no refused add-on (rc=$rc): $msg" | cut -c1-400; fail=$((fail+1)); fi
 # the Envoy add-on (outside this repository, written against core 1.0.0), where a checkout of it is on this machine
 ENVOY_RA="${ENVOY_RA:-$HOME/Documents/coding/gitlab-repos/kx-auth/.claude/worktrees/envoy-on-ra-resolver/public/demos/envoy-gateway-ra}"
 if [ -f "$ENVOY_RA/component.q" ] && grep -q '\.comp\.core:"1\.' "$ENVOY_RA/component.q"; then

@@ -4,7 +4,7 @@
 import { h } from './panel';
 import { copyText } from './render';
 import type { Info, Source } from './source';
-import { shq, validFileName, type Composition } from './start';
+import { validFileName, type Composition } from './start';
 
 export interface Commands { stack: string; viz: string; }
 
@@ -44,7 +44,7 @@ export function stackBar(cmds: Commands | null, save?: { source: Source; info: I
     if (!r.ok) { said.replaceChildren(h('p', { class: 'refused-reason' }, r.message || 'Not saved.')); return; }
     form.hidden = true;
     said.replaceChildren(h('p', {}, 'Saved ', h('code', {}, r.file), '. It is on the start page, and this starts it:'),
-      command('Start it', `core/scripts/stack.sh up -f ${shq(r.file)}`));
+      command('Start it', r.stackCommand));
   };
   bar.append(h('div', { class: 'save-row' }, toggle, form), said);
   return bar;

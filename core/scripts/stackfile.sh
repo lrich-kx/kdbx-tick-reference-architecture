@@ -15,13 +15,15 @@
 # override the components' defaults, and leaves the composition in SF_FILE (the file, absolute), SF_COMPONENTS
 # (comma separated), SF_ADDONS (absolute directories, comma separated) and SF_SCALE; the three STACK_ names are
 # unset again, so they reach no process. It returns 1, with a message that names the file, when the file is
-# missing or does not source, when a component it names is not in this repository, when an add-on directory is
-# missing or has no component.q, or when its scale is not a positive whole number. It needs RA_HOME (the
+# missing or does not source, when a component it names is not a component's name (letters, digits, `_` and `-`,
+# so never a path) or is not in this repository, when an add-on directory is missing or has no component.q, or when
+# its scale is not a positive whole number. The two lists are split without pathname expansion, so a `*` in one is
+# a character, never the files it matches. It needs RA_HOME (the
 # repository), which it works out from its own place when unset. Run as a command it prints four lines
 # (file=, components=, addons=, scale=) and exports nothing. Bash 3.2 compatible.
 
 stackfile_load() {
-  local f=$1 dir c d a home
+  local f=$1 dir c d a home cs ds
   home="${RA_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
   SF_FILE=""; SF_COMPONENTS=""; SF_ADDONS=""; SF_SCALE=""
   [ -f "$f" ] || { echo "Stack file not found: $f" >&2; return 1; }
@@ -32,12 +34,19 @@ stackfile_load() {
   # shellcheck disable=SC1090
   . "$SF_FILE" || { set +a; echo "Stack file $SF_FILE: it does not source as shell (NAME=value lines)" >&2; return 1; }
   set +a
-  for c in $(printf '%s' "${STACK_COMPONENTS:-}" | tr ',' ' '); do
+  # read -a splits on blanks and globs nothing, which a bare $(...) in a for would
+  IFS=' ' read -r -a cs <<< "$(printf '%s' "${STACK_COMPONENTS:-}" | tr ',\n\t' '   ')"
+  IFS=' ' read -r -a ds <<< "$(printf '%s' "${STACK_ADDONS:-}" | tr ',\n\t' '   ')"
+  for c in ${cs[@]+"${cs[@]}"}; do
+    case $c in
+      ''|[!A-Za-z0-9]*|*[!A-Za-z0-9_-]*)
+        echo "Stack file $SF_FILE: '$c' in STACK_COMPONENTS is not a component's name (letters, digits, _ and -; an add-on directory goes in STACK_ADDONS)" >&2; return 1 ;;
+    esac
     [ "$c" = all ] || [ -f "$home/components/$c/component.q" ] ||
       { echo "Stack file $SF_FILE: unknown component $c in STACK_COMPONENTS (no components/$c/component.q in $home)" >&2; return 1; }
     SF_COMPONENTS="${SF_COMPONENTS:+$SF_COMPONENTS,}$c"
   done
-  for d in $(printf '%s' "${STACK_ADDONS:-}" | tr ',' ' '); do
+  for d in ${ds[@]+"${ds[@]}"}; do
     case $d in /*) a=$d ;; *) a="$dir/$d" ;; esac
     [ -d "$a" ] || { echo "Stack file $SF_FILE: add-on directory $d in STACK_ADDONS not found (looked for $a)" >&2; return 1; }
     a=$(cd "$a" && pwd) || return 1

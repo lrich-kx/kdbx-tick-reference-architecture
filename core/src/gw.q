@@ -189,11 +189,15 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 // @desc How many .kxgw.final calls are running: a reply is applied only when the count is back to 0
 .kxgw.i.depth:0;
 
-// @desc Queries clients have asked of this gateway since it started (the gw_queries_total metric): each outermost
-// .kxgw.query / .kxgw.queryThen. A handler's own query, or one inside a continuation, runs inside its client's
-// .kxgw.final and is not counted again, so a query is one whatever strategy dispatches it.
+// @kind data
+// @name .kxgw.i.queries
+// @fileoverview Queries clients have asked of this gateway since it started (the gw_queries_total metric): each
+// outermost .kxgw.query / .kxgw.queryThen. A handler's own query, or one inside a continuation, runs inside its
+// client's .kxgw.final and is not counted again, so a query is one whatever strategy dispatches it.
 .kxgw.i.queries:0;
-.kxgw.i.count:{[] if[0=.kxgw.i.depth; .kxgw.i.queries+:1];};
+
+// @desc Count one client query (.kxgw.i.queries), unless it is nested in another's .kxgw.final
+.kxgw.i.countQuery:{[] if[0=.kxgw.i.depth; .kxgw.i.queries+:1];};
 
 // @kind function
 // @name .kxgw.final
@@ -220,7 +224,7 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 // @param target  {symbol}    A registered tier, `all, or a component target
 // @param query   {*}         String / parse-tree, or (for `all) a tier!query dictionary
 // @returns        {*}         Query result, or `error`msg dictionary on failure
-.kxgw.query:{[target;query] .kxgw.i.count[]; .kxgw.final[.kxgw.i.query; (target;query)]};
+.kxgw.query:{[target;query] .kxgw.i.countQuery[]; .kxgw.final[.kxgw.i.query; (target;query)]};
 .kxgw.i.query:{[target;query]
     if[not target in .kxgw.targets;
         :`error`msg!("Unknown target: ",string[target],"; expected one of ",", " sv string .kxgw.targets;"")];
@@ -271,7 +275,7 @@ CONNECTIONS:([handle:`int$()];proc:`$();alive:`boolean$());
 // to compose on a tier result; under query-scaling the GW is not blocked while the worker runs.
 // A chain is a cb that returns another .kxgw.queryThen. An unknown target reaches cb as the
 // same `error`msg dictionary .kxgw.query returns.
-.kxgw.queryThen:{[target;query;cb] .kxgw.i.count[]; .kxgw.final[.kxgw.i.queryThen; (target;query;cb)]};
+.kxgw.queryThen:{[target;query;cb] .kxgw.i.countQuery[]; .kxgw.final[.kxgw.i.queryThen; (target;query;cb)]};
 .kxgw.i.queryThen:{[target;query;cb]
     if[not target in .kxgw.targets;
         :cb `error`msg!("Unknown target: ",string[target],"; expected one of ",", " sv string .kxgw.targets;"")];

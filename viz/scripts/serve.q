@@ -8,9 +8,12 @@
 //   VIZ_CONFIG_DIR  the per-user config directory: viz.json (the registered add-on repositories) and saved stack files
 //   VIZ_REGISTER    repositories to register at start (viz.sh -r): lines of name=path, the name may be empty
 //   VIZ_START_Q, VIZ_SNAPSHOTS, Q   start.q, the root stacks' snapshots and the q that runs it: the start page's model
+//   VIZ_ENVFILE     viz.sh -e's settings file: its settings apply to every stack resolved here, and Save writes them
 //   VIZ_LIVE_PORT, VIZ_LIVE_TOKEN, VIZ_LIVE_RUNNER  set by viz.sh --live: where the page finds the live bridge
 //                   (bridge.q) and the token it presents there; /api/info.json then carries them as `live`, and
-//                   composing is refused (the page shows the stack that runs)
+//                   composing is refused (the page shows the stack that runs). The token is read once and cleared
+//                   from this process's environment, so no child (start.q, viz.sh --resolve, the resolver and the
+//                   component.q it loads) inherits it
 //
 // Routes. GET: files under the two roots (no listings, no `..`; a symlink under a root is followed: both are written
 // by viz.sh and the build), /api/info.json, /api/start.json (the start page's model; ?refresh=1 reads the repositories
@@ -20,8 +23,10 @@
 // Who may ask. Every request must carry a loopback Host (no page elsewhere reaches it through a rebound name).
 // A POST changes state (viz.json, a stack file), so it is taken only with this server's own page as its Origin and
 // a JSON content type, which no other site's page can send without a preflight this server never answers.
-// /api/open and a refresh run the registered add-ons' component.q, so they are refused to another site's page too
-// (its Origin, or Sec-Fetch-Site). No file of a repository is ever served: sources reach the page through
+// /api/open and a refresh are GETs that write (stacks/<id>/, the model), and /api/open runs the registered add-ons'
+// component.q, so both are taken only with the header `X-Viz: 1`, which this server's page sends and another site's
+// page cannot without a preflight this server never answers, and are refused to another site's page besides (its
+// Origin, or Sec-Fetch-Site). No file of a repository is ever served: sources reach the page through
 // sources.json. A composition names an add-on by repository and name; paths come only from viz.json and the command
 // line. Every name is checked before it reaches a command line or a file path, and every path reaches a shell
 // through the environment, never spliced into a command. Answers no q IPC call.
@@ -79,6 +84,7 @@
 .viz.okname:{(0<count x)&all x in .Q.an,"-_"};                             // a component or add-on
 .viz.okfile:{(0<count x)&(all x in .Q.an,"-_.")&(not "."=first x)&not x like "*..*"};   // a repository's or a stack file's name
 .viz.among:{[s;l] any s~/:l};                                                // a string is one of a list
+.viz.field:{[d;k] v:$[k in key d;d k;""]; $[10h=type v;v;-10h=type v;enlist v;""]};   // a request's field as a string; "" when absent or not one
 .viz.isdir:{11h=type @[key;hsym `$x;`]};
 .viz.exists:{not ()~@[key;hsym `$x;()]};
 // a shell command whose arguments are read from the environment ("$VIZ_A0", "$VIZ_A1" ...), so no path is spliced in
@@ -150,8 +156,9 @@
   f:.viz.priv,"/start.json";
   $[.viz.exists f;.viz.json["200 OK";"c"$read1 hsym `$f];.viz.text["500 Internal Server Error";"the start page's model could not be built: ",.viz.startErr,"\n"]]};
 
-.viz.live:(0<count .viz.env`VIZ_LIVE_TOKEN)&(0<count .viz.env`VIZ_LIVE_PORT)&all (.viz.env`VIZ_LIVE_PORT) in .Q.n;
-.viz.liveInfo:{$[.viz.live;",\"live\":{\"port\":",(.viz.env`VIZ_LIVE_PORT),",\"token\":",.viz.jstr[.viz.env`VIZ_LIVE_TOKEN],",\"runner\":",.viz.jstr[.viz.env`VIZ_LIVE_RUNNER],"}";""]};
+.viz.token:.viz.env`VIZ_LIVE_TOKEN; `VIZ_LIVE_TOKEN setenv "";              // read once, and kept from every child's environment
+.viz.live:(0<count .viz.token)&(0<count .viz.env`VIZ_LIVE_PORT)&all (.viz.env`VIZ_LIVE_PORT) in .Q.n;
+.viz.liveInfo:{$[.viz.live;",\"live\":{\"port\":",(.viz.env`VIZ_LIVE_PORT),",\"token\":",.viz.jstr[.viz.token],",\"runner\":",.viz.jstr[.viz.env`VIZ_LIVE_RUNNER],"}";""]};
 .viz.info:{[]
   m:.viz.meta "local";
   loc:$[.viz.haslocal;.viz.jobj `components`addons`scale`file!(.viz.jlist .viz.list .viz.m[m;`components];.viz.jlist .viz.xnames;.viz.jstr .viz.m[m;`scale];.viz.jstr .viz.m[m;`file]);"null"];
@@ -162,7 +169,7 @@
 // ---- a composition: a base (a root stack, the command line's `local`, or a stack file) and what is added to it -----
 // from a request's fields (stack, file, c, x, scale) -> what viz.sh --resolve takes, every name checked
 .viz.compose:{[c]
-  g:{[c;k] v:$[k in key c;c k;""]; $[10h=type v;v;-10h=type v;enlist v;""]}[c];
+  g:.viz.field c;
   base:g`stack; file:g`file; cs:distinct .viz.list g`c; xs:distinct .viz.list g`x; sc:g`scale;
   if[(0=count base)=0=count file; .viz.no[400;"name one base: stack= (a root stack, or local) or file= (a stack file)"]];
   if[count sc; if[(not all sc in .Q.n)|(3<count sc)|"0"=first sc; .viz.no[400;"scale is a positive whole number"]]];
@@ -212,34 +219,45 @@
 // ---- save a composition as a stack file (ADDONS.md, Stack files) ----------------------------------------------------
 // into the config directory (saving into a registered repository is not offered yet); an existing file is replaced
 // only when asked
+.viz.sq:{$[(0<count x)&all x in .Q.an,"./,:=@%+-";x;"'",ssr[x;"'";"'\\''"],"'"]};   // a word quoted for a shell when it must be (viz.sh's sq)
+.viz.lstrip:{(count[x]&(x in " \t")?0b)_x};                                  // without its leading blanks and tabs
+// the name a settings file's line assigns ("" when it assigns none), whatever its indent and with `export` at any spacing
+.viz.assigns:{[l] l:.viz.lstrip l; if[(l like "export *")|l like "export\t*"; l:.viz.lstrip 6_l]; (count[l]&(l in .Q.an)?0b)#l};
+// the lines of a settings file that travel into a saved stack file: not blank, not a comment, not a STACK_ name
+.viz.settings:{[f] L:.viz.lines f; t:.viz.lstrip each L; L:L where (0<count each t)&not t like "#*";
+  L where not (.viz.assigns each L) in ("STACK_COMPONENTS";"STACK_ADDONS";"STACK_SCALE")};
 .viz.save:{[b]
-  g:{[b;k] v:$[k in key b;b k;""]; $[10h=type v;v;-10h=type v;enlist v;""]}[b];
-  nm:g`name; repo:g`repo; ow:$[`overwrite in key b;1b~b`overwrite;0b];
-  if[not .viz.okfile nm; .viz.no[400;"a stack file's name is letters, digits, . _ and -, with no / and no .."]];
+  nm:.viz.field[b;`name]; ow:$[`overwrite in key b;1b~b`overwrite;0b];
   if[nm like "*.stack.env"; nm:-10_nm];
   if[not .viz.okfile nm; .viz.no[400;"a stack file's name is letters, digits, . _ and -, with no / and no .."]];
   dir:.viz.cfg;
-  if[count repo; .viz.no[400;"a stack file is saved to the config directory (",dir,"); move it into a repository yourself"]];
+  if[count .viz.field[b;`repo]; .viz.no[400;"a stack file is saved to the config directory (",dir,"); move it into a repository yourself"]];
   k:.viz.compose b; id:.viz.resolve k; m:.viz.meta id;
   if[not .viz.exists .viz.out,"/stacks/",id,"/stack.json"; .viz.no[409;"the resolver refuses this stack, so it is not saved; open it to see why"]];
   .viz.run["mkdir -p \"$VIZ_A0\"";enlist dir];
   dir:.viz.phys dir; f:dir,"/",nm,".stack.env";
   if[.viz.exists[f]&not ow; :.viz.json["409 Conflict";.viz.jobj `exists`file!("true";.viz.jstr f)]];
+  // add-on directories: relative to the saved file's directory, which is how a stack file reads STACK_ADDONS
   ad:{[dir;a] .viz.rel[dir;.viz.phys a]}[dir] each .viz.list .viz.m[m;`addons];
   if[count bad:ad where {any x in " ,'\"$`\\#;&|<>()*?~"} each ad; .viz.no[409;"an add-on directory a stack file cannot name (a space or a shell character in ",(first bad),")"]];
-  // the base stack file's own settings travel with it: every line of it that is not a comment or a STACK_ line
-  bl:.viz.lines .viz.m[m;`file]; bl:bl where (0<count each trim each bl)&not (trim each bl) like "#*";
-  bl:bl where not any (bl like/: ("STACK_COMPONENTS=*";"STACK_ADDONS=*";"STACK_SCALE=*")),bl like/: "export ",/:("STACK_COMPONENTS=*";"STACK_ADDONS=*";"STACK_SCALE=*");
+  // The settings the page's stack was resolved with travel with it, in the order viz.sh applied them: the base stack
+  // file's, then viz.sh -e's (which override them), then a root stack's scale settings. The composition comes last,
+  // so no line above it can change it. A relative path in a setting is left as it is: stack.sh runs from the
+  // repository root wherever the file is. A line that asks where its own file is cannot move, and is refused.
+  bl:.viz.settings .viz.m[m;`file]; el:.viz.settings .viz.m[m;`envfile];
+  if[count w:(bl,el) where {any x like/: ("*BASH_SOURCE*";"*$0*";"*${0}*")} each bl,el;
+    .viz.no[409;"not saved: a settings line depends on where its file is, and the saved file would be in ",dir,": ",.viz.lstrip first w]];
   kn:" " vs .viz.m[m;`knobs]; kn:kn where 0<count each kn;
   L:("# ",nm,".stack.env: a stack file (ADDONS.md, Stack files), saved by the Stack Visualizer.";
      "#   core/scripts/stack.sh up -f <this file>      start it";
-     "#   viz/viz.sh -f <this file>                    draw it";
-     "STACK_COMPONENTS=",.viz.m[m;`components];
-     "STACK_ADDONS=","," sv ad),
-    $[count s:.viz.m[m;`scale];enlist "STACK_SCALE=",s;()],kn,bl;
+     "#   viz/viz.sh -f <this file>                    draw it"),
+    bl,el,kn,
+    ("STACK_COMPONENTS=",.viz.m[m;`components];"STACK_ADDONS=","," sv ad),
+    $[count s:.viz.m[m;`scale];enlist "STACK_SCALE=",s;()];
   t:f,".tmp"; (hsym `$t) 0: L; .viz.run["mv \"$VIZ_A0\" \"$VIZ_A1\"";(t;f)];
   .viz.build[];
-  .viz.json["200 OK";.viz.jobj `ok`name`repo`file!("true";.viz.jstr nm;.viz.jstr repo;.viz.jstr f)]};
+  // the file holds every setting the page's stack had (-e's too), so this command starts that stack with no other flag
+  .viz.json["200 OK";.viz.jobj `ok`name`file`stackCommand!("true";.viz.jstr nm;.viz.jstr f;.viz.jstr "core/scripts/stack.sh up -f ",.viz.sq f)]};
 
 // ---- who may ask -------------------------------------------------------------------------------------------------------
 .viz.hdr:{[hd;k] ks:lower string key hd; i:ks?k; $[i<count ks;(value hd) i;""]};
@@ -250,6 +268,9 @@
 .viz.own:{[hd] .viz.among[.viz.hdr[hd;"origin"];("http://127.0.0.1:";"http://localhost:";"http://[::1]:"),\:string system "p"]};
 // not another site's page: no Origin or this one, and a Sec-Fetch-Site (which browsers send) that is not cross-site
 .viz.same:{[hd] ((0=count .viz.hdr[hd;"origin"])|.viz.own hd)&.viz.among[.viz.hdr[hd;"sec-fetch-site"];("";"same-origin";"none")]};
+// a GET that changes state or runs registered code: taken with X-Viz: 1, which this server's page sends and no simple
+// cross-site request can carry, and never from another site's page
+.viz.mine:{[hd] if[not ((),"1")~(),.viz.hdr[hd;"x-viz"]; .viz.no[403;"taken only with the header X-Viz: 1, which this server's own page sends"]]; if[not .viz.same hd; .viz.no[403;"not from another site's page"]];};
 
 .z.ph:{[x]
   if[not .viz.local x 1;:.viz.text["403 Forbidden";"loopback Host only\n"]];
@@ -257,9 +278,9 @@
   .[{[path;q;hd]
     if[path~"/api/info.json";:.viz.json["200 OK";.viz.info[]]];
     if[path~"/api/start.json";
-      if[`refresh in key .viz.query q; if[not .viz.same hd; .viz.no[403;"not from another site's page"]]; .viz.build[]];
+      if[`refresh in key .viz.query q; .viz.mine hd; .viz.build[]];
       :.viz.start[]];
-    if[path~"/api/open"; if[not .viz.same hd; .viz.no[403;"not from another site's page"]]; :.viz.open .viz.query q];
+    if[path~"/api/open"; .viz.mine hd; :.viz.open .viz.query q];
     if[path like "/api/*";:.viz.text["404 Not Found";"not found\n"]];
     if[path like "/stacks/*";:.viz.serve[.viz.out,"/stacks";(count "/stacks")_ path]];
     .viz.serve[.viz.dist;path]};(path;q;x 1);.viz.refused]};
@@ -272,7 +293,7 @@
   .[{[path;body]
     b:@[.j.k;body;{`bad}];
     if[not 99h=type b; .viz.no[400;"the body is a JSON object"]];
-    g:{[b;k] v:$[k in key b;b k;""]; $[10h=type v;v;-10h=type v;enlist v;""]}[b];
+    g:.viz.field b;
     if[path~"/api/repos"; n:.viz.register[g`path;g`name]; .viz.build[]; :.viz.json["200 OK";.viz.jobj `ok`name!("true";.viz.jstr n)]];
     if[path~"/api/repos/remove"; .viz.remove g`name; .viz.build[]; :.viz.json["200 OK";"{\"ok\":true}"]];
     if[path~"/api/save"; :.viz.save b];

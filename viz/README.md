@@ -115,8 +115,10 @@ The start page lists what a stack can be made of:
 - **Components** of the repository: name and purpose, read from each `CARD.md`.
 - **Add-on repositories**: local directories you register, each searched for `component.q` (hidden directories,
   `node_modules` and `_`-prefixed directories are skipped; an add-on found in several directories, such as a
-  worktree's copy, is listed once). An add-on shows its directory's name, its repository, its directory and the
-  purpose line of its `CARD.md` or `README.md`. Listing reads text and loads no `component.q`.
+  worktree's copy, is listed once). An add-on shows its name, its repository, its directory and the purpose line
+  of its `CARD.md` or `README.md`. The name is the one the resolver uses, so it is the name on the stack page too:
+  the `.comp.name` its `component.q` sets, read as text (a line `.comp.name:` followed by a symbol or a string),
+  else its directory's name. Listing reads text and loads no `component.q`.
 - **Stack files**: those saved to the config directory, and any `<name>.stack.env` at the top of a registered
   repository.
 
@@ -144,17 +146,27 @@ config directory: `$KDBX_STACKS_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/kdb
 Under a stack page's title are the command that starts the stack on screen (`core/scripts/stack.sh up ...`) and the
 one that draws it (`viz/viz.sh ...`), each with a copy button; a root stack's other scale settings lead its command
 (`VECTOR_HDB_COUNT=2 core/scripts/stack.sh up ...`). **Save as a stack file** writes the composition as
-`<name>.stack.env` in the config directory (ADDONS.md, Stack files): its components, the add-ons' directories and
-the scale, plus the base stack file's own settings. The name may not hold `/` or `..`, an existing file is replaced
-only after you confirm, and a composition the resolver refuses is not saved. The saved file appears on the start
-page and starts with `core/scripts/stack.sh up -f <file>`.
+`<name>.stack.env` in the config directory (ADDONS.md, Stack files): the settings the stack on screen was resolved
+with (the base stack file's own, then those of `viz.sh -e`, then a root stack's scale settings), and after them its
+components, the add-ons' directories and the scale. The file therefore starts the stack on screen with no other
+flag, `core/scripts/stack.sh up -f <file>`, which is the command shown once it is saved. Lines of the base file or
+the `-e` file that set `STACK_COMPONENTS`, `STACK_ADDONS` or `STACK_SCALE` are left out, however they are indented
+or exported. Add-on directories are written relative to the saved file, as a stack file reads them. A relative path
+in a setting is copied as it is, since `stack.sh` runs from the repository root wherever the file is; a line that
+asks where its own file is (`BASH_SOURCE`, `$0`) would mean something else in the config directory, so a
+composition whose settings hold one is not saved, and the reply names the line. The name may not hold `/` or `..`,
+an existing file is replaced only after you confirm, and a composition the resolver refuses is not saved. The saved
+file appears on the start page.
 
 ### What the server accepts
 
 It listens on 127.0.0.1 and refuses a request whose Host is not loopback. Files are served to GET only, from the
 built app and the output directory; no file of a repository is served (sources reach the page through
-`sources.json`). Registering, removing and saving are POSTs of JSON taken only with the page's own loopback Origin,
-and resolving a composition is refused to another site's page. A registered path must be an existing directory.
+`sources.json`). Registering, removing and saving are POSTs of JSON taken only with the page's own loopback Origin.
+Resolving a composition (`/api/open`) and rebuilding the start page's model (`/api/start.json?refresh=1`) are GETs
+that write and, for a composition, run the registered add-ons' `component.q`: they are taken only with the header
+`X-Viz: 1`, which the page sends and another site's page cannot send without a preflight the server never answers,
+and are refused to another site's page besides (403). A registered path must be an existing directory.
 Every name is checked before it reaches a command line or a file path, and paths reach a shell only through the
 environment.
 
@@ -204,9 +216,12 @@ What the page shows:
 
 Security: the bridge listens on 127.0.0.1 only, answers no HTTP and no IPC, and refuses a websocket upgrade whose
 `Host` or `Origin` is not the loopback page (403). A socket must then present the token the page reads from its own
-origin's `/api/info.json` before anything is sent to it. It never sends a request that starts, stops or writes: GETs
+origin's `/api/info.json` before anything is sent to it. The server and the bridge each read the token once and clear
+it from their environment, so no process either runs (the resolver and the `component.q` files it loads, `stack.sh
+summary`, the orchestrator's command) inherits it. It never sends a request that starts, stops or writes: GETs
 of the three endpoints and the five report commands above are all it runs, and it polls only while a page is
-connected. It exits when the page server does.
+connected. A setting that names the program an adapter runs (`VIZ_LIVE_SYSTEMCTL` and its like) is a name or a
+path with no space, so it cannot add an argument. It exits when the page server does.
 
 TLS: with `TLS_MODE` 1 or 2 in the settings file the bridge GETs over https, verifying against `SSL_CA_CERT_FILE`
 with the name `TLS_HOST` (and not verifying when `SSL_VERIFY_SERVER=NO`). An instance it cannot connect to says why on

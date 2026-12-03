@@ -20,14 +20,14 @@
 # ${TMPDIR:-/tmp}; -o <dir> to choose) and, when you register a repository or save a stack file, the config
 # directory; it starts no stack process and connects to no instance. Ctrl-C stops it.
 #
-# viz/viz.sh --live [-runner bash|compose|systemd|supervisord|kubernetes] [-c ...] [-e envfile] [-live-port P]
+# viz/viz.sh --live [-runner bash|compose|systemd|supervisord|kubernetes] [-c ...] [-f stackfile] [-e envfile] [-live-port P]
 #                   [-project NAME] [-host H] [-namespace NS] [-prometheus URL|svc:<ns>/<service>:<port>]
 #
 # The live layer, beside a stack that is already running: also starts the bridge (viz/scripts/bridge.q) on
 # 127.0.0.1:<live-port> (default port+1), which GETs each instance's /health, /ready and /metrics, asks the runner
 # for its own report (stack.sh summary, systemctl show, supervisorctl status, docker compose ps, kubectl get) and
-# pushes both to the page over a websocket. It starts, stops and writes nothing in the stack. Give the -c, -e, -x and
-# -m the stack was started with; on the bash runner the installed stack ($PROCESS_LOG_DIR/.stack) is drawn.
+# pushes both to the page over a websocket. It starts, stops and writes nothing in the stack. Give the -f, -c, -e, -x
+# and -m the stack was started with; on the bash runner the installed stack ($PROCESS_LOG_DIR/.stack) is drawn.
 # The stack needs METRICS_ENABLED=1. The bridge stops when the server does. See viz/README.md, Live.
 set -u
 RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; export RA_HOME
@@ -92,7 +92,7 @@ resolve_into() (
 
 # internal: the server's re-resolve (serve.q sets the composition in the environment)
 if [ "${1-}" = --resolve ]; then
-  out=${VIZ_OUT:?}; live=""
+  out=${VIZ_OUT:?}; live=""; unset VIZ_LIVE_TOKEN   # the resolver loads add-ons' component.q: the bridge's token is not theirs to see
   case ${VIZ_R_ID-} in ''|local|*[!A-Za-z0-9-]*) echo "viz.sh: bad id" >&2; exit 2 ;; esac
   resolve_into "$VIZ_R_ID" "${VIZ_R_COMPONENTS-}" "${VIZ_R_EXTRA-}" "${VIZ_R_SCALE-}" "${VIZ_R_FILE-}" "${VIZ_R_HOW:-add}" "${VIZ_R_KNOBS-}"
   exit $?
@@ -172,7 +172,8 @@ done
 xnames=""
 IFS=, read -ra xs <<< "$extra"
 for x in "${xs[@]+"${xs[@]}"}"; do
-  n=$(sed -n 's/^[^/]*\.comp\.name: *`\([A-Za-z0-9_-]*\).*/\1/p' "$x/component.q" | head -1); [ -n "$n" ] || n=$(basename "$x")
+  # .comp.name read as text, as start.q reads it: `name or `$"name"; else the directory's name
+  n=$(sed -n -e 's/^[^/]*\.comp\.name: *`\$"\([A-Za-z0-9_-]*\)".*/\1/p' -e 's/^[^/]*\.comp\.name: *`\([A-Za-z0-9_]*\).*/\1/p' "$x/component.q" | head -1); [ -n "$n" ] || n=$(basename "$x")
   xnames="$xnames${xnames:+,}$n"
 done
 
@@ -213,10 +214,20 @@ if [ -n "$live" ]; then
   else
     # the deployment view of the runner's target, with the unit names the orchestrator reports
     case $runner in compose) t=compose; hm=service ;; kubernetes) t=helm; hm=service ;; *) t=$runner; hm=local ;; esac
+    # Resolved with the settings `local` was: the stack file's, then -e's over them (resolve_into's order), in a
+    # subshell so they stay there. The composition is already in $comps, $extra and $scale.
     r="$out/live/render"; rm -rf "$r"; mkdir -p "$r/resolved" "$r/rendered" "$out/stacks/local/deploy/$t"
-    "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$r/resolved" -components "$comps" -hostMode "$hm" \
-        ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null > "$r/log" 2>&1 &&
-      "$Q" "$RA_HOME/core/scripts/render.q" -in "$r/resolved" -target "$t" -project "$project" -out "$r/rendered" < /dev/null >> "$r/log" 2>&1 &&
+    (
+      if [ -n "$stackfile" ]; then
+        # shellcheck disable=SC1091
+        . "$RA_HOME/core/scripts/stackfile.sh"
+        stackfile_load "$stackfile" || exit 1
+        if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
+      fi
+      "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$r/resolved" -components "$comps" -hostMode "$hm" \
+          ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null &&
+        "$Q" "$RA_HOME/core/scripts/render.q" -in "$r/resolved" -target "$t" -project "$project" -out "$r/rendered" < /dev/null
+    ) > "$r/log" 2>&1 &&
       [ -f "$r/rendered/units.json" ] || { echo "viz.sh: could not render the stack for $t:" >&2; cat "$r/log" >&2; exit 1; }
     cp "$r/resolved/stack.json" "$r/rendered/units.json" "$out/stacks/local/deploy/$t/"
     printf '["%s"]\n' "$t" > "$out/stacks/local/deploy/index.json"

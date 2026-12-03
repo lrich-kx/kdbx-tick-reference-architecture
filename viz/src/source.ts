@@ -34,7 +34,8 @@ export interface Opened {
   id: string; resolved: boolean; components: string[]; addons: string[]; scale: string; file: string; envfile: string;
   stackCommand: string; vizCommand: string;
 }
-export type Saved = { ok: true; name: string; repo: string; file: string } | { ok: false; exists: boolean; file?: string; message: string };
+/** `stackCommand` starts the saved file's stack: the file holds every setting the page's stack had, viz.sh -e's too. */
+export type Saved = { ok: true; name: string; file: string; stackCommand: string } | { ok: false; exists: boolean; file?: string; message: string };
 
 export interface Source {
   list(): Promise<string[]>;
@@ -52,15 +53,18 @@ export interface Source {
   save(c: Composition, name: string, repo: string, overwrite: boolean): Promise<Saved>;
 }
 
-const json = async <T>(url: string): Promise<T | null> => {
+const json = async <T>(url: string, init?: RequestInit): Promise<T | null> => {
   try {
-    const r = await fetch(url);
+    const r = await fetch(url, init);
     return r.ok && (r.headers.get('content-type') ?? '').includes('json') ? ((await r.json()) as T) : null;
   } catch { return null; }
 };
 // a request that changes state: JSON, from this page (the server takes it from no other origin)
 const post = (url: string, body: unknown) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+// a GET that makes the server write or run registered code: it takes one only with this header, which a page of
+// another site cannot send without a preflight the server never answers
+const MINE = { headers: { 'X-Viz': '1' } };
 const words = async (r: Response) => (await r.text()).trim() || `${r.status}`;
 
 export const pickSource = (base = 'stacks'): Source => {
@@ -89,10 +93,10 @@ export const pickSource = (base = 'stacks'): Source => {
     async start(refresh = false) {
       // a static site has no api/: its model is the start.json the catalog step committed
       if (!(await (served ?? this.info()))) return json<StartModel>('start.json');
-      return (await json<StartModel>(`api/start.json${refresh ? '?refresh=1' : ''}`)) ?? (await json<StartModel>('start.json'));
+      return (await (refresh ? json<StartModel>('api/start.json?refresh=1', MINE) : json<StartModel>('api/start.json'))) ?? (await json<StartModel>('start.json'));
     },
     async open(c) {
-      const r = await fetch(`api/open?${encodeComposition(c)}`);
+      const r = await fetch(`api/open?${encodeComposition(c)}`, MINE);
       if (!r.ok) throw new Error(await words(r));
       return (await r.json()) as Opened;
     },

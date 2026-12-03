@@ -278,10 +278,13 @@ Precedence, lowest first: the caller's environment; the stack file; the `-e` fil
   it, so its settings override the file's.
 - `STACK_SCALE` (or `-m`) sets `RA_SCALE`, over an `RA_SCALE` line in either file.
 
-A file that names a component the repository does not have, an add-on directory that is missing or has no
-`component.q`, or a scale that is not a positive whole number is refused before anything resolves, with the
-file's name in the message (`Stack file <file>: unknown component ...`). `stack.sh up` records the file in
-`stack.args`, so `stack.sh scale` re-resolves with its settings.
+A file that names a component the repository does not have or that is not a component's name (letters, digits,
+`_` and `-`: a path such as `../../x` is not one), an add-on directory that is missing or has no `component.q`, or
+a scale that is not a positive whole number is refused before anything resolves, with the file's name in the
+message (`Stack file <file>: unknown component ...`). The two lists are split without pathname expansion, so a `*`
+in one is a character. `stack.sh up` records the file in `stack.args`, so `stack.sh scale` re-resolves with its
+settings: it reads the file again through the same reader, and refuses, naming the file and changing nothing, when
+the file has gone or no longer reads.
 
 `core/scripts/stackfile.sh` is the one reader. A bash script sources it and calls `stackfile_load <file>`, which
 exports the file's settings and leaves `SF_FILE`, `SF_COMPONENTS`, `SF_ADDONS` (absolute, comma separated) and
@@ -290,7 +293,9 @@ exports the file's settings and leaves `SF_FILE`, `SF_COMPONENTS`, `SF_ADDONS` (
 and `-scale`, and the settings from its environment, as before.
 
 The Stack Visualizer reads a stack file with `viz/viz.sh -f <file>`, and its Save writes one to the per-user
-config directory (`$KDBX_STACKS_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/kdbx-stacks`); see viz/README.md, Start page.
+config directory (`$KDBX_STACKS_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/kdbx-stacks`), holding the settings
+the stack on screen was resolved with (those of `viz.sh -e` included) and its composition last; see viz/README.md,
+Start page.
 
 ### Settings
 
@@ -411,7 +416,7 @@ On refusal, with `-out <dir>`, the resolver writes `<dir>/refusal.json` (and no 
 `stack.env`); a stack that resolves removes a stale one, and the exit status and message are unchanged. It holds `kind`
 (`writers`, `unmet`, `ambiguous`, `cycle`, `reader`, `port`, `requires`, `pin`, `stale`, `missing`, or `other`),
 `message` (the text after `resolve: `), the facts that apply (`instances`, `setting`, `capability`, `flag`,
-`component`, `addon`, `dir`, `fix`, `componentCore`, `core`), and `stack`: the `stack.json` object
+`component`, `addon`, `dir`, `fix`, `componentCore`, `core`, `note`), and `stack`: the `stack.json` object
 as far as it was resolved, which for the writer rule is every instance. In `stack.json`, an instance whose role replaces
 an earlier component's carries `replaces`, that component's name.
 
@@ -432,7 +437,10 @@ When the component is an add-on, the resolver leaves it out and resolves the res
 is the whole stack without that add-on (its directory is still in `stack.extras`, and it is not in
 `stack.addons` or `stack.components`): a reader draws the rest and marks the add-on with `message` and `fix`. The
 first refused add-on is the record, in place of any refusal after it, which its absence may have caused (a need
-only it provided). The message and exit status are those of the add-on's refusal. A repository component refused
+only it provided). The message and exit status are those of the add-on's refusal. An internal error after an add-on
+was refused (a fault of the resolver, not a refusal) does not replace the record either, but it is not hidden: it is
+printed to stderr as `resolve: internal error: <error>` on the line after the add-on's message, and the record carries it as
+`note` (`internal error: <error>`), with `stack` as far as the resolver got. A repository component refused
 at load still stops the resolver there, with an empty `stack`. The catalog step (`-contract`) stops at the first
 refused add-on, as before.
 

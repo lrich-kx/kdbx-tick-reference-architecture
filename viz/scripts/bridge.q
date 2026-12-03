@@ -20,7 +20,8 @@
 //   VIZ_OUT            viz.sh's output directory: stacks/local/stack.json, stacks/local/deploy/<target>/units.json,
 //                      live/stack.env (the stack's settings), live/poll/ (this process's scratch)
 //   VIZ_LIVE_RUNNER    bash (default), compose, systemd, supervisord or kubernetes
-//   VIZ_LIVE_TOKEN     the token a socket must present; VIZ_PORT the page's port; VIZ_PID the page server's pid
+//   VIZ_LIVE_TOKEN     the token a socket must present (read once, then cleared from this process's environment, so
+//                      nothing it runs inherits it); VIZ_PORT the page's port; VIZ_PID the page server's pid
 //   VIZ_LIVE_MS        the poll period (1000; 5000 on Kubernetes), VIZ_LIVE_UNITS_MS the unit report's (5000),
 //                      VIZ_LIVE_TIMEOUT a GET's time limit in seconds (2)
 //   VIZ_LIVE_HOST      where the instances listen (127.0.0.1)
@@ -29,7 +30,8 @@
 //                      URL, or svc:<namespace>/<service>:<port> to go through the API server
 //   VIZ_ENVFILE        the settings file the stack was started with (stack.sh summary -e)
 //   VIZ_LIVE_SYSTEMCTL, VIZ_LIVE_SUPERVISORCTL, VIZ_LIVE_DOCKER, VIZ_LIVE_KUBECTL  the program each adapter runs
-//                      (systemctl, supervisorctl, docker, kubectl); the verb and its arguments are fixed here
+//                      (systemctl, supervisorctl, docker, kubectl): a program's name or path, with no space, so it
+//                      carries no argument; the verb and its arguments are fixed here
 
 .br.dir:{f:string .z.f; $[any f="/";(last where f="/")#f;"."]}[];
 system "l ",.br.dir,"/live.q";
@@ -41,7 +43,7 @@ system "l ",.br.dir,"/live.q";
 .br.home:.br.envd[`RA_HOME;"."];
 .br.runner:`$.br.envd[`VIZ_LIVE_RUNNER;"bash"];
 if[not .br.runner in `bash`compose`systemd`supervisord`kubernetes; .br.die "unknown runner ",string .br.runner];
-.br.token:.br.env`VIZ_LIVE_TOKEN;
+.br.token:.br.env`VIZ_LIVE_TOKEN; `VIZ_LIVE_TOKEN setenv "";   // stack.sh summary resolves, which loads add-ons' component.q: none sees the token
 if[16>count .br.token; .br.die "VIZ_LIVE_TOKEN is not set (viz.sh --live sets it)"];
 .br.pagePort:.br.env`VIZ_PORT;
 .br.pid:.br.env`VIZ_PID;
@@ -55,7 +57,7 @@ if[16>count .br.token; .br.die "VIZ_LIVE_TOKEN is not set (viz.sh --live sets it
 .br.prom:.br.env`VIZ_LIVE_PROMETHEUS;
 .br.envfile:.br.env`VIZ_ENVFILE;
 {if[not .live.safe x; .br.die "not a usable name: ",x]} each (.br.host;.br.project;.br.ns);
-.br.prog:{[k;d] p:.br.envd[k;d]; if[not all p in .Q.an,"-_./ ";.br.die "not a usable program: ",p]; p};
+.br.prog:{[k;d] p:.br.envd[k;d]; if[not all p in .Q.an,"-_./";.br.die "not a usable program (a name or a path, no spaces or arguments): ",p]; p};
 .br.systemctl:.br.prog[`VIZ_LIVE_SYSTEMCTL;"systemctl"];
 .br.supervisorctl:.br.prog[`VIZ_LIVE_SUPERVISORCTL;"supervisorctl"];
 .br.docker:.br.prog[`VIZ_LIVE_DOCKER;"docker"];
@@ -169,10 +171,12 @@ system "mkdir -p ",.live.sq .br.poll.dir;
 // ---- the socket --------------------------------------------------------------------------------------------
 .br.h:`int$();                              // sockets that presented the token
 .br.lower:{(`$lower string key x)!value x};
-.br.loopback:{[h] h:$[h like "[[]*";(1+h?"]")#h;(h?":")#h]; h in ("127.0.0.1";"localhost";"[::1]")};
-.br.originOk:{[o] $[0=count o;1b; o in {x,":",.br.pagePort} each ("http://127.0.0.1";"http://localhost";"http://[::1]")]};
+.br.among:{[s;l] any s~/:l};                // a string is one of a list (`in` would compare an empty or one-character one by character)
+.br.loopback:{[h] h:$[h like "[[]*";(1+h?"]")#h;(h?":")#h]; .br.among[h;("127.0.0.1";"localhost";"[::1]")]};
+.br.originOk:{[o] $[0=count o;1b; .br.among[o;{x,":",.br.pagePort} each ("http://127.0.0.1";"http://localhost";"http://[::1]")]]};
 .z.ac:{[x] hd:.br.lower x 1;
-  host:$[`host in key hd;hd`host;""]; origin:$[`origin in key hd;hd`origin;""];
+  s:{$[10h=type x;x;-10h=type x;enlist x;""]};   // a header's value as a string, whatever its length
+  host:s $[`host in key hd;hd`host;""]; origin:s $[`origin in key hd;hd`origin;""];
   $[.br.loopback[host]&.br.originOk origin;(1;"viz");(2;"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 19\r\nConnection: close\r\n\r\nloopback Host only\n")]};
 .z.ph:{[x] "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 15\r\nConnection: close\r\n\r\nwebsocket only\n"};
 .z.pp:{[x] "HTTP/1.1 405 Method Not Allowed\r\nContent-Type: text/plain\r\nContent-Length: 15\r\nConnection: close\r\n\r\nwebsocket only\n"};

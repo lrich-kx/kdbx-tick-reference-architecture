@@ -21,12 +21,16 @@
 //   components  [{ name, dir, purpose, copies }] the repository's attachable components
 //   repos       [{ name, path, missing, addons:[{ name, dir, purpose, copies }], stackFiles }] one per registered
 //               repository, searched for every component.q below its path (not in a hidden directory, node_modules
-//               or a _template). An add-on is named by its directory; one found in several directories is listed
-//               once (the shallowest), with `copies`
+//               or a _template). An add-on is named as the resolver names it: by the `.comp.name` its component.q
+//               sets, read as text (a line `.comp.name:` then a symbol or string literal), else by its directory.
+//               That name is what the page shows, what a composition's URL carries (<repository>:<name>) and what
+//               stack.json's `addons` holds. One found in several directories is listed once (the shallowest),
+//               with `copies`
 //   stackFiles  [{ name, repo, components, addons, scale }] the config directory's; `repo` is null there
 //
 // The purpose is the `- **Purpose:**` line of the component's CARD.md or README.md, else the README's first line of
-// prose. A stack file is read as text (its three STACK_ lines), never sourced.
+// prose. A stack file is read as text (its three STACK_ lines, indented or not, with or without `export`), never
+// sourced.
 
 .st.home:$[count h:getenv`RA_HOME;h;[f:string .z.f; f:$[f like "/*";f;(first system"pwd"),"/",f]; "/" sv -3_"/" vs f]];
 .st.opt:.Q.opt .z.x;
@@ -46,8 +50,17 @@ if[not all `roots`snapshots`out in key .st.opt; -2 "usage: q viz/scripts/start.q
   L:trim each .st.lines d,"/README.md";
   L:L where (0<count each L)&not (L like "#*")|(L like "<!--*")|(L like "![[]*")|L like "[[]![[]*";
   $[count L;first L;""]};
+.st.lstrip:{(count[x]&(x in " \t")?0b)_x};                                  // without its leading blanks and tabs
+// the name a component.q gives itself, read as text and never loaded: the first line that starts `.comp.name:` and
+// goes on with a symbol (`name, `$"name") or a string ("name"); the directory's name when there is none, or when the
+// name is not one a URL and a command line can carry
+.st.cname:{[d]
+  L:.st.lstrip each .st.lines d,"/component.q"; L:L where L like ".comp.name:*";
+  n:$[count L;{[s] s:.st.lstrip 11_s; s:$[s like "`$\"*";2_s;s];
+      $["\""=first s;(count[s]&(1_s)?"\"")#1_s; "`"=first s;{(count[x]&(x in .Q.an)?0b)#x} 1_s; ""]} first L;""];
+  $[.st.okname n;n;last "/" vs d]};
 // d: its directory; shown: that directory as the page shows it
-.st.fact:{[d;shown] `name`dir`purpose`copies!(last "/" vs d;shown;.st.purpose d;1)};
+.st.fact:{[d;shown] `name`dir`purpose`copies!(.st.cname d;shown;.st.purpose d;1)};
 .st.comps:{[]
   c:string key hsym `$.st.home,"/components";
   c:c where {(not "_"=first x)&(not x~"deploy")&-11h=type key hsym `$.st.home,"/components/",x,"/component.q"} each c;
@@ -91,9 +104,9 @@ if[not all `roots`snapshots`out in key .st.opt; -2 "usage: q viz/scripts/start.q
   nm:r`name; p:r`path;
   if[not .st.isdir p; :`name`path`missing`addons`stackFiles!(nm;p;1b;();())];
   ds:.st.find p;
-  ds:ds where {.st.okname[x]&not x~"core"} each last each "/" vs/: ds;
   fs:{[p;d] .st.fact[d;$[d~p;".";(1+count p)_d]]}[p] each ds;
   nms:{x`name} each fs;
+  i:where {.st.okname[x]&not x~"core"} each nms; ds:ds i; fs:fs i; nms:nms i;
   g:group nms; i:first each value g;                                       // one per name: the shallowest directory
   fs:{[f;n] f[`copies]:n; f}'[fs i;count each value g];
   .st.addons,:{[nm;n;d] (nm;n;d)}[nm]'[nms i;ds i];
@@ -102,7 +115,8 @@ if[not all `roots`snapshots`out in key .st.opt; -2 "usage: q viz/scripts/start.q
 // ---- stack files: <name>.stack.env at the top of a directory, read as text --------------------------------------
 .st.files:();                                                              // (repository or ""; name; path), for the server
 .st.sfval:{[L;k]
-  l:L where (L like k,"=*")|L like "export ",k,"=*"; if[0=count l; :""];
+  L:{x:.st.lstrip x; $[(x like "export *")|x like "export\t*";.st.lstrip 6_x;x]} each L;   // as the shell reads it: any indent, `export` at any spacing
+  l:L where L like k,"=*"; if[0=count l; :""];
   s:(1+first where "="=last l)_last l;
   s:$[count i:(ss[s;" #"]),ss[s;"\t#"];(min i)#s;s];
   trim s except "\"'"};

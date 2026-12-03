@@ -1,8 +1,10 @@
 #!/bin/bash
 # tests/resolver/stack-file.sh — the stack file (ADDONS.md, Stack files): `stack.sh -f <file>` resolves what the same
 # flags do, a flag beside -f wins over the file's line, add-on directories are relative to the file, and a file that
-# names a missing add-on directory or an unknown component is refused by name. Also stack.json's `addons` (each
-# add-on and its directory). Nothing is started: every case is `stack.sh print` or `env`, or the resolver.
+# names a missing add-on directory, an unknown component or one that is not a name (a path, a pattern) is refused by
+# name. Also stack.json's `addons` (each add-on and its directory), and `stack.sh scale` re-reading the stack file
+# `up` was given. Nothing is started: every case is `stack.sh print` or `env`, the resolver, or a scale that is
+# refused before it changes anything.
 #
 # Usage: bash tests/resolver/stack-file.sh        (exits non-zero on any failed check)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -92,6 +94,15 @@ EOF
 refused "an unknown component" "unknown component nonesuch" <<'EOF'
 STACK_COMPONENTS=intraday-writedown,nonesuch
 EOF
+refused "a component that is a path, not a name" "'../../x' in STACK_COMPONENTS is not a component's name" <<'EOF'
+STACK_COMPONENTS=intraday-writedown,../../x
+EOF
+refused "a component that is a pattern (it is not expanded)" "'*' in STACK_COMPONENTS is not a component's name" <<'EOF'
+STACK_COMPONENTS=*
+EOF
+refused "an add-on directory that is a pattern (it is not expanded)" "add-on directory addons/* in STACK_ADDONS not found" <<'EOF'
+STACK_ADDONS=addons/*
+EOF
 refused "a scale that is not a number" "STACK_SCALE" <<'EOF'
 STACK_SCALE=two
 EOF
@@ -104,5 +115,24 @@ n=$("$STACK" print -f "$RA_HOME/config/sample.stack.env" 2>&1 | names)
 case " $n " in *" QP_1 "*" PROBE "*) r=0 ;; *) r=1 ;; esac; ok $r "config/sample.stack.env resolves: $n"
 
 [ -e "$PROCESS_LOG_DIR/.stack" ] && ok 1 "print and env installed a stack"
+
+# 7. scale re-reads the stack file `up` was given as up read it (stackfile_load): gone or broken, it is refused by
+#    the file's name before anything is stopped or started. The installed stack is a stand-in: the resolver's output
+#    and the stack.args `up` would have written, with no process behind it.
+PL="$T/pl-scale"; mkdir -p "$PL/.stack"; was="$T/team/was.stack.env"; cp "$f" "$was"
+( cd /; export PROCESS_LOG_DIR="$PL"; set -a; . "$f"; set +a; unset STACK_COMPONENTS STACK_ADDONS STACK_SCALE
+  "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$PL/.stack" -components query-scaling -extra "$T/team/addons/probe" -scale 2 < /dev/null > /dev/null 2>&1 )
+printf 'comps=query-scaling\nextra=%s\nscale=2\nstackfile=%s\nenvfile=\n' "$T/team/addons/probe" "$was" > "$PL/.stack/stack.args"
+cp "$PL/.stack/stack.tsv" "$T/tsv-before"
+rm "$was"
+msg=$(PROCESS_LOG_DIR="$PL" "$STACK" scale RA_SCALE=3 2>&1); rc=$?
+[ "$rc" -eq 1 ] && case $msg in *"Stack file not found: $was"*"Nothing was changed"*) true ;; *) false ;; esac && ! echo "$msg" | grep -q -e 'resolve failed' -e '^  scale '
+ok $? "scale, the stack file gone: refused by its name (rc=$rc): $(echo "$msg" | head -1 | sed "s|$T|<tmp>|g" | cut -c1-120)"
+printf 'STACK_COMPONENTS=query-scaling\nSTACK_ADDONS=addons/gone\n' > "$was"
+msg=$(PROCESS_LOG_DIR="$PL" "$STACK" scale RA_SCALE=3 2>&1); rc=$?
+[ "$rc" -eq 1 ] && case $msg in *"Stack file $was: add-on directory addons/gone"*"Nothing was changed"*) true ;; *) false ;; esac && ! echo "$msg" | grep -q '^  scale '
+ok $? "scale, the stack file broken: refused by its name (rc=$rc): $(echo "$msg" | head -1 | sed "s|$T|<tmp>|g" | cut -c1-120)"
+cmp -s "$PL/.stack/stack.tsv" "$T/tsv-before" && [ ! -e "$PL/.pids" ]
+ok $? "... and the installed stack is as it was, nothing started"
 echo "---- stack-file: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

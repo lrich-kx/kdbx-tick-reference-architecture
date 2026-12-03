@@ -354,11 +354,16 @@ case $action in
     SC="$(mktemp -d)"; trap 'rm -rf "$NEW" "$SC"' EXIT
     ( while IFS= read -r line; do case $line in *=*) unset "${line%%=*}" ;; esac; done < "$STACK_DIR/stack.env"
       eval "$ORIG_ENV" 2>/dev/null
-      if [ -n "$a_sf" ]; then set -a; . "$a_sf"; set +a; unset STACK_COMPONENTS STACK_ADDONS STACK_SCALE; fi
+      if [ -n "$a_sf" ]; then
+        # the stack file `up` was given, read as up read it: gone or broken now, it is refused by name, nothing changed
+        # shellcheck disable=SC1091
+        . "$SELF_DIR/stackfile.sh"
+        stackfile_load "$a_sf" || { echo "stack.sh scale: the stack was started with -f $a_sf, which can no longer be read; restore it, or stop the stack and start it again. Nothing was changed." >&2; exit 3; }
+      fi
       if [ -n "$a_env" ]; then set -a; . "$a_env"; set +a; fi
       for s in ${sets[@]+"${sets[@]}"}; do export "$s"; done
       q "$RA_CORE/scripts/resolve.q" -out "$SC" -components "$a_comps" -hostMode local \
-        ${a_scale:+-scale "$a_scale"} ${a_extra:+-extra "$a_extra"} < /dev/null ) || { echo "resolve failed" >&2; exit 1; }
+        ${a_scale:+-scale "$a_scale"} ${a_extra:+-extra "$a_extra"} < /dev/null ) || { [ $? = 3 ] || echo "resolve failed" >&2; exit 1; }
     read_rows "$SC/stack.tsv"; NROWS=(${RROWS[@]+"${RROWS[@]}"})
     names() { local l; for l in "$@"; do printf '%s\n' "${l%%"$TAB"*}"; done; }
     in_list() { local n=$1 l; shift; for l in "$@"; do [ "${l%%"$TAB"*}" = "$n" ] && { printf '%s' "$l"; return 0; }; done; return 1; }

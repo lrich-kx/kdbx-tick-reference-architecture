@@ -22,7 +22,9 @@
 // A refusal raised while a component.q is being loaded (.res.cur: its name and directory) also carries `component,
 // `dir and `addon (it came from -extra). While an add-on loads (.res.soft) its refusal is kept (.res.deferred) and
 // the add-on is left out, so the stack resolves on without it: the refusal is then written with that stack, in
-// place of any later one, which the missing add-on may itself have caused.
+// place of any later one, which the missing add-on may itself have caused. An internal error after that (a fault
+// of the resolver, not a refusal) is printed too, as "resolve: internal error: <error>" after the add-on's message,
+// and is the record's `note.
 .res.out:"";
 .res.cur:(); .res.soft:0b; .res.deferred:();
 .res.failx:{[k;m;x]
@@ -378,7 +380,7 @@
     {[e] "{\"instances\":[],\"env\":{},\"capabilities\":[],\"components\":[]}"}];
   f:{[k;v] ",\"",k,"\":",.j.j v};
   j:"{\"kind\":",(.j.j string k),",\"message\":",.j.j x;
-  j,:raze {[f;m;k] $[k in key m;f[string k;$[(type m k) in -11 11h;string m k;m k]];""]}[f;m] each `instances`setting`capability`flag`component`addon`dir`fix`componentCore`core;
+  j,:raze {[f;m;k] $[k in key m;f[string k;$[(type m k) in -11 11h;string m k;m k]];""]}[f;m] each `instances`setting`capability`flag`component`addon`dir`fix`componentCore`core`note;
   j,:",\"stack\":",st,"}";
   .[{system "mkdir -p \"",x,"\""; system "rm -f \"",x,"/stack.json\" \"",x,"/stack.tsv\" \"",x,"/stack.env\"";   // a refused stack leaves no stack
       .res.wr[x,"/refusal.json";enlist y]};(.res.out;j);{[e] -2 "refusal.json: ",e}]};
@@ -492,5 +494,12 @@
   top:.res.stackJson T;
   .res.wr[od,"/stack.json";enlist top];};
 
-.res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{if[count .res.deferred;.res.failx . .res.deferred]; -2 "resolve: internal error: ",x; exit 1}]; exit 0};
+// An internal error is the resolver's own fault and is always printed. When an add-on was refused before it, that
+// refusal stays the record and the first line printed (the fault may follow from the add-on's absence), and the
+// record carries the error as its `note.
+.res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0];
+  @[.res.main;(::);{[e]
+    if[count d:.res.deferred; .res.refuse[d 0;d[1],(enlist `note)!enlist "internal error: ",e;d 2]; -2 "resolve: ",d 2];
+    -2 "resolve: internal error: ",e; exit 1}];
+  exit 0};
 .res.safe[];
