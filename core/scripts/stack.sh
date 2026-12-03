@@ -1,9 +1,10 @@
 #!/bin/bash
 # core/scripts/stack.sh — run a resolved stack on this host: the bash runner of stack.tsv (ADDONS.md, Reference).
 #
-#   stack.sh up|down|status|summary|print|env [-c components] [-m scale] [-e envfile] [-x extra-component-dirs] [--force]
-#   stack.sh restart <NAME> [-e envfile] [--force]
-#   stack.sh scale <SETTING>=<n> [--dry-run] [--force] [-e envfile]
+#   stack.sh up|down|status|summary|print|env [-f stackfile] [-c components] [-m scale] [-e envfile]
+#                                             [-x extra-component-dirs] [--force]
+#   stack.sh restart <NAME> [-f stackfile] [-e envfile] [--force]
+#   stack.sh scale <SETTING>=<n> [--dry-run] [--force] [-f stackfile] [-e envfile]
 #
 #   up       resolve, install the stack in $PROCESS_LOG_DIR/.stack, start every instance not already running
 #            (after the ports it waits for), then wait until every instance passes its ready check (or listens, when
@@ -24,8 +25,11 @@
 #
 # The q resolver (core/scripts/resolve.q) composes the settings and computes every command line; this script
 # only checks the host has the declared modules, then starts, waits for, stops and lists the rows. -e is a
-# file of `export X=value` lines, sourced first so it overrides every component's defaults. The TSV is never
-# eval'ed: columns split on TAB, lists on \x1f. Bash 3.2 compatible.
+# file of `export X=value` lines, sourced first so it overrides every component's defaults. -f is a stack file
+# (core/scripts/stackfile.sh): a settings file that also names the stack's components (STACK_COMPONENTS), add-on
+# directories (STACK_ADDONS, relative to the file) and scale (STACK_SCALE), so one file is the whole stack. What
+# is given beside it wins: -c, -x and -m each replace the file's value, and -e is sourced after the file, so its
+# settings override the file's. The TSV is never eval'ed: columns split on TAB, lists on \x1f. Bash 3.2 compatible.
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_CORE="${RA_CORE:-$(dirname "$SELF_DIR")}"
@@ -34,21 +38,23 @@ US=$'\x1f'; TAB=$'\t'
 action=${1:-}; [ $# -gt 0 ] && shift
 target=""; case $action in restart|scale) target=${1:-}; [ $# -gt 0 ] && shift ;; esac
 comps=""; extra=""; envfile=""; scale=""; fresh=""; dry=""; force=""
+stackfile=""; c_given=""; x_given=""; m_given=""
 ORIG_ENV=$(export -p)   # the caller's environment, before any settings file: scale re-resolves from it
 abs() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
 while [ $# -gt 0 ]; do
   case $1 in
-    -c) comps=$2; fresh=1; shift 2 ;;
+    -c) comps=$2; c_given=1; fresh=1; shift 2 ;;
     -m) case ${2:-} in ''|0*|*[!0-9]*) echo "-m takes a positive whole number of instances (got '${2:-}')" >&2; exit 2 ;; esac
-        scale=$2; fresh=1; shift 2 ;;
+        scale=$2; m_given=1; fresh=1; shift 2 ;;
+    -f) [ -f "${2:-}" ] || { echo "Stack file not found: ${2:-}" >&2; exit 1; }; stackfile=$(abs "$2"); fresh=1; shift 2 ;;
     -e) [ -f "$2" ] || { echo "Config file not found: $2" >&2; exit 1; }; envfile=$(abs "$2"); shift 2 ;;
-    -x) for d in ${2//,/ }; do d=$(cd "$d" && pwd) || exit 1; extra="${extra:+$extra,}$d"; done; fresh=1; shift 2 ;;
+    -x) for d in ${2//,/ }; do d=$(cd "$d" && pwd) || exit 1; extra="${extra:+$extra,}$d"; done; x_given=1; fresh=1; shift 2 ;;
     --dry-run) dry=1; shift ;;
     --force) force=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
-usage="Usage: stack.sh up|down|status|summary|print|env [-c comps] [-m scale] [-e envfile] [-x dirs] [--force] | stack.sh restart NAME [-e envfile] [--force] | stack.sh scale SETTING=n [--dry-run] [--force] [-e envfile]"
+usage="Usage: stack.sh up|down|status|summary|print|env [-f stackfile] [-c comps] [-m scale] [-e envfile] [-x dirs] [--force] | stack.sh restart NAME [-f stackfile] [-e envfile] [--force] | stack.sh scale SETTING=n [--dry-run] [--force] [-f stackfile] [-e envfile]"
 case $action in
   up|down|status|summary|print|env) ;;
   restart) [ -n "$target" ] || { echo "$usage" >&2; exit 2; } ;;
@@ -104,7 +110,16 @@ busy_rows() {
   done < "$1"
 }
 
-# -e: the user's settings, sourced so they override every component's defaults
+# -f: the stack file, whose settings are sourced and whose composition stands wherever no flag gave one
+if [ -n "$stackfile" ]; then
+  # shellcheck disable=SC1091
+  . "$SELF_DIR/stackfile.sh"
+  stackfile_load "$stackfile" || exit 1
+  [ -n "$c_given" ] || comps=$SF_COMPONENTS
+  [ -n "$x_given" ] || extra=$SF_ADDONS
+  [ -n "$m_given" ] || scale=$SF_SCALE
+fi
+# -e: the user's settings, sourced so they override every component's defaults (and the stack file's settings)
 if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
 # Resolve (pure, cheap) every time: its stack.env says where this stack keeps its state.
 NEW="$(mktemp -d)"; trap 'rm -rf "$NEW"' EXIT
@@ -157,9 +172,10 @@ fi
 { [ "$action" = print ] || { [ "$action" = env ] && { [ -n "$fresh" ] || [ ! -f "$STACK_DIR/stack.tsv" ]; }; }; } && STACK_DIR="$NEW"
 # the stack acted on supplies the settings its processes start with
 [ -f "$STACK_DIR/stack.env" ] && load_env "$STACK_DIR/stack.env"
-# up records what it was given, so scale re-resolves the same stack: comps=, extra=, scale=, envfile=, set=K=V
+# up records what it was given, so scale re-resolves the same stack: comps=, extra=, scale= (after the stack file
+# and the flags), stackfile=, envfile=, set=K=V
 if [ "$action" = up ]; then
-  printf 'comps=%s\nextra=%s\nscale=%s\nenvfile=%s\n' "$comps" "$extra" "$scale" "$envfile" > "$STACK_DIR/stack.args"
+  printf 'comps=%s\nextra=%s\nscale=%s\nstackfile=%s\nenvfile=%s\n' "$comps" "$extra" "$scale" "$stackfile" "$envfile" > "$STACK_DIR/stack.args"
 fi
 
 # Rows to run, in file order (header line, if any, starts with NAME).
@@ -326,17 +342,19 @@ case $action in
   scale)
     [ -f "$STACK_DIR/stack.args" ] || { echo "No stack installed under $STACK_DIR (or it predates scale): run stack.sh up first" >&2; exit 1; }
     k=${target%%=*}; v=${target#*=}
-    a_comps=""; a_extra=""; a_scale=""; a_env=""; sets=()
+    a_comps=""; a_extra=""; a_scale=""; a_env=""; a_sf=""; sets=()
     while IFS= read -r l; do
       case $l in comps=*) a_comps=${l#comps=} ;; extra=*) a_extra=${l#extra=} ;; scale=*) a_scale=${l#scale=} ;;
-                 envfile=*) a_env=${l#envfile=} ;; set=*) case ${l#set=} in "$k="*) ;; *) sets+=("${l#set=}") ;; esac ;; esac
+                 envfile=*) a_env=${l#envfile=} ;; stackfile=*) a_sf=${l#stackfile=} ;; set=*) case ${l#set=} in "$k="*) ;; *) sets+=("${l#set=}") ;; esac ;; esac
     done < "$STACK_DIR/stack.args"
     if [ "$k" = RA_SCALE ]; then was=${a_scale:-${RA_SCALE:-1}}; a_scale=$v; else was=${!k}; sets+=("$k=$v"); fi
-    # Re-resolve as up did: the caller's environment, the settings file, the earlier scale overrides, then this one.
+    # Re-resolve as up did: the caller's environment, the stack file's settings (its composition is in comps=, extra=
+    # and scale=), the settings file, the earlier scale overrides, then this one.
     # The installed settings are unset first, so a computed default (DM_VECTOR_HDBS, say) is computed again.
     SC="$(mktemp -d)"; trap 'rm -rf "$NEW" "$SC"' EXIT
     ( while IFS= read -r line; do case $line in *=*) unset "${line%%=*}" ;; esac; done < "$STACK_DIR/stack.env"
       eval "$ORIG_ENV" 2>/dev/null
+      if [ -n "$a_sf" ]; then set -a; . "$a_sf"; set +a; unset STACK_COMPONENTS STACK_ADDONS STACK_SCALE; fi
       if [ -n "$a_env" ]; then set -a; . "$a_env"; set +a; fi
       for s in ${sets[@]+"${sets[@]}"}; do export "$s"; done
       q "$RA_CORE/scripts/resolve.q" -out "$SC" -components "$a_comps" -hostMode local \
@@ -363,7 +381,7 @@ case $action in
     fi
     # install the new stack first, so status, monitor.sh and restart follow it from here on
     cp "$SC"/stack.* "$STACK_DIR/"
-    { printf 'comps=%s\nextra=%s\nscale=%s\nenvfile=%s\n' "$a_comps" "$a_extra" "$a_scale" "$a_env"
+    { printf 'comps=%s\nextra=%s\nscale=%s\nstackfile=%s\nenvfile=%s\n' "$a_comps" "$a_extra" "$a_scale" "$a_sf" "$a_env"
       for s in ${sets[@]+"${sets[@]}"}; do printf 'set=%s\n' "$s"; done; } > "$STACK_DIR/stack.args"
     load_env "$STACK_DIR/stack.env"
     for n in ${stop_n[@]+"${stop_n[@]}"}; do read_row "$(in_list "$n" "${ROWS[@]}")"; stop_one "$F_NAME" "$(port_digits "$F_PORT")"; done

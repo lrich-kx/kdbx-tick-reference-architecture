@@ -12,13 +12,24 @@
 // -show capabilities, each capability with its meaning, its providers and the instances that need it).
 // -contract <dir> saves the unioned tables to <dir>/contract without reading any needs.q, for the catalog step
 // (core/scripts/catalog.sh), which regenerates them.
-// Exits 0, or 1 with "resolve: <message>" on stderr.
+// Exits 0, or 1 with "resolve: <message>" on stderr. An -extra dir that is refused as it loads (another core major,
+// a stale needs.q, no component.q, a bad table) is left out and the rest resolved, so refusal.json names the add-on
+// (component, dir, and the fix when it is a command) and holds the stack without it.
 
 // A refusal prints "resolve: <message>" and exits 1. With -out it also writes <dir>/refusal.json (.res.refuse), which
 // names the kind of refusal and the stack as far as it was resolved; .res.failx carries the kind and the facts
 // (instances, setting, capability, flag) a caller knows, .res.fail is the kind `other.
+// A refusal raised while a component.q is being loaded (.res.cur: its name and directory) also carries `component,
+// `dir and `addon (it came from -extra). While an add-on loads (.res.soft) its refusal is kept (.res.deferred) and
+// the add-on is left out, so the stack resolves on without it: the refusal is then written with that stack, in
+// place of any later one, which the missing add-on may itself have caused.
 .res.out:"";
-.res.failx:{[k;m;x] .res.refuse[k;m;x]; -2 "resolve: ",x; exit 1};
+.res.cur:(); .res.soft:0b; .res.deferred:();
+.res.failx:{[k;m;x]
+  if[count .res.cur;m:(`component`dir`addon!(.res.cur`name;.res.cur`dir;not (.res.cur`dir) like "$RA_HOME*")),m];
+  if[.res.soft;if[0=count .res.deferred;.res.deferred:(k;m;x)]; '"resolve: deferred"];
+  if[count d:.res.deferred;k:d 0; m:d 1; x:d 2];
+  .res.refuse[k;m;x]; -2 "resolve: ",x; exit 1};
 .res.fail:{.res.failx[`other;()!();x]};
 .res.US:"c"$31;
 .res.g:{r:getenv x; $[10h=type r;r;""]};
@@ -113,15 +124,16 @@
   .comp.name:`; .comp.core:""; .comp.requires:.comp.modules:`symbol$(); .comp.catalog:.comp.schemas:.comp.common:();
   .comp.roles:.comp.needs:.comp.extend:.comp.needsFrom:.comp.env:(); .comp.defaults:(enlist `)!enlist (::);  // general, so .comp.defaults[`X]:"1" stays a list
   .comp.serviceDefaults:(`symbol$())!();
+  .res.cur:`name`dir!(c;dir);
   .comp.dir:dir; .res.ld f;
   if[not ()~.comp.needs;.res.fail "component ",(.res.s c),": ",f," sets .comp.needs, but needs come from the scripts now: put each one as an @needs line right below its flag's @param, in the script or extension file that reads the flag, and run core/scripts/catalog.sh"];
   if[not ()~.comp.env;.res.fail "component ",(.res.s c),": ",f," sets .comp.env, but the settings a process reads come from its files: put an @env line in the header of the file that reads each one, and run core/scripts/catalog.sh"];
   if[(not ()~.comp.common)&not c~`core;.res.fail "component ",(.res.s c),": ",f," sets .comp.common, which only core does (the files core/utils/main.q loads); list a file every process loads in .comp.catalog"];
-  if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name];
+  if[not null .comp.name;if[(dir like "$RA_HOME/*")&not c=.comp.name;.res.fail f,": .comp.name must be its directory's name, ",string c]; c:.comp.name; .res.cur[`name]:c];
   cc:.res.s .comp.core;
   if[not .res.semver cc;.res.fail "component ",(string c),": ",f," lacks a semver .comp.core:\"x.y.z\" (the core it was written against)"];
   if[not (first "." vs cc)~first "." vs core;
-    .res.fail "component ",(string c)," was written against core ",cc," but this core is ",core,"; update it for core ",core];
+    .res.failx[`pin;`componentCore`core!(cc;core);"component ",(string c)," was written against core ",cc," but this core is ",core,"; update it for core ",core]];
   d:.comp.defaults; if[99h=type d;d:(key[d] except `)#d]; if[not (99h=type d)&11h=type key d;.res.fail "component ",(string c),": .comp.defaults is not a dictionary; write it as `NAME`NAME!(\"value\";{[] ...})"];
   if[count b:where not ((type each value d) in -10 10h)|.res.isfn each value d;
     .res.fail "component ",(string c),", .comp.defaults ",(string first key[d] b),": a default is a string or a niladic function; write it as \"",(.res.s d first key[d] b),"\""];
@@ -141,6 +153,7 @@
   .res.TABS:.res.TABS,'(rt;.res.table[c;`needs;.comp.needs];xt);
   .res.cat,:.res.strs .comp.catalog;
   .res.mods:distinct .res.mods,.res.syms .comp.modules;
+  .res.cur:();
   (c;.res.syms .comp.requires)};
 // a component's generated needs and settings (core/scripts/needs.q): load its needs.q, if any, check it is current,
 // and record the settings each of its files reads (.res.envf: a file's absolute path -> its @env settings)
@@ -151,7 +164,8 @@
   if[.res.exists nf;.res.ld nf];
   S:.needs.srcs[.res.home;rt;xt],.needs.every[.res.home;.res.strs .comp.catalog;.res.strs .comp.common];
   p:.needs.stale[.res.home;dir;S;.comp.needsFrom];
-  if[count p;.res.fail "component ",(string c),": ",p,"; run core/scripts/catalog.sh",$[dir like "$RA_HOME*";"";" ",dir]," to regenerate its needs.q"];
+  if[count p;fx:"core/scripts/catalog.sh",$[dir like "$RA_HOME*";"";" ",dir];
+    .res.failx[`stale;enlist[`fix]!enlist fx;"component ",(string c),": ",p,"; run ",fx," to regenerate its needs.q"]];
   if[98h=type .comp.env;{[dir;r] .res.envf[`$.needs.unrec[.res.home;dir;r`file]]:(),r`settings}[dir] each .comp.env]};
 // the settings an instance reads: those its script, its extension files, the catalog files and core's common files name
 .res.settingsOf:{[scr;ld] fs:`$distinct (.needs.abs[.res.home] each enlist[scr],ld,.res.cat),.res.common;
@@ -351,7 +365,7 @@
     p:`provides`writes`reads`mounts`ready`resources`placement`image; v:.res.xpv each r p;
     k:where 0<count each v; .j.j d,p[k]!v k}[T;rv;rp] each til count T`name;   // after expansion: an unset image setting is no image
   "{\"instances\":[",(",\n" sv js),"],\"env\":",(.j.j rv!.res.env each rv),
-    ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),"}"};
+    ",\"capabilities\":",(.j.j .res.C),",\"hostMode\":",(.j.j .res.mode),",\"components\":",(.j.j string 1_.res.comps),",\"modules\":",(.j.j string .res.mods),",\"extras\":",(.j.j .res.extras),",\"addons\":",(.j.j .res.addons),"}"};
 
 // refusal.json: kind, the message, the facts the refusal knows, and the stack as far as it got
 .res.refuse:{[k;m;x]
@@ -360,11 +374,11 @@
       n:$[`I in key `.res;count .res.I;0]; if[0=n;:"{\"instances\":[],\"env\":{},\"capabilities\":[],\"components\":[]}"];
       res:$[`res in key `.res;.res.res;n#enlist `cmd`wait`env`from`load`settings`writes`reads`code!(();`symbol$();(`symbol$())!();`symbol$();();`symbol$();();();())];
       if[not `ob in key `.res;.res.ob:.res.OV!(count .res.OV)#enlist n#0N];
-      T:.res.mkT[res;til n]; .res.C:@[.res.capmap;T;{()}]; .res.stackJson T};();
+      T:$[`T in key `.res;.res.T;.res.mkT[res;til n]]; .res.C:@[.res.capmap;T;{()}]; .res.stackJson T};();
     {[e] "{\"instances\":[],\"env\":{},\"capabilities\":[],\"components\":[]}"}];
   f:{[k;v] ",\"",k,"\":",.j.j v};
   j:"{\"kind\":",(.j.j string k),",\"message\":",.j.j x;
-  j,:raze {[f;m;k] $[k in key m;f[string k;string m k];""]}[f;m] each `instances`setting`capability`flag;
+  j,:raze {[f;m;k] $[k in key m;f[string k;$[(type m k) in -11 11h;string m k;m k]];""]}[f;m] each `instances`setting`capability`flag`component`addon`dir`fix`componentCore`core;
   j,:",\"stack\":",st,"}";
   .[{system "mkdir -p \"",x,"\""; system "rm -f \"",x,"/stack.json\" \"",x,"/stack.tsv\" \"",x,"/stack.env\"";   // a refused stack leaves no stack
       .res.wr[x,"/refusal.json";enlist y]};(.res.out;j);{[e] -2 "refusal.json: ",e}]};
@@ -392,9 +406,16 @@
   .res.addc[home;core] each cs;
   xs:opt`extra;
   .res.extras:xs:{$["/"=first x;x;(first system "pwd"),"/",x]} each {$["/"=last x;-1_x;x]} each xs;   // absolute
-  {[home;core;x] f:x,"/component.q";
-    if[not .res.exists f;.res.fail "extra component directory ",x," has no component.q"];
-    nr:.res.loadc[`$last "/" vs x;f;x;core];
+  .res.addons:(`symbol$())!();                                          // each add-on in the stack -> its directory
+  {[home;core;x] f:x,"/component.q"; nm:`$last "/" vs x;
+    // an add-on that is refused as it loads is left out (.res.failx), and the stack resolves on without it
+    .res.soft:not .res.contractOnly; .res.cur:`name`dir!(nm;x);
+    nr:.[{[nm;f;x;core] if[not .res.exists f;.res.failx[`missing;()!();"extra component directory ",x," has no component.q"]];
+        .res.loadc[nm;f;x;core]};(nm;f;x;core);{[e] if[not e~"resolve: deferred";'e]; ()}];
+    if[()~nr;.res.man:(enlist .res.cur`name)_.res.man];
+    .res.soft:0b; .res.cur:();
+    if[()~nr;:(::)];
+    .res.addons[nr 0]:x;
     if[(c:nr 0) in .res.comps;.res.fail "extra component ",x," is named ",(string c),", as a component already in the stack; give it another .comp.name"];
     .res.addc[home;core] each nr 1; .res.comps,:c}[home;core] each xs;
   // settings: RA_HOME stays symbolic; each component's plain defaults, the scale, then the computed defaults
@@ -443,6 +464,7 @@
   T:.res.mkT[res;ord];
   .res.T:T;
   .res.C:.res.capmap T;
+  if[count .res.deferred;.res.failx . .res.deferred];                   // an add-on was refused: the stack without it
   if[show_;system "c 2000 2000"; $[(enlist "capabilities")~a`show;
     show {x[`providers]:" " sv string x`providers; x[`neededBy]:", " sv x`neededBy; x[`flow]:", " sv string x`flow; `capability`external`providers`neededBy`flow`meaning`note#x} each .res.C;
     (enlist "settings")~a`show;
@@ -470,5 +492,5 @@
   top:.res.stackJson T;
   .res.wr[od,"/stack.json";enlist top];};
 
-.res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{-2 "resolve: internal error: ",x; exit 1}]; exit 0};
+.res.safe:{[] if[count .res.g `RES_DEBUG;.res.main[];exit 0]; @[.res.main;(::);{if[count .res.deferred;.res.failx . .res.deferred]; -2 "resolve: internal error: ",x; exit 1}]; exit 0};
 .res.safe[];

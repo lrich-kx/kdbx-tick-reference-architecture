@@ -3,6 +3,8 @@
 # -extra, must make resolve.q exit 1 with "resolve: ..." containing negative/<case>/expect. A case's stand-in role
 # runs core/src/tick.q, which declares no @needs, so it needs no needs.q; the cases about needs have their own
 # scripts, and tests/resolver/catalog.sh keeps their needs.q current (stale-needs' is stale on purpose).
+# A case is an add-on here, so its refusal.json also names it (component, addon, dir); the block after the cases
+# checks that, and that the record's stack is the stack without the add-on.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RA_HOME="$(cd "$HERE/../.." && pwd)"
 export RESOLVER_TMP="$HERE/.tmp"
@@ -18,7 +20,8 @@ run() (
 # stack file was written. refusal_kind CASE gives the kind a case must have; any other case is `other.
 refusal_kind() { case $1 in
   two-writers|writer-ext-differs) echo writers ;; unmet-need) echo unmet ;; cycle) echo cycle ;;
-  reader-without-writer) echo reader ;; dup-port) echo port ;; many-zero) echo ambiguous ;; *) echo other ;; esac; }
+  reader-without-writer) echo reader ;; dup-port) echo port ;; many-zero) echo ambiguous ;;
+  core-major) echo pin ;; stale-needs|needs-without-file) echo stale ;; *) echo other ;; esac; }
 # refusal_check DIR KIND MSG — DIR/refusal.json is JSON of that kind whose message is MSG (the line after "resolve: ")
 refusal_check() {
   [ -f "$1/refusal.json" ] || { echo "no refusal.json"; return 1; }
@@ -43,6 +46,64 @@ for d in "$HERE"/negative/*/; do
     echo "FAIL $c (rc=$rc, wanted '$want'): $msg" | head -3; fail=$((fail+1))
   fi
 done
+# A refused add-on names itself (ticket 106): a refusal raised while an -extra dir loads carries `component`, `addon`
+# and `dir`, the facts of its kind (`pin`: componentCore and core; `stale`: fix, the catalog.sh line; `missing`: no
+# component.q), and `stack` is the stack resolved without that add-on, so a reader can draw the rest.
+# addon_refusal LABEL KIND NAME EXTRA-DIRS [python assertions on d (the record), st (its stack), n (the instance
+# names) and x (the first extra dir)]
+addon_refusal() {
+  local label=$1 kind=$2 name=$3 dirs=$4 more=${5:-} out="$HERE/out/negative-addon" msg rc
+  # shellcheck disable=SC2086
+  msg=$( cd "$RA_HOME"; stack_env iw; stack_resolve "$out" iw local $dirs 2>&1 >/dev/null ); rc=$?
+  if [ "$rc" -eq 1 ] && python3 -I - "$out/refusal.json" "${msg#resolve: }" "$kind" "$name" "${dirs%% *}" "$more" "$RA_HOME" <<'PY'
+import json, os, sys
+d = json.load(open(sys.argv[1])); msg, kind, name, x, more, home = sys.argv[2:8]
+x = x.rstrip("/")
+assert d["message"] == msg.strip().splitlines()[0], "message differs from the printed one"
+assert d["kind"] == kind, "kind %s, wanted %s" % (d["kind"], kind)
+assert d["component"] == name and d["addon"] is True and d["dir"] == x, (d["component"], d["addon"], d["dir"])
+st = d["stack"]; n = [i["name"] for i in st["instances"]]
+assert {"TP", "RDB", "IDB", "GW"} <= set(n), "the stack without the add-on is not in the record: %s" % n
+assert x in st["extras"] and name not in st["addons"] and name not in st["components"], (st["extras"], st["addons"])
+assert not any(name in i["from"] for i in st["instances"])
+exec(more)
+assert not os.path.exists(os.path.dirname(sys.argv[1]) + "/stack.json")
+PY
+  then echo "PASS add-on refusal, $label: $kind, names $name"; pass=$((pass+1))
+  else echo "FAIL add-on refusal, $label (rc=$rc): $msg" | cut -c1-300; fail=$((fail+1)); fi
+}
+addon_refusal "another core major" pin core-major "$HERE/negative/core-major" \
+  'assert d["componentCore"] == "3.0.0" and d["core"] == open(home + "/core/VERSION").read().strip() and "fix" not in d'
+addon_refusal "a stale needs.q" stale stale-needs "$HERE/negative/stale-needs" \
+  'assert d["fix"] == "core/scripts/catalog.sh " + x and d["fix"] in d["message"], d["fix"]'
+mkdir -p "$HERE/out/negative-nocomp"; rm -f "$HERE/out/negative-nocomp/component.q"
+addon_refusal "a directory with no component.q" missing negative-nocomp "$HERE/out/negative-nocomp" 'assert "fix" not in d'
+addon_refusal "a table that is not one" other not-a-table "$HERE/negative/not-a-table"
+# the first refused add-on is the record, whatever is refused after it; an add-on that loads is in the stack
+addon_refusal "then a second refusal" pin core-major "$HERE/negative/core-major $HERE/negative/two-writers $HERE/negative/stale-needs"
+addon_refusal "beside one that loads" stale stale-needs "$HERE/negative/stale-needs $HERE/fixtures/probe" \
+  'assert st["addons"] == {"probe": home + "/tests/resolver/fixtures/probe"} and "PROBE" in n, st["addons"]'
+# the Envoy add-on (outside this repository, written against core 1.0.0), where a checkout of it is on this machine
+ENVOY_RA="${ENVOY_RA:-$HOME/Documents/coding/gitlab-repos/kx-auth/.claude/worktrees/envoy-on-ra-resolver/public/demos/envoy-gateway-ra}"
+if [ -f "$ENVOY_RA/component.q" ] && grep -q '\.comp\.core:"1\.' "$ENVOY_RA/component.q"; then
+  addon_refusal "the Envoy add-on (core 1.0.0)" pin envoy-gateway-ra "$ENVOY_RA" 'assert d["componentCore"].startswith("1.")'
+else echo "SKIP add-on refusal, the Envoy add-on: no checkout pinned to core 1 at $ENVOY_RA (set ENVOY_RA)"; fi
+# a component of the repository refused as it loads is named too, and is no add-on: the stale-needs case, copied
+# into a scratch repo's components/
+sr=$(mktemp -d); mkdir -p "$sr/components"
+for e in "$RA_HOME"/*; do [ "$(basename "$e")" = components ] || ln -s "$e" "$sr/"; done
+for e in "$RA_HOME"/components/*; do ln -s "$e" "$sr/components/"; done
+cp -R "$HERE/negative/stale-needs" "$sr/components/stale-needs"
+msg=$(RA_HOME=$sr "$Q" "$sr/core/scripts/resolve.q" -out "$sr/out" -components stale-needs < /dev/null 2>&1 >/dev/null); rc=$?
+if [ "$rc" -eq 1 ] && python3 -I - "$sr/out/refusal.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["kind"] == "stale" and d["component"] == "stale-needs" and d["addon"] is False, d
+assert d["dir"] == "$RA_HOME/components/stale-needs" and d["fix"] == "core/scripts/catalog.sh", (d["dir"], d["fix"])
+PY
+then echo "PASS a repository component's refusal names it: stale, addon false, fix core/scripts/catalog.sh"; pass=$((pass+1))
+else echo "FAIL a repository component's refusal (rc=$rc): $msg" | cut -c1-300; fail=$((fail+1)); fi
+rm -rf "$sr"
 # iw-qs2 (intraday-writedown + query-scaling, RA_SCALE=2) is refused by the writer rule, which runs once every
 # instance is resolved: refusal.json names the two writers and the setting, and carries the whole instance list
 iwq() ( cd "$RA_HOME"; stack_env iw-qs2; stack_resolve "$HERE/out/negative-iw-qs2" iw-qs2 local 2>&1 >/dev/null )

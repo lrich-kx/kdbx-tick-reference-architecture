@@ -247,8 +247,47 @@ absolute); `.comp.core`'s major must equal `core/VERSION`'s, and its generated `
 `.comp.needs` (from `needs.q`) and `.comp.extend` in that order, applies replacements, expands instances,
 fills needs, binds extensions, validates and writes its outputs. It starts nothing. The flags are not
 `-c`/`-m`/`-e`/`-x` because q reserves those: `core/scripts/stack.sh` takes the short forms, and its
-`-e <file>` sources the file (`set -a`) first; the resolver reads no settings files (`-env` is refused).
+`-e <file>` sources the file (`set -a`) first, as its `-f <file>` does a [stack file](#stack-files); the resolver reads no settings files (`-env` is refused).
 `-scale` sets `RA_SCALE` (default 1). `.comp.version` is read only by `tests/test_components.py`.
+
+### Stack files
+
+A stack file names a whole stack in one file, so a stack such as tick + auth + dashboards is shared as a file
+and not as a command line: `core/scripts/stack.sh up -f <file>` starts it, and every other action takes `-f` too.
+It is a settings file, as `-e` takes (shell `NAME=value` lines, with or without `export`), in which three names
+are the composition:
+
+| Name | Is | As |
+|---|---|---|
+| `STACK_COMPONENTS` | the repository's components | `-c` (comma or space separated; `all`) |
+| `STACK_ADDONS` | add-on directories; a relative one is relative to the file's directory, so the file travels with a checkout | `-x` |
+| `STACK_SCALE` | the scale | `-m` |
+
+Every other line is a setting of the stack. [`config/sample.stack.env`](config/sample.stack.env) is one; the
+name `<stack>.stack.env` is the convention a tool lists them by.
+
+The format is the `-e` file's because that file already was most of a stack: the stack's settings, in the one
+format the bash runner, `monitor.sh` and the tools beside a stack read. A second format would have needed its
+own parser in bash and in q, and a stack would still have been two files, its composition and its settings.
+
+Precedence, lowest first: the caller's environment; the stack file; the `-e` file; the flags.
+
+- `-c`, `-x` and `-m` beside `-f` each **replace** the file's `STACK_COMPONENTS`, `STACK_ADDONS` or `STACK_SCALE`
+  (`-c ""` is core alone, `-x ""` no add-ons); they never add to it.
+- The file's settings override the caller's environment, as an `-e` file's do. `-e` beside `-f` is sourced after
+  it, so its settings override the file's.
+- `STACK_SCALE` (or `-m`) sets `RA_SCALE`, over an `RA_SCALE` line in either file.
+
+A file that names a component the repository does not have, an add-on directory that is missing or has no
+`component.q`, or a scale that is not a positive whole number is refused before anything resolves, with the
+file's name in the message (`Stack file <file>: unknown component ...`). `stack.sh up` records the file in
+`stack.args`, so `stack.sh scale` re-resolves with its settings.
+
+`core/scripts/stackfile.sh` is the one reader. A bash script sources it and calls `stackfile_load <file>`, which
+exports the file's settings and leaves `SF_FILE`, `SF_COMPONENTS`, `SF_ADDONS` (absolute, comma separated) and
+`SF_SCALE`; `stack.sh` does. Anything else runs `core/scripts/stackfile.sh <file>`, which prints `file=`,
+`components=`, `addons=` and `scale=` lines. The resolver never reads the file: it takes `-components`, `-extra`
+and `-scale`, and the settings from its environment, as before.
 
 ### Settings
 
@@ -347,7 +386,7 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
 - `stack.tsv`: `NAME PORT AFTER ENV CMD READY` in start order, `ENV` holding `RA_EXT_<NAME>`, `RA_EXT_ALL` and
   the instance's env, `READY` the `ready` check's kind and value. The bash runner reads it.
 - `stack.env`: `K=V` for every runtime setting. `stack.modules`: the declared KDB-X modules.
-- `stack.json`: `instances`, `env`, `capabilities`, `hostMode`, `components`, `modules`, `extras`. Each instance
+- `stack.json`: `instances`, `env`, `capabilities`, `hostMode`, `components`, `modules`, `extras`, `addons`. Each instance
   has `name role port token svc expose from load after env cmd`, `index` and `host` where they apply, and
   `settings provides writes reads mounts ready resources placement` when set (`settings`: the names of the stack's
   settings it reads, whose values are in `env`). Renderers read only this.
@@ -358,13 +397,41 @@ writes the same rows, TAB-separated, with lists separated by `\x1f`:
   instance provides it; `meaning` is the `@capability` in a providing role's file, read from its header in
   plain q; `note` says where a replacement changed the provider (intraday-writedown's `RDB` no longer
   provides `rdb`, so `CHAINED_RDB` does). `-show capabilities` prints the same.
+  `components` is the stack's components in order, core excluded, add-ons last. `addons` says which of them are
+  add-ons and where each came from: an object from the add-on's name to its directory (absolute), `{}` when the
+  stack has none; a component is an add-on exactly when it is a key of it, and an instance is an add-on's when
+  the first name in its `from` is. Every other component's directory is `$RA_HOME/components/<name>`. `extras`
+  is the `-extra` directories as given (absolute), kept for the readers that have it; an add-on refused as it
+  loaded is in `extras` and not in `addons`.
 
 On refusal, with `-out <dir>`, the resolver writes `<dir>/refusal.json` (and no `stack.json`, `stack.tsv` or
 `stack.env`); a stack that resolves removes a stale one, and the exit status and message are unchanged. It holds `kind`
-(`writers`, `unmet`, `ambiguous`, `cycle`, `reader`, `port`, `requires`, or `other`), `message` (the text after
-`resolve: `), the facts that apply (`instances`, `setting`, `capability`, `flag`), and `stack`: the `stack.json` object
+(`writers`, `unmet`, `ambiguous`, `cycle`, `reader`, `port`, `requires`, `pin`, `stale`, `missing`, or `other`),
+`message` (the text after `resolve: `), the facts that apply (`instances`, `setting`, `capability`, `flag`,
+`component`, `addon`, `dir`, `fix`, `componentCore`, `core`), and `stack`: the `stack.json` object
 as far as it was resolved, which for the writer rule is every instance. In `stack.json`, an instance whose role replaces
 an earlier component's carries `replaces`, that component's name.
+
+A refusal raised while a `component.q` loads names that component: `component` (its name), `dir` (its directory:
+absolute for an add-on, `$RA_HOME/components/<name>` otherwise) and `addon` (true when it came from `-extra`).
+Three kinds are its own:
+
+| `kind` | Refused because | Also holds |
+|---|---|---|
+| `pin` | its `.comp.core` is of another major than this core | `componentCore` (the core it was written against) and `core` (this one). No `fix`: the add-on has to be updated |
+| `stale` | its `needs.q` is out of date, or missing though its files declare `@needs` or `@env` | `fix`, the command that regenerates it: `core/scripts/catalog.sh <dir>` for an add-on, `core/scripts/catalog.sh` otherwise, run from the repository root |
+| `missing` | an `-extra` directory has no `component.q` | `component` is the directory's name |
+
+Any other refusal at load (a table that is not one, a lambda, a bad default) keeps the kind `other` and gains
+`component`, `dir` and `addon`. `fix` is always a command line, present only where a command is the fix.
+
+When the component is an add-on, the resolver leaves it out and resolves the rest before it refuses, so `stack`
+is the whole stack without that add-on (its directory is still in `stack.extras`, and it is not in
+`stack.addons` or `stack.components`): a reader draws the rest and marks the add-on with `message` and `fix`. The
+first refused add-on is the record, in place of any refusal after it, which its absence may have caused (a need
+only it provided). The message and exit status are those of the add-on's refusal. A repository component refused
+at load still stops the resolver there, with an empty `stack`. The catalog step (`-contract`) stops at the first
+refused add-on, as before.
 
 `render.q` also writes `units.json` beside every target's files: what it made of each instance and each shared
 directory, so a reader such as the Stack Visualizer's deployment view places an instance without knowing the naming
@@ -483,7 +550,7 @@ to change. It refuses: an unknown column; a table that is not a table; a lambda 
 `.comp.defaults` that is not a dictionary, a default that is neither a string nor a function, or a function
 that fails or returns no string; a `.comp.serviceDefaults` that is not a dictionary of strings, or that names a setting the component does not declare; a `.comp.schemas` entry that is not a directory; a `.comp.core` of another major; a duplicate role without `replace`; a
 `replace` with no original; a bad `expose`; a scaled role without `_N` or the reverse; a scale setting that
-is not a number; a bad `port`; a hand-written `.comp.needs` or `.comp.env`; a `.comp.common` outside core; a stale `needs.q`; a need without `arg` or
+is not a number; a bad `port`; a hand-written `.comp.needs` or `.comp.env`; a `.comp.common` outside core; a stale `needs.q`; an `-extra` directory with no `component.q`; a need without `arg` or
 `provides`; a need nothing provides (not optional); several matches for a need that takes one; two extensions setting one column on one instance; two instances on one
 port; writers of one directory that run different code; a `writes` or `reads` setting not ending `_DIR`; a reader of a directory no instance writes; a `wait` cycle; `-env`. `tests/resolver/negative/` holds a case
 for each.
@@ -499,7 +566,7 @@ Compose project and the Helm release. `-image` is the image of every instance th
 
 | Target | Output |
 |---|---|
-| Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]` resolves and runs `stack.tsv` (then `status`, `summary`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`). `summary` is a table of every instance: port, pid, up or DEAD, uptime and what it starts after, then the count; it exits with the number dead. `down`, `restart` and `scale` stop an instance with SIGTERM, then SIGKILL if it is still running after `RA_STOP_TIMEOUT` seconds (10), reporting it Stopped or Killed; `--force` sends SIGKILL at once |
+| Bash runner | No renderer: `core/scripts/stack.sh up -c <components> [-m N] [-x dirs] [-e file]`, or `up -f <stack file>` ([Stack files](#stack-files)), resolves and runs `stack.tsv` (then `status`, `summary`, `print`, `restart NAME`, `scale SETTING=n`, `down`, `env`). `summary` is a table of every instance: port, pid, up or DEAD, uptime and what it starts after, then the count; it exits with the number dead. `down`, `restart` and `scale` stop an instance with SIGTERM, then SIGKILL if it is still running after `RA_STOP_TIMEOUT` seconds (10), reporting it Stopped or Killed; `--force` sends SIGKILL at once |
 | `compose` | `compose.yaml`: one service per instance; `command` from CMD; `environment` from the instance's `settings` (their values from `env`) and its own `env`; `depends_on` from AFTER; `ports` for `public`, on 127.0.0.1 for `loopback`; `volumes` from `mounts` and each `-extra` directory the instance refers to; a `healthcheck` from `ready` (each form; see Readiness); `deploy.resources` from `resources` (the table below); `image` from the instance's, else `-image`; the repo, the licence directory (`${QLIC:-~/.kx}` at `/run/secrets/kx`, read-only, as kdbx-docker mounts it) and its shared directories' volumes; a one-shot `ra-volumes` service, run as root, makes every volume kx's (uid 10001) first, since a new named volume at a path the image lacks comes up root-owned, and each instance with a volume `depends_on` it completing |
 | `helm` | `values.json` for the generic chart, `core/scripts/render/helm/`: a Deployment and, with a port, a Service per instance; a `wait-for-deps` init container from AFTER; each container's `env` from its `settings`, looked up in `values.json`'s `env`, then its own `env`; readiness from `ready`; each Deployment's image from the instance's, else `-image`; the licence from the Secret `licenseSecret` (default `kx-license`), mounted as the directory `/run/secrets/kx` and required, so a pod without it waits rather than starting q unlicensed; a PersistentVolumeClaim per shared directory (`<release>-<volume>`, `helm.sh/resource-policy: keep`, so `helm uninstall` keeps the data), mounted read-write in writers and read-only in readers, sized by `volumeSize` or `volumes.<name>.size`, or an `existingClaim`; `strategy: Recreate` on every writer's Deployment, so an upgrade never runs two writers; required pod affinity on the node, so a release's pods share one node as node-local volumes need, and the stack's placements merged into one `nodeSelector` every pod gets (two that disagree are refused). Add-on files reach pods as ConfigMaps, one per source, read-only, dotfiles left out, in-repo sources skipped (the app image has the repo); a source over 1 MB is refused |
 | `systemd` | Units for one host, `-hostMode local`: `<project>.target`, which wants `<project>-ready.service` (a oneshot that runs after every service and waits for each one's readiness) and starts after it, and a `<project>-<svc>.service` per instance: `Type=simple`, its command line, `EnvironmentFile=` for its environment, `Wants=` and `After=` from AFTER, an `ExecStartPre=` readiness wait for each upstream (with a `TimeoutStartSec=` long enough for all of them), `Restart=on-failure`, `CPUQuota=` and `MemoryMax=` from `resources`, `PartOf=` the target (so stopping or restarting the target does each instance), and output to the journal. The renderer also writes each instance's environment, single-quoted (`$RA_HOME` left literal; a value with a single quote is refused), with `LOG_STDOUT=1` and `LOG_FILE=0`, since the service manager keeps the output, and its sandbox paths. `install.sh` (below) writes the environment files with `$RA_HOME` expanded, a drop-in per service with the account, the working directory and the sandbox paths, copies the units into `/etc/systemd/system` and creates the shared directories. With `--boot` it enables the target, so the stack starts at boot; boot then completes only once the stack is ready, and a stack that cannot get ready holds boot for its units' `TimeoutStartSec=`, so it is off unless asked. It starts nothing unless given `--apply`. A request and a GPU are refused |
@@ -611,7 +678,7 @@ and back to 1 under a query load and checks the registrations and an end of day.
 
 `tests/resolver/run.sh` compares 7 stacks' `stack.tsv` with the stored references in
 `tests/resolver/golden/` (per instance; `ENV` as dicts; `CMD` after dropping `$RA_HOME/`, order-insensitive
-between flags). `negative.sh` runs the refusals, `addons.sh` the fixtures and this page's worked example,
+between flags). `negative.sh` runs the refusals (and that a refused add-on is named in `refusal.json`, with the stack without it), `stack-file.sh` the stack file (`stack.sh -f`, its precedence and refusals, and `stack.json`'s `addons`), `addons.sh` the fixtures and this page's worked example,
 `catalog.sh` the generated files (every `needs.q` and card, CATALOG.md) and the qdoc lint, `render-check.sh` and `render-real.sh` validate the renderers' output with `docker compose config`,
 `helm lint` and kubeconform, and `compose-live.sh` and `helm-live.sh` deploy a stack and probe it. `promote-live.sh` runs iw-qs2 on the bash runner with one-minute flushes, stops the writedown RDB mid-day and checks that the promoted follower flushes on from the watermark and that end of day leaves every row in the HDB once. `bash-runner-live.sh` runs the core stack and checks `summary`, a graceful
 `down`, an instance whose `.z.exit` hangs (killed after `RA_STOP_TIMEOUT`) and `down --force`.
