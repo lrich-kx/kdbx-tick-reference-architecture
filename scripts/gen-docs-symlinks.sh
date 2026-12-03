@@ -46,9 +46,10 @@ done
 
 # The Stack Visualizer (viz/README.md): docs/viz/ is the built app (viz/dist, built here when npm is on PATH and dist is
 # missing or older than its sources) with, under docs/viz/stacks/, index.json and each root stack's committed
-# snapshot (stacks/<stack>/stack.json, or refusal.json for a stack the resolver refuses), so the cards' links
-# (../viz/index.html?stack=<stack>) and CATALOG.md's resolve in the site. The snapshots carry no sources.json and no
-# deployment views; the app shows its code panel and deployment tabs as unavailable. Without npm and a built dist
+# snapshot (stacks/<stack>/stack.json, or refusal.json for a stack the resolver refuses, and schemas.json, the tables
+# its simulation moves), so the cards' links (../viz/index.html?stack=<stack>) and CATALOG.md's resolve in the site;
+# docs/viz/start.json (stacks/start.json) is what the read-only start page at docs/viz/ lists. The snapshots carry no
+# sources.json and no deployment views; the app shows its code panel and deployment tabs as unavailable. Without npm and a built dist
 # the pages are skipped with a warning and the links are dead.
 viz_stale() {
   [ -f viz/dist/index.html ] || return 0
@@ -65,12 +66,13 @@ if [ -f viz/dist/index.html ]; then
   RA_HOME=$PWD . tests/resolver/stacks.sh
   list=""
   for s in $STACKS; do
-    for f in stack.json refusal.json; do
+    for f in stack.json refusal.json schemas.json; do
       if [ -f "stacks/$s/$f" ]; then mkdir -p "docs/viz/stacks/$s"; cp "stacks/$s/$f" "docs/viz/stacks/$s/$f"; fi
     done
     if [ -d "docs/viz/stacks/$s" ]; then list="$list${list:+,}\"$s\""; fi
   done
   echo "[$list]" > docs/viz/stacks/index.json
+  rm -f docs/viz/start.json; [ -f stacks/start.json ] && cp stacks/start.json docs/viz/start.json
 else
   echo "gen-docs-symlinks: warning: no Stack Visualizer in docs/ (npm is not available and viz/dist is not built)" >&2
 fi

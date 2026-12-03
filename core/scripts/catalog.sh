@@ -10,7 +10,9 @@
 # needs.q whose sources have changed. -check writes nothing and exits 1 when anything is out of date.
 # Beside each card, stacks/<s>/stack.json is the stack as the resolver wrote it, or stacks/<s>/refusal.json for a stack
 # it refuses (the Stack Visualizer's pages in the docs read them; -check fails when one is stale). A refused root stack
-# gets no card, and the step exits 1 after the snapshots, naming it.
+# gets no card, and the step exits 1 after the snapshots, naming it. With them go stacks/<s>/schemas.json (the tables
+# of a stack that resolves, viz/scripts/schemas.q) and stacks/start.json (the read-only start page's model,
+# viz/scripts/start.q), checked the same way.
 # CARDS=0 skips the cards. Needs a qdoc parser, which the resolver does not: the pure-q parser (kx.ax.qdoc.parser,
 # else kx.qdocparser) when it is on the module path (QPATH), else kx.ax; RA_QDOC=qdocparser|ax forces one
 # (core/scripts/qdoc.q). It is chosen once,
@@ -53,6 +55,31 @@ if [ -z "$x" ]; then
   # the snapshots: stacks/<s>/stack.json, or refusal.json for a refused stack (the Stack Visualizer's pages read them)
   [ "$check" = 1 ] || for s in ${roots//,/ }; do mkdir -p "$RA_HOME/stacks/$s"; done
   "$Q" "$RA_HOME/core/scripts/generate.q" -contract "$tmp/contract" -what snapshots -stacks "$st" -roots "$roots" -check $check < /dev/null || exit 1
+  # beside the snapshots, the two other files the Stack Visualizer's pages in the docs read (viz/README.md):
+  # stacks/<s>/schemas.json, the tables the simulation moves in a stack that resolves, and stacks/start.json, what
+  # the read-only start page lists (the root stacks from these snapshots, and the repository's components)
+  vz="$RA_HOME/viz/scripts"; stale=0
+  # put GENERATED COMMITTED: write it (remove it when nothing was generated), or with -check report it stale
+  put() {
+    local g=$1 c="$RA_HOME/$2"
+    if [ -f "$g" ]; then cmp -s "$g" "$c" && return 0; else [ -f "$c" ] || return 0; fi
+    if [ "$check" = 1 ]; then echo "catalog: $2: stale; run core/scripts/catalog.sh"; stale=1; return 0; fi
+    if [ -f "$g" ]; then cp "$g" "$c" && echo "catalog: wrote $2"; else rm -f "$c" && echo "catalog: removed $2"; fi
+  }
+  if [ -f "$vz/schemas.q" ] && [ -f "$vz/start.q" ]; then
+    mkdir -p "$tmp/gen"; : > "$tmp/roots.tsv"
+    for s in ${roots//,/ }; do
+      printf '%s\t%s\t%s\n' "$s" "$(stack_components "$s")" "$(tr '\n' ' ' < "$st/root/$s/knobs" | sed 's/ $//')" >> "$tmp/roots.tsv"
+      if [ -f "$st/root/$s/stack.json" ]; then
+        clean "$Q" "$vz/schemas.q" -in "$st/root/$s" -out "$tmp/gen/$s.schemas.json" < /dev/null > /dev/null 2>&1 \
+          || { echo "catalog: the schemas of root stack $s could not be read (viz/scripts/schemas.q)"; exit 1; }
+      fi
+      put "$tmp/gen/$s.schemas.json" "stacks/$s/schemas.json"
+    done
+    clean "$Q" "$vz/start.q" -roots "$tmp/roots.tsv" -snapshots "$st/root" -static 1 -out "$tmp/gen/start.json" < /dev/null \
+      || { echo "catalog: the start page's model could not be built (viz/scripts/start.q)"; exit 1; }
+    put "$tmp/gen/start.json" stacks/start.json
+  fi
   for s in $refused; do
     echo "catalog: root stack $s does not resolve: $(sed -n 's/.*"message":"\([^"]*\)".*/\1/p' "$st/root/$s/refusal.json" | head -c 300)"
   done
