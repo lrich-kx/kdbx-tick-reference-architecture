@@ -157,7 +157,10 @@ if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
 export VIZ_ENVFILE="$envfile"
 
 # the app
-if [ ! -f "$VIZ/dist/index.html" ]; then
+# built when missing, or rebuilt when a source is newer than the build and npm is here (an old build lacks the X-Viz header)
+stale=$([ -f "$VIZ/dist/index.html" ] && find "$VIZ/src" "$VIZ/index.html" -newer "$VIZ/dist/index.html" -print -quit 2>/dev/null)
+if [ -n "$stale" ] && ! command -v npm > /dev/null; then echo "viz.sh: viz/dist is older than viz/src and npm is not on PATH; serving the old build" >&2; stale=""; fi
+if [ ! -f "$VIZ/dist/index.html" ] || [ -n "$stale" ]; then
   command -v npm > /dev/null || { echo "viz.sh: viz/dist is not built and npm is not on PATH; build it where npm exists (npm --prefix viz run build)" >&2; exit 1; }
   [ -d "$VIZ/node_modules" ] || npm --prefix "$VIZ" install || exit 1
   npm --prefix "$VIZ" run build || exit 1
