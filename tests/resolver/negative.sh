@@ -94,5 +94,33 @@ msg=$(RA_HOME=$cy "$Q" "$cy/core/scripts/resolve.q" -show -components ring-a < /
 if [ "$rc" -eq 1 ] && echo "$msg" | grep -q "^resolve: components require each other: ring-a -> ring-b -> ring-a"; then echo "PASS requires cycle: $msg" | cut -c1-150; pass=$((pass+1))
 else echo "FAIL requires cycle (rc=$rc): $msg"; fail=$((fail+1)); fi
 rm -rf "$cy"
+# an add-on outside the repository (a copy of fixtures/probe in a scratch directory), with core/scripts/catalog.sh:
+# a stale needs.q is refused by the resolver, which names the command; that command with -check fails, without it
+# regenerates, and then both pass. A qdoc problem, and a component.q path that is not a file (a path relative to
+# the repository, as an in-repo component writes it), are reported with the file and the line.
+ao=$(cd "$(mktemp -d)" && pwd -P); cp -R "$HERE/fixtures/probe" "$ao/probe"; ap="$ao/probe"
+cat_ao() { Q="$Q" bash "$RA_HOME/core/scripts/catalog.sh" "$@" "$ap" 2>&1; }
+res_ao() { "$Q" "$RA_HOME/core/scripts/resolve.q" -show -extra "$ap" < /dev/null 2>&1 >/dev/null; }
+sed -i.bak 's|^// @needs gateway$|// @needs gateway nowait|' "$ap/probe.q"; rm -f "$ap/probe.q.bak"
+m1=$(res_ao); r1=$?; m2=$(cat_ao -check); r2=$?; m3=$(cat_ao); r3=$?; m4=$(cat_ao -check); r4=$?; m5=$(res_ao); r5=$?
+if [ "$r1" -eq 1 ] && echo "$m1" | grep -qF "resolve: component probe: ./probe.q: its qdoc header has changed since needs.q was generated; run core/scripts/catalog.sh $ap" \
+  && [ "$r2" -eq 1 ] && echo "$m2" | grep -qF "generate: $ap/needs.q: stale; run core/scripts/catalog.sh $ap" \
+  && [ "$r3" -eq 0 ] && echo "$m3" | grep -qF "generate: wrote $ap/needs.q" && grep -qF '(`PROBE;"-gwPort";`gateway;0b;0b;0b;0b;`pull)' "$ap/needs.q" \
+  && [ "$r4" -eq 0 ] && [ "$r5" -eq 0 ]; then
+  echo "PASS add-on outside the repo, stale needs.q: refused, catalog.sh -check fails, catalog.sh regenerates, then both pass"; pass=$((pass+1))
+else echo "FAIL add-on outside the repo, stale needs.q (rc $r1 $r2 $r3 $r4 $r5): $m1 | $m2 | $m3 | $m4 | $m5" | cut -c1-900; fail=$((fail+1)); fi
+sed -i.bak 's|^// @needs gateway nowait$|// @needs gateway sideways|' "$ap/probe.q"; rm -f "$ap/probe.q.bak"
+msg=$(cat_ao); rc=$?
+if [ "$rc" -eq 1 ] && echo "$msg" | grep -qF "generate: $ap/probe.q:5: @needs gateway sideways: unknown word sideways" && ! echo "$msg" | grep -q "internal error"; then
+  echo "PASS add-on outside the repo, qdoc problem: $(echo "$msg" | grep '^generate: ' | sed "s|$ao/||" | cut -c1-120)"; pass=$((pass+1))
+else echo "FAIL add-on outside the repo, qdoc problem (rc=$rc): $msg" | cut -c1-600; fail=$((fail+1)); fi
+cp "$HERE/fixtures/probe/probe.q" "$ap/probe.q"
+sed -i.bak 's|\.comp\.dir,"/probe\.q"|"components/probe/probe.q"|' "$ap/component.q"; rm -f "$ap/component.q.bak"
+msg=$(cat_ao); rc=$?
+if [ "$rc" -eq 1 ] && echo "$msg" | grep -qF "generate: $ap/component.q:5: role PROBE's script components/probe/probe.q is not a file" \
+  && echo "$msg" | grep -qF '.comp.dir,"/probe.q"' && ! echo "$msg" | grep -q "internal error"; then
+  echo "PASS add-on outside the repo, a path relative to the repo: $(echo "$msg" | grep '^generate: ' | sed "s|$ao/||" | cut -c1-120)"; pass=$((pass+1))
+else echo "FAIL add-on outside the repo, a path relative to the repo (rc=$rc): $msg" | cut -c1-600; fail=$((fail+1)); fi
+rm -rf "$ao"
 echo "---- negative: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
