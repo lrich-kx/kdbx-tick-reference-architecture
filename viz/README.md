@@ -23,7 +23,7 @@ composes, starts or stops anything.
   reads and its readiness check; a file opens in the code panel, its source beside its own qdoc.
 - **Deployment view**: Compose, Helm, systemd or supervisord, as `render.q` rendered the stack (its `units.json`):
   each instance in its unit, each shared directory as its volume, what is published, framed by the project, release
-  or target.
+  or target. `resolve-stacks.sh` renders the root stacks; `viz.sh` renders every stack it opens, add-ons included.
 - **Simulation**: a clock over any stack view, with synthetic rows moving along its edges (below).
 - **Refusals**: a stack the resolver refuses is drawn from its `refusal.json`, the rows resolved before the refusal,
   with what it refused marked in red (the writers of one directory, or an unmet need as a dangling edge). A refused

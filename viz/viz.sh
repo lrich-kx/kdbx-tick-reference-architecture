@@ -68,6 +68,20 @@ resolve_into() (
     rm -f "$work/stack.tsv" "$work/stack.env" "$work/stack.modules" "$work/refusal.json"
     "$Q" "$VIZ/scripts/sources.q" -in "$work" -out "$work/sources.json" < /dev/null > /dev/null 2>&1 || rm -f "$work/sources.json"
     "$Q" "$VIZ/scripts/schemas.q" -in "$work" -out "$work/schemas.json" < /dev/null > /dev/null 2>&1 || rm -f "$work/schemas.json"
+    # the deployment views, as render-stacks.sh gives the root stacks: resolved for each target's host mode, then rendered
+    targets=""
+    for tm in compose:service helm:service systemd:local supervisord:local; do
+      t=${tm%%:*}; r="$work/.render-$t"; mkdir -p "$r/resolved" "$r/rendered"
+      if "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$r/resolved" -components "$comps" -hostMode "${tm##*:}" \
+           ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null > /dev/null 2>&1 &&
+         "$Q" "$RA_HOME/core/scripts/render.q" -in "$r/resolved" -target "$t" -out "$r/rendered" < /dev/null > /dev/null 2>&1 &&
+         [ -f "$r/rendered/units.json" ]; then
+        mkdir -p "$work/deploy/$t"; cp "$r/resolved/stack.json" "$r/rendered/units.json" "$work/deploy/$t/"
+        targets="$targets${targets:+,}\"$t\""
+      fi
+      rm -rf "$r"
+    done
+    [ -n "$targets" ] && printf '[%s]\n' "$targets" > "$work/deploy/index.json"
   else
     rm -f "$work/stack.json" "$work/stack.tsv" "$work/stack.env" "$work/stack.modules"
     printf '%s\n' "$msg" > "$work/refused.txt"
