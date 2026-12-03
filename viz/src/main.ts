@@ -71,11 +71,22 @@ function ctx(): PanelCtx {
   };
 }
 
+let codeAsk = 0;                        // the file the code panel was last asked for; an older wait gives way to it
+
 async function showCode(path: string, from: string) {
-  const s = st!;
+  const s = st!, mine = ++codeAsk;
   code.hidden = false;
   code.replaceChildren(h('p', { class: 'muted' }, `Loading ${path}…`));
-  const sources = await source.sources(s.name);
+  let sources = await source.sources(s.name);
+  // viz.sh writes the sources just after the open: wait for them here, saying so, rather than show an empty panel
+  for (let i = 0; !sources && i < 240 && (await source.pending(s.name, 'sources')); i++) {
+    if (mine !== codeAsk || st !== s) return;
+    if (i === 0) code.replaceChildren(h('div', { class: 'loading', role: 'status', 'aria-live': 'polite' }, h('div', { class: 'loading-bar' }),
+      h('p', { class: 'muted' }, `Loading ${path}: the stack's sources are still being read (their qdoc is parsed after the stack is drawn)…`)));
+    await new Promise(r => setTimeout(r, 500));
+    sources = await source.sources(s.name);
+  }
+  if (mine !== codeAsk || st !== s) return;
   code.replaceChildren(codePanel(path, from, sources, {
     close: () => { code.hidden = true; },
     selectLink: id => ctx().selectLink(id),
