@@ -42,8 +42,8 @@ export interface Source {
   load(name: string): Promise<Loaded>;
   sources(name: string): Promise<Sources | null>;
   targets(name: string): Promise<string[]>;
-  /** viz.sh only: whether the deployment views are still rendering (it draws the stack view first). */
-  pending(name: string): Promise<boolean>;
+  /** viz.sh only: whether the sources or the deployment views are still coming (it answers with the stack view first). */
+  pending(name: string, what?: 'sources' | 'deploy'): Promise<boolean>;
   deployment(name: string, target: string): Promise<{ stack: StackJson; units: Units } | null>;
   info(): Promise<Info | null>;
   /** The start page's model: viz.sh's, else the site's start.json, else null. */
@@ -82,8 +82,8 @@ export const pickSource = (base = 'stacks'): Source => {
       return { kind: 'refused', name, message: refusal?.message ?? (t && t.ok ? await t.text() : `no stack named ${name}`), refusal };
     },
     async targets(name) { return (await json<string[]>(`${base}/${encodeURIComponent(name)}/deploy/index.json`)) ?? []; },
-    async pending(name) {
-      const r = await fetch(`${base}/${encodeURIComponent(name)}/deploy-pending`, { cache: 'no-store' }).catch(() => null);
+    async pending(name, what = 'deploy') {
+      const r = await fetch(`${base}/${encodeURIComponent(name)}/${what}-pending`, { cache: 'no-store' }).catch(() => null);
       return !!r && r.ok;
     },
     async deployment(name, target) {
@@ -92,7 +92,11 @@ export const pickSource = (base = 'stacks'): Source => {
       return stack && units ? { stack, units } : null;
     },
     sources(name) {
-      if (!cache.has(name)) cache.set(name, json<Sources>(`${base}/${encodeURIComponent(name)}/sources.json`));
+      if (!cache.has(name)) {
+        const p = json<Sources>(`${base}/${encodeURIComponent(name)}/sources.json`);
+        cache.set(name, p);
+        p.then(x => { if (!x) cache.delete(name); });       // not there yet (viz.sh writes it after the open): ask again next time
+      }
       return cache.get(name)!;
     },
     info() { served = json<Info>('api/info.json'); return served; },

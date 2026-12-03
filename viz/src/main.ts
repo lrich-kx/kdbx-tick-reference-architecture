@@ -194,13 +194,24 @@ async function show(name: string, heading: string, cmds: Commands | null, save?:
          targets, mode: 'stack', deploy: null, refusal, pending };
   const mine = st;
   if (pending) awaitTargets(mine);
-  source.sources(name).then(x => {          // a card opened before they came lists its files again, in load order
-    mine.sources = x;
-    if (st === mine && shownCard) ctx().selectCard(shownCard);
-  });
+  awaitSources(mine);
   drawTools(st);
   const want = new URLSearchParams(location.search).get('view');
   if (want && targets.includes(want)) await setMode(want); else await draw();
+}
+
+/** The stack's sources, which viz.sh writes after the open: asked for again while it says they are coming. A card
+ *  opened before they came lists its files again, in load order. */
+async function awaitSources(s: State) {
+  for (let i = 0; i < 240 && st === s; i++) {
+    const x = await source.sources(s.name);
+    if (x || !(await source.pending(s.name, 'sources'))) {
+      s.sources = x;
+      if (st === s && shownCard) ctx().selectCard(shownCard);
+      return;
+    }
+    await new Promise(r => setTimeout(r, 500));
+  }
 }
 
 /** viz.sh renders the deployment views after the stack view: ask again each second until they are there (or it gave
