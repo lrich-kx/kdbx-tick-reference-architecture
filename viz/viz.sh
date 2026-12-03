@@ -1,13 +1,24 @@
 #!/bin/bash
-# viz/viz.sh -c <components> [-x <dir>[,<dir>...]] [-scale N] [-port P] [-e envfile] [-o outdir]
+# viz/viz.sh [-c <components>] [-x <dir>[,<dir>...]] [-m N] [-e envfile] [-f stackfile] [-r [name=]<dir>]... [-port P] [-o outdir]
 #
-# See your own stack in the Stack Visualizer, add-ons included. Resolves the stack (core/scripts/resolve.q, the
-# flags stack.sh takes: -c components, -x add-on dirs, -scale, -e settings file) into OUT/stacks/local/, and serves
-# the app (viz/dist, built first when missing) with OUT at /stacks/ on http://localhost:<port>/ (default 5180).
-# The page can switch components through /api/resolve?components=a,b, which re-resolves `local` in place.
+# The Stack Visualizer on your own machine. With no -c, -x, -m or -f it serves the start page at
+# http://localhost:<port>/ (default 5180): the root stacks, this repository's components and the add-ons of every
+# registered add-on repository, from which you compose a stack and open it at its own URL.
 #
-# Read-only toward the repo and any running stack: writes only under OUT (default a fresh directory under
-# ${TMPDIR:-/tmp}; -o <dir> to choose), starts no stack process, connects to no instance. Ctrl-C stops the server.
+#   -c, -x, -m, -e  the flags stack.sh takes (-scale is -m): the stack they name is resolved (core/scripts/resolve.q)
+#                   and opens at /?stack=local, add-ons included; -c '' is core alone. -e's settings apply to every
+#                   stack this server resolves.
+#   -f <file>       a stack file (core/scripts/stackfile.sh): its components, add-on directories, scale and settings;
+#                   -c, -x and -m beside it each replace its line and -e is sourced after it, as with stack.sh -f
+#   -r [name=]<dir> register a local directory as an add-on repository (repeatable): every component.q below it is
+#                   listed on the start page. It is remembered in the per-user config directory
+#                   ($KDBX_STACKS_CONFIG, else ${XDG_CONFIG_HOME:-~/.config}/kdbx-stacks: viz.json, and the stack
+#                   files Save writes). Listing reads names and README lines and loads no component.q; opening a
+#                   composition with an add-on runs it in the resolver, as `stack.sh -x` does. Nothing is cloned.
+#
+# Read-only toward the repo and any running stack: it writes under OUT (default a fresh directory under
+# ${TMPDIR:-/tmp}; -o <dir> to choose) and, when you register a repository or save a stack file, the config
+# directory; it starts no stack process and connects to no instance. Ctrl-C stops it.
 #
 # viz/viz.sh --live [-runner bash|compose|systemd|supervisord|kubernetes] [-c ...] [-e envfile] [-live-port P]
 #                   [-project NAME] [-host H] [-namespace NS] [-prometheus URL|svc:<ns>/<service>:<port>]
@@ -16,7 +27,7 @@
 # 127.0.0.1:<live-port> (default port+1), which GETs each instance's /health, /ready and /metrics, asks the runner
 # for its own report (stack.sh summary, systemctl show, supervisorctl status, docker compose ps, kubectl get) and
 # pushes both to the page over a websocket. It starts, stops and writes nothing in the stack. Give the -c, -e, -x and
-# -scale the stack was started with; on the bash runner the installed stack ($PROCESS_LOG_DIR/.stack) is drawn.
+# -m the stack was started with; on the bash runner the installed stack ($PROCESS_LOG_DIR/.stack) is drawn.
 # The stack needs METRICS_ENABLED=1. The bridge stops when the server does. See viz/README.md, Live.
 set -u
 RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; export RA_HOME
@@ -24,17 +35,89 @@ VIZ="$RA_HOME/viz"
 Q="${Q:-$HOME/.kx-modules/bin/q}"; [ -x "$Q" ] || Q=$(command -v q) || { echo "viz.sh: no q found (set Q=)" >&2; exit 1; }
 
 abs() { case $1 in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
-comps=""; extra=""; scale=""; port=5180; envfile=""; out=""; mode=serve
+sq() { case $1 in ''|*[!A-Za-z0-9_./,:=@%+-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;; *) printf '%s' "$1" ;; esac; }   # a word, quoted for a shell when it must be
+join() { local a=$1 b=$2 o="" i; for i in ${a//,/ } ${b//,/ }; do case ",$o," in *",$i,"*) ;; *) o="$o${o:+,}$i" ;; esac; done; printf '%s' "$o"; }   # two comma lists, each item once
+
+# resolve_into ID COMPONENTS EXTRA SCALE FILE HOW KNOBS — resolve one stack into OUT/stacks/ID/, replaced whole: stack.json
+# with sources.json and schemas.json, or refused.txt (and refusal.json when the resolver wrote one). FILE is a stack
+# file, whose settings are sourced; with HOW=add its components, add-on directories and scale stand and COMPONENTS and
+# EXTRA add to them, with HOW=replace the three given are final. KNOBS are a root stack's scale settings (K=n ...).
+# What it resolved, and the commands that run and draw it, go to OUT/meta/ID (read by the server, not served).
+# Runs in a subshell, so the settings it sources stay there. Returns 0 when the stack resolved.
+resolve_into() (
+  id=$1; comps=$2; extra=$3; scale=$4; file=$5; how=$6; knobs=$7
+  work="$out/stacks/.work-$id"; dst="$out/stacks/$id"; msg=""; rc=0
+  rm -rf "$work"; mkdir -p "$work" "$out/meta" || exit 1
+  if [ -n "$file" ]; then
+    # shellcheck disable=SC1091
+    . "$RA_HOME/core/scripts/stackfile.sh"
+    if msg=$(stackfile_load "$file" 2>&1 >/dev/null); then
+      stackfile_load "$file" 2>/dev/null
+      if [ "$how" = add ]; then comps=$(join "$SF_COMPONENTS" "$comps"); extra=$(join "$SF_ADDONS" "$extra"); [ -n "$scale" ] || scale=$SF_SCALE; fi
+      if [ -n "${VIZ_ENVFILE-}" ]; then set -a; . "$VIZ_ENVFILE"; set +a; fi   # -e beside a stack file overrides its settings
+    else rc=2; fi
+  fi
+  for k in $knobs; do case $k in [A-Z_]*=[0-9]*) export "${k?}" ;; esac; done
+  if [ $rc = 0 ]; then
+    msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" -out "$work" -components "$comps" -hostMode local \
+          ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null 2>&1) || rc=1
+    [ -f "$work/stack.json" ] || rc=1
+  fi
+  if [ $rc = 0 ]; then
+    if [ "$id" = local ] && [ -n "${live-}" ]; then mkdir -p "$out/live" && cp "$work/stack.env" "$out/live/stack.env"; fi   # the bridge reads the TLS settings here; not served
+    rm -f "$work/stack.tsv" "$work/stack.env" "$work/stack.modules" "$work/refusal.json"
+    "$Q" "$VIZ/scripts/sources.q" -in "$work" -out "$work/sources.json" < /dev/null > /dev/null 2>&1 || rm -f "$work/sources.json"
+    "$Q" "$VIZ/scripts/schemas.q" -in "$work" -out "$work/schemas.json" < /dev/null > /dev/null 2>&1 || rm -f "$work/schemas.json"
+  else
+    rm -f "$work/stack.json" "$work/stack.tsv" "$work/stack.env" "$work/stack.modules"
+    printf '%s\n' "$msg" > "$work/refused.txt"
+  fi
+  rm -rf "$dst"; mv "$work" "$dst"
+  # the commands: the stack file alone when nothing was put beside it, else every flag (each replaces the file's line)
+  args=""
+  [ -n "$file" ] && args=" -f $(sq "$file")"
+  if [ -z "$file" ] || [ "$how" = replace ] || [ -n "$2$3$4" ]; then
+    sargs="$args"; [ -n "$comps" ] || [ -n "$file" ] && sargs="$sargs -c $(sq "$comps")"
+    args="$args -c $(sq "$comps")"
+    [ -n "$extra" ] && { args="$args -x $(sq "$extra")"; sargs="$sargs -x $(sq "$extra")"; }
+    [ -z "$extra" ] && [ -n "$file" ] && { args="$args -x ''"; sargs="$sargs -x ''"; }
+    [ -n "$scale" ] && { args="$args -m $scale"; sargs="$sargs -m $scale"; }
+  else sargs="$args"; fi
+  e=""; [ -n "${VIZ_ENVFILE-}" ] && e=" -e $(sq "$VIZ_ENVFILE")"
+  { printf 'components=%s\naddons=%s\nscale=%s\nfile=%s\nenvfile=%s\nknobs=%s\n' "$comps" "$extra" "$scale" "$file" "${VIZ_ENVFILE-}" "$knobs"
+    printf 'stackCommand=%score/scripts/stack.sh up%s%s\n' "${knobs:+$knobs }" "$sargs" "$e"
+    printf 'vizCommand=%sviz/viz.sh%s%s\n' "${knobs:+$knobs }" "$args" "$e"; } > "$out/meta/$id"
+  exit $rc
+)
+
+# internal: the server's re-resolve (serve.q sets the composition in the environment)
+if [ "${1-}" = --resolve ]; then
+  out=${VIZ_OUT:?}; live=""
+  case ${VIZ_R_ID-} in ''|local|*[!A-Za-z0-9-]*) echo "viz.sh: bad id" >&2; exit 2 ;; esac
+  resolve_into "$VIZ_R_ID" "${VIZ_R_COMPONENTS-}" "${VIZ_R_EXTRA-}" "${VIZ_R_SCALE-}" "${VIZ_R_FILE-}" "${VIZ_R_HOW:-add}" "${VIZ_R_KNOBS-}"
+  exit $?
+fi
+
+comps=""; extra=""; scale=""; port=5180; envfile=""; out=""; stackfile=""; repos=""
+c_given=""; x_given=""; m_given=""
 live=""; runner=bash; lport=""; project=kdbx-tick; lhost=127.0.0.1; ns=default; prom=""
+NL='
+'
 while [ $# -gt 0 ]; do
   case $1 in
-    -c) comps=${2-}; shift 2 ;;
-    -x) IFS=, read -ra xs <<< "${2-}"
+    -c) comps=${2-}; c_given=1; shift 2 ;;
+    -x) IFS=, read -ra xs <<< "${2-}"; x_given=1
         for x in "${xs[@]+"${xs[@]}"}"; do [ -n "$x" ] || continue; [ -f "$(abs "$x")/component.q" ] || { echo "viz.sh: no component.q in $x" >&2; exit 1; }
-          extra="$extra${extra:+,}$(abs "$x")"; done; shift 2 ;;
-    -scale) scale=${2-}; shift 2 ;;
+          extra="$extra${extra:+,}$(cd "$x" && pwd)"; done; shift 2 ;;
+    -scale|-m) scale=${2-}; m_given=1; shift 2 ;;
     -port) port=${2-}; shift 2 ;;
     -e) [ -f "${2-}" ] || { echo "viz.sh: config file not found: ${2-}" >&2; exit 1; }; envfile=$(abs "$2"); shift 2 ;;
+    -f) [ -f "${2-}" ] || { echo "viz.sh: stack file not found: ${2-}" >&2; exit 1; }; stackfile=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
+    -r) [ -n "${2-}" ] || { echo "viz.sh: -r takes a directory, or name=directory" >&2; exit 1; }
+        case $2 in *"$NL"*) echo "viz.sh: -r: a path with a newline is not usable" >&2; exit 1 ;; esac
+        case $2 in /*|./*|../*) rn=""; rd=$2 ;; *=*) rn=${2%%=*}; rd=${2#*=} ;; *) rn=""; rd=$2 ;; esac
+        [ -d "$rd" ] || { echo "viz.sh: -r: not a directory: $rd" >&2; exit 1; }
+        repos="$repos$rn=$(cd "$rd" && pwd)$NL"; shift 2 ;;
     -o) out=$(abs "${2-}"); shift 2 ;;
     --live) live=1; shift ;;
     -runner) runner=${2-}; shift 2 ;;
@@ -43,12 +126,12 @@ while [ $# -gt 0 ]; do
     -host) lhost=${2-}; shift 2 ;;
     -namespace) ns=${2-}; shift 2 ;;
     -prometheus) prom=${2-}; shift 2 ;;
-    --resolve) mode=resolve; comps=${2-}; shift 2 ;;   # internal: serve.q's re-resolve
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "Usage: viz.sh -c <components> [-x <dirs>] [-scale N] [-port P] [-e envfile] [-o outdir] [--live [-runner R] [-live-port P] [-project N] [-host H] [-namespace NS] [-prometheus U]]" >&2; exit 1 ;;
+    -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "Usage: viz.sh [-c <components>] [-x <dirs>] [-m N] [-e envfile] [-f stackfile] [-r [name=]<dir>]... [-port P] [-o outdir] [--live [-runner R] [-live-port P] [-project N] [-host H] [-namespace NS] [-prometheus U]]" >&2; exit 1 ;;
   esac
 done
 case $port in ''|*[!0-9]*) echo "viz.sh: bad -port: $port" >&2; exit 1 ;; esac
+case $scale in ''|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "viz.sh: -m takes a positive whole number of instances (got '$scale')" >&2; exit 1 ;; esac
 if [ -n "$live" ]; then
   case $runner in bash|compose|systemd|supervisord|kubernetes) ;; *) echo "viz.sh: -runner is bash, compose, systemd, supervisord or kubernetes (got '$runner')" >&2; exit 1 ;; esac
   [ -n "$lport" ] || lport=$((port+1))
@@ -58,36 +141,20 @@ if [ -n "$live" ]; then
   case $prom in *[!A-Za-z0-9._:/=-]*) echo "viz.sh: -prometheus holds a character that is not allowed" >&2; exit 1 ;; esac
   command -v curl > /dev/null || { echo "viz.sh: --live needs curl on PATH" >&2; exit 1; }
 fi
-[ "$mode" = resolve ] && { out=${VIZ_OUT:?}; extra=${VIZ_EXTRA-}; scale=${VIZ_SCALE-}; }
+# -f: the stack file's composition stands wherever no flag gave one (stack.sh -f's rule); a file it refuses stops here
+if [ -n "$stackfile" ]; then
+  sf=$("$RA_HOME/core/scripts/stackfile.sh" "$stackfile") || exit 1
+  [ -n "$c_given" ] || comps=$(printf '%s\n' "$sf" | sed -n 's/^components=//p')
+  [ -n "$x_given" ] || extra=$(printf '%s\n' "$sf" | sed -n 's/^addons=//p')
+  [ -n "$m_given" ] || scale=$(printf '%s\n' "$sf" | sed -n 's/^scale=//p')
+fi
 if [ -z "$out" ]; then out=$(mktemp -d "${TMPDIR:-/tmp}/viz.XXXXXX") || exit 1; fi
-mkdir -p "$out/stacks" || exit 1
+mkdir -p "$out/stacks" "$out/meta" "$out/private" || exit 1
+printf '[]\n' > "$out/stacks/index.json"
 
 # the caller's settings file, sourced so it overrides every component's defaults (as stack.sh -e does)
 if [ -n "$envfile" ]; then set -a; . "$envfile"; set +a; fi
-
-# resolve COMPONENTS: stacks/local/ is replaced whole; a refusal leaves its message in refused.txt. Returns 0 resolved.
-resolve_local() {
-  local work="$out/stacks/.work" dst="$out/stacks/local" msg rc=0
-  rm -rf "$work"; mkdir -p "$work"
-  msg=$("$Q" "$RA_HOME/core/scripts/resolve.q" -out "$work" -components "$1" -hostMode local \
-        ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null 2>&1) || rc=1
-  [ -f "$work/stack.json" ] || rc=1
-  if [ $rc = 0 ]; then
-    if [ -n "$live" ]; then mkdir -p "$out/live" && cp "$work/stack.env" "$out/live/stack.env"; fi   # the bridge reads the TLS settings here; not served
-    rm -f "$work/stack.tsv" "$work/stack.env" "$work/stack.modules" "$work/refusal.json"
-    [ -f "$VIZ/scripts/sources.q" ] && { "$Q" "$VIZ/scripts/sources.q" -in "$work" -out "$work/sources.json" < /dev/null > /dev/null 2>&1 \
-        || rm -f "$work/sources.json"; }
-    [ -f "$VIZ/scripts/schemas.q" ] && { "$Q" "$VIZ/scripts/schemas.q" -in "$work" -out "$work/schemas.json" < /dev/null > /dev/null 2>&1 \
-        || rm -f "$work/schemas.json"; }
-  else
-    rm -f "$work/stack.json" "$work/stack.tsv" "$work/stack.env" "$work/stack.modules"
-    printf '%s\n' "$msg" > "$work/refused.txt"
-  fi
-  rm -rf "$dst"; mv "$work" "$dst"
-  printf '["local"]\n' > "$out/stacks/index.json"
-  return $rc
-}
-if [ "$mode" = resolve ]; then resolve_local "$comps"; exit $?; fi
+export VIZ_ENVFILE="$envfile"
 
 # the app
 if [ ! -f "$VIZ/dist/index.html" ]; then
@@ -106,10 +173,28 @@ xnames=""
 IFS=, read -ra xs <<< "$extra"
 for x in "${xs[@]+"${xs[@]}"}"; do
   n=$(sed -n 's/^[^/]*\.comp\.name: *`\([A-Za-z0-9_-]*\).*/\1/p' "$x/component.q" | head -1); [ -n "$n" ] || n=$(basename "$x")
-  avail="$avail${avail:+,}$n"; xnames="$xnames${xnames:+,}$n"
+  xnames="$xnames${xnames:+,}$n"
 done
 
-resolve_local "$comps"; echo "viz: $([ -f "$out/stacks/local/stack.json" ] && echo resolved || echo "refused (see the page)")  [$out]" >&2
+# the root stacks, as tests/resolver/stacks.sh has them: name, components, scale knobs (the start page's list)
+(
+  # shellcheck disable=SC1091
+  . "$RA_HOME/tests/resolver/stacks.sh"
+  for s in $STACKS; do
+    k=$(stack_env "$s" service; for v in RA_SCALE VECTOR_HDB_COUNT CUVS_HDB_COUNT; do [ -n "${!v:-}" ] && printf '%s=%s ' "$v" "${!v}"; done)
+    printf '%s\t%s\t%s\n' "$s" "$(stack_components "$s")" "${k% }"
+  done
+) > "$out/private/roots.tsv"
+
+# the stack the command line names, as `local`
+haslocal=""
+if [ -n "$c_given$x_given$m_given$stackfile$live" ]; then
+  haslocal=1
+  if [ -n "$stackfile" ] && [ -z "$c_given$x_given$m_given" ]; then resolve_into local "" "" "" "$stackfile" add ""   # the file alone
+  else resolve_into local "$comps" "$extra" "$scale" "$stackfile" replace ""; fi
+  echo "viz: $([ -f "$out/stacks/local/stack.json" ] && echo resolved || echo "refused (see the page)")  [$out]" >&2
+  printf '["local"]\n' > "$out/stacks/index.json"
+fi
 
 # --live: draw the stack that runs, render it for its runner, and start the bridge beside the server
 if [ -n "$live" ]; then
@@ -139,11 +224,13 @@ if [ -n "$live" ]; then
   token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
   [ ${#token} = 32 ] || { echo "viz.sh: could not make a token" >&2; exit 1; }
   export VIZ_LIVE_PORT="$lport" VIZ_LIVE_TOKEN="$token" VIZ_LIVE_RUNNER="$runner" VIZ_LIVE_PROJECT="$project" VIZ_LIVE_HOST="$lhost" \
-         VIZ_LIVE_NAMESPACE="$ns" VIZ_LIVE_PROMETHEUS="$prom" VIZ_ENVFILE="$envfile" VIZ_PORT="$port" VIZ_PID=$$ VIZ_OUT="$out"
+         VIZ_LIVE_NAMESPACE="$ns" VIZ_LIVE_PROMETHEUS="$prom" VIZ_PORT="$port" VIZ_PID=$$ VIZ_OUT="$out"
   # the bridge watches this pid (the server's, after the exec below) and exits when it has gone
   "$Q" "$VIZ/scripts/bridge.q" -p "127.0.0.1:$lport" < /dev/null >> "$out/live/bridge.log" 2>&1 &
   echo "viz: live bridge on ws://127.0.0.1:$lport ($runner runner; log $out/live/bridge.log)" >&2
 fi
-export VIZ_OUT="$out" VIZ_EXTRA="$extra" VIZ_SCALE="$scale" VIZ_SH="$VIZ/viz.sh" VIZ_COMPONENTS="$comps" VIZ_AVAILABLE="$avail" VIZ_EXTRA_NAMES="$xnames" VIZ_DIST="$VIZ/dist" Q
-echo "viz: http://localhost:$port/" >&2
+cfg="${KDBX_STACKS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/kdbx-stacks}"
+export VIZ_OUT="$out" VIZ_SH="$VIZ/viz.sh" VIZ_AVAILABLE="$avail" VIZ_EXTRA_NAMES="$xnames" VIZ_DIST="$VIZ/dist" Q \
+       VIZ_LOCAL="$haslocal" VIZ_CONFIG_DIR="$cfg" VIZ_REGISTER="$repos" VIZ_START_Q="$VIZ/scripts/start.q" VIZ_SNAPSHOTS="$RA_HOME/stacks"
+echo "viz: http://localhost:$port/$([ -n "$haslocal" ] && echo '?stack=local')" >&2
 exec "$Q" "$VIZ/scripts/serve.q" -p "127.0.0.1:$port" < /dev/null

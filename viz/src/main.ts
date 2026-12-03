@@ -11,11 +11,17 @@ import type { Instance, Refusal, StackJson, Units } from './types';
 import { filesOf } from './panel';
 import { simulation } from './simui';
 import { startLive, type LiveUi } from './liveui';
+import { compositionTitle, decodeComposition, editUrl, sharedNames, type Composition, type StartModel } from './start';
+import { startPage } from './startui';
+import { stackBar, type Commands } from './stackbar';
 
+// One page, two faces: with no stack named in the URL (or with edit=1) it is the start page (startui.ts); with
+// ?stack= or ?file= it is the stack page of that one composition, with links back.
 const source = pickSource();
 
 const app = document.getElementById('app')!;
-const tabs = h('nav', { class: 'tabs' });
+const nav = h('nav', { class: 'nav' });
+const bar = h('div', { class: 'stackbar-slot' });
 const title = h('div', { class: 'title' });
 const tools = h('div', { class: 'tools' });
 const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -31,9 +37,9 @@ const legend = h('div', { class: 'legend' },
   h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-extended' }, '+iw'), 'extended'),
   h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-addon' }, 'auth'), 'add-on'));
 const code = h('section', { class: 'code', hidden: '' });
-app.append(h('header', {}, h('div', { class: 'brand' }, 'KDB-X STACKS · STACK VISUALIZER'), tabs), title, tools,
-  h('main', {}, h('div', { class: 'stage' }, canvas, legend), panel), code);
 const sim = simulation({ tools, svg, canvas });
+const mountStackPage = () => app.replaceChildren(h('header', {}, h('div', { class: 'brand' }, 'KDB-X STACKS · STACK VISUALIZER'), nav), title, bar, tools,
+  h('main', {}, h('div', { class: 'stage' }, canvas, legend), panel), code);
 
 interface State {
   name: string; stack: StackJson; graph: Graph; view: View; expanded: Set<string>; focus: string | null; sources: Sources | null;
@@ -142,47 +148,40 @@ function drawTools(s: State) {
       b.onclick = () => setMode(m);
       return b;
     })) : '';
-  tools.replaceChildren(views, sel, all, ...(info && !info.live ? [composer(info)] : []));
+  tools.replaceChildren(views, sel, all);
 }
 
-/** viz.sh only: toggle components and re-resolve. Add-ons given with -x stay attached. */
-function composer(i: Info) {
-  const box = h('fieldset', { class: 'composer' }, h('legend', {}, 'Components'));
-  const extra = new Set(i.available.filter(a => !i.components.includes(a) && i.extra.some(d => d.endsWith(`/${a}`) || d.endsWith(a))));
-  for (const c of i.available) {
-    const fixed = extra.has(c);
-    const cb = h('input', { type: 'checkbox', value: c, ...(i.components.includes(c) || fixed ? { checked: '' } : {}), ...(fixed ? { disabled: '' } : {}) }) as HTMLInputElement;
-    cb.onchange = async () => {
-      const chosen = [...box.querySelectorAll<HTMLInputElement>('input:checked:not(:disabled)')].map(x => x.value);
-      box.classList.add('busy');
-      try { await source.resolve(chosen); } catch { /* a refusal: the page shows it */ }
-      info = await source.info();
-      box.classList.remove('busy');
-      await show('local');
-    };
-    box.append(h('label', { title: fixed ? 'attached with -x' : '' }, cb, ` ${c}`));
+/** A stack's components for the title line, an add-on marked as one (with its directory on hover). */
+function componentsLine(s: StackJson) {
+  const a = s.addons ?? {};
+  const parts: (string | HTMLElement)[] = ['Components: core'];
+  for (const c of s.components) {
+    parts.push(', ', c);
+    if (c in a) parts.push(' ', h('span', { class: 'chip chip-addon', title: `an add-on from ${a[c]}` }, 'add-on'));
   }
-  return box;
+  parts.push(` · ${s.instances.length} instances`);
+  return h('p', {}, ...parts);
 }
 
-async function show(name: string) {
-  history.replaceState(null, '', `?stack=${encodeURIComponent(name)}${new URLSearchParams(location.search).get('view') ? `&view=${new URLSearchParams(location.search).get('view')}` : ''}`);
-  tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.stack === name));
+/** Draw the stack in stacks/<name>/ under `heading` (a composition's title; the name itself on the static pages). */
+async function show(name: string, heading: string, cmds: Commands | null, save?: Parameters<typeof stackBar>[1]) {
   setPanel(emptyPanel());
   code.hidden = true;
   const got = await source.load(name);
   const refusal = got.kind === 'refused' ? got.refusal : null;
+  bar.replaceChildren(stackBar(cmds, got.kind === 'stack' ? save : undefined));
   if (got.kind === 'refused' && !(refusal && refusal.stack.instances.length)) {
     st = null;
-    title.replaceChildren(h('h1', {}, name), h('div', { class: 'refusal-box' }, 'The resolver refuses this stack: ', h('code', {}, got.message.trim())));
+    title.replaceChildren(h('h1', {}, heading), h('div', { class: 'refusal-box' }, 'The resolver refuses this stack: ', h('code', {}, got.message.trim())));
     tools.replaceChildren();
     svg.replaceChildren();
     return;
   }
   const s = got.kind === 'stack' ? got.stack : refusal!.stack;
-  title.replaceChildren(h('h1', {}, name),
-    h('p', {}, `Components: core${s.components.length ? ', ' + s.components.join(', ') : ''} · ${s.instances.length} instances`),
-    ...(refusal ? [h('div', { class: 'refusal-box' }, h('strong', {}, `Refused (${refusal.kind}). `), h('code', {}, refusal.message), h('p', { class: 'muted' }, 'Drawn from the rows the resolver resolved before it refused; what it refused is marked in red.'))] : []));
+  const left = refusal?.component ? `The ${refusal.addon ? 'add-on' : 'component'} ${refusal.component} was left out: the drawing is the stack without it, and its card says why and how to fix it.`
+    : 'Drawn from the rows the resolver resolved before it refused; what it refused is marked in red.';
+  title.replaceChildren(h('h1', {}, heading), componentsLine(s),
+    ...(refusal ? [h('div', { class: 'refusal-box' }, h('strong', {}, `Refused (${refusal.kind}). `), h('code', {}, refusal.message), h('p', { class: 'muted' }, left))] : []));
   const targets = refusal ? [] : await source.targets(name);
   st = { name, stack: s, graph: buildGraph(s), view: { cards: [], links: [] }, expanded: new Set(), focus: null, sources: null,
          targets, mode: 'stack', deploy: null, refusal };
@@ -196,21 +195,42 @@ async function show(name: string) {
   if (want && targets.includes(want)) await setMode(want); else await draw();
 }
 
-(async () => {
-  info = await source.info();
+/** The stack page of one composition. Under viz.sh the server resolves it (and says what to run); on the static
+ *  pages a root stack's snapshot is read, and its commands come from start.json. */
+async function stackPage(comp: Composition) {
+  mountStackPage();
+  const home = location.pathname;
+  nav.replaceChildren(h('a', { href: home }, 'Start page'),
+    ...(info && !info.live ? [h('a', { href: editUrl(comp) }, 'Edit composition')] : []));
+  let model: StartModel | null = null;
+  try { model = await source.start(); } catch { model = null; }
+  const heading = compositionTitle(comp, model ? sharedNames(model) : undefined);
+  document.title = `${heading} · Stack Visualizer`;
   if (info?.live) {
     live = startLive(info.live, { redraw: () => (st ? draw() : Promise.resolve()), selectCard: id => { if (st) ctx().selectCard(id); },
       refresh: async () => (await source.info())?.live ?? null });
     legend.after(live.el);
   }
-  const names = await source.list();
-  tabs.replaceChildren(...names.map(n => {
-    const b = h('button', { 'data-stack': n }, n);
-    b.onclick = () => show(n);
-    return b;
-  }));
-  const q = new URLSearchParams(location.search), want = q.get('stack'), sel = q.get('select');
-  if (names.length) await show(want && names.includes(want) ? want : names[0]);
-  const cur = st as State | null;                             // show() set it; TS cannot see through the await
+  if (!info) {                                                // a static page: the root stack's snapshot
+    const root = model?.roots.find(r => r.name === comp.base);
+    await show(comp.base, comp.base, root && root.command ? { stack: root.command, viz: root.vizCommand } : null);
+    return;
+  }
+  let opened;
+  try { opened = await source.open(comp); } catch (e) {
+    title.replaceChildren(h('h1', {}, heading), h('div', { class: 'refusal-box' }, 'This composition cannot be opened: ', h('code', {}, (e as Error).message)),
+      h('p', {}, 'Choose again on the ', h('a', { href: home }, 'start page'), '.'));
+    return;
+  }
+  await show(opened.id, heading, { stack: opened.stackCommand, viz: opened.vizCommand }, info.live ? undefined : { source, info, comp });
+}
+
+(async () => {
+  info = await source.info();
+  const q = new URLSearchParams(location.search), comp = decodeComposition(q);
+  if (!comp && info?.live && !q.has('edit')) { location.replace('?stack=local'); return; }   // live shows the stack that runs
+  if (!comp || q.has('edit')) { await startPage(app, source, info, comp); return; }
+  await stackPage(comp);
+  const sel = q.get('select'), cur = st as State | null;     // show() set it; TS cannot see through the await
   if (sel && cur) ctx().selectCard(cardIdOf(cur.view, sel));  // ?select=RDB opens on that instance or directory
 })();

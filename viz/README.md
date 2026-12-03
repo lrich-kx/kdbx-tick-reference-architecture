@@ -94,13 +94,69 @@ derives, is fed like any table (only the `<table>Raw` to `<table>` convention is
 ## Seeing your own stack
 
 ```bash
-viz/viz.sh -c intraday-writedown [-x <addon-dir>[,...]] [-scale N] [-port 5180] [-e envfile] [-o outdir]
+viz/viz.sh [-c <components>] [-x <addon-dir>[,...]] [-m N] [-f <stack file>] [-r [name=]<dir>]... [-port 5180] [-e envfile] [-o outdir]
 ```
 
-Resolves the stack you name (stack.sh's flags; `-c ''` is core alone) and serves the app with it at
-http://localhost:5180/, building `viz/dist` first when it is missing and npm is on PATH. The stack appears as `local`,
-and the Components box re-resolves it when you tick a component; add-ons given with `-x` stay attached. Apart from that first
-build (`viz/node_modules`, `viz/dist`), it writes only under its output directory, starts no stack process, opens no handle to any instance, and listens on 127.0.0.1 only.
+Serves the app at http://localhost:5180/, building `viz/dist` first when it is missing and npm is on PATH. With no
+stack flag it opens on the start page. `-c`, `-x`, `-m` (also `-scale`) and `-f` are stack.sh's: they name a stack,
+which appears as `local` and is the page viz.sh prints (`?stack=local`); `-c ''` is core alone, and `-f` reads a
+stack file as `stack.sh -f` does, with `-c`, `-x` and `-m` beside it each replacing its line. Apart from that first
+build (`viz/node_modules`, `viz/dist`), it writes only under its output directory and the per-user config directory,
+starts no stack process and opens no handle to any instance.
+
+### Start page
+
+![The start page, composing iw with an add-on](docs/start.png)
+
+The start page lists what a stack can be made of:
+
+- **Root stacks**, from the snapshots the catalog step commits (`stacks/<stack>/stack.json` or `refusal.json`): their
+  components, instance count, what they expose, and whether the resolver refuses them and why.
+- **Components** of the repository: name and purpose, read from each `CARD.md`.
+- **Add-on repositories**: local directories you register, each searched for `component.q` (hidden directories,
+  `node_modules` and `_`-prefixed directories are skipped; an add-on found in several directories, such as a
+  worktree's copy, is listed once). An add-on shows its directory's name, its repository, its directory and the
+  purpose line of its `CARD.md` or `README.md`. Listing reads text and loads no `component.q`.
+- **Stack files**: those saved to the config directory, and any `<name>.stack.env` at the top of a registered
+  repository.
+
+Pick a base (a root stack, `local`, or a stack file), tick components and add-ons, set the scale, and **Open in a new
+tab**. The composition gets its own URL, which names an add-on by repository and name, never by path:
+
+```
+?stack=iw&c=query-api&x=acme:probe&scale=2
+?file=mine&x=acme:probe
+```
+
+Reloading the URL resolves it again, so it stays current with the sources. The stack page links back to the start
+page, and **Edit composition** returns there with the same ticks set. What the resolver makes of an add-on shows when
+the composition opens: one it refuses (another core major, a stale `needs.q`) is the red card described above, with
+the reason and the fix. Opening a composition with an add-on runs its `component.q` in the resolver, the trust
+`stack.sh -x` asks for.
+
+Register a repository on the page, or with `viz.sh -r <dir>` (`-r name=<dir>` to choose its name). It is a local
+directory: nothing is cloned or fetched. Names are unique, a repository whose directory has gone is shown as missing
+until you remove it, and removing one leaves its directory alone. The list is kept in `viz.json` in the per-user
+config directory: `$KDBX_STACKS_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/kdbx-stacks`.
+
+### Commands and Save
+
+Under a stack page's title are the command that starts the stack on screen (`core/scripts/stack.sh up ...`) and the
+one that draws it (`viz/viz.sh ...`), each with a copy button; a root stack's other scale settings lead its command
+(`VECTOR_HDB_COUNT=2 core/scripts/stack.sh up ...`). **Save as a stack file** writes the composition as
+`<name>.stack.env` in the config directory (ADDONS.md, Stack files): its components, the add-ons' directories and
+the scale, plus the base stack file's own settings. The name may not hold `/` or `..`, an existing file is replaced
+only after you confirm, and a composition the resolver refuses is not saved. The saved file appears on the start
+page and starts with `core/scripts/stack.sh up -f <file>`.
+
+### What the server accepts
+
+It listens on 127.0.0.1 and refuses a request whose Host is not loopback. Files are served to GET only, from the
+built app and the output directory; no file of a repository is served (sources reach the page through
+`sources.json`). Registering, removing and saving are POSTs of JSON taken only with the page's own loopback Origin,
+and resolving a composition is refused to another site's page. A registered path must be an existing directory.
+Every name is checked before it reaches a command line or a file path, and paths reach a shell only through the
+environment.
 
 ## Live
 
@@ -114,8 +170,8 @@ viz/viz.sh --live -c intraday-writedown -e my.env [-runner bash|compose|systemd|
 the stack was started with. Beside the page server it starts the bridge (`scripts/bridge.q`), a q process that is not
 a role and runs nothing in the stack, on `127.0.0.1:<live-port>` (the page's port plus one by default). The bridge
 reads, once a second, each instance's `/health`, `/ready` and `/metrics`, and every five seconds the runner's own
-report, and pushes both to the page over a websocket. In live mode the Components box is hidden and `/api/resolve`
-answers 409: the page shows the stack that runs, not one you compose.
+report, and pushes both to the page over a websocket. In live mode the start page does not compose and `/api/open`
+answers 409 for anything but the stack that runs: the page shows that stack, not one you compose.
 
 | Runner | Stack drawn | Unit report read | Instances reached at |
 |---|---|---|---|
@@ -165,10 +221,13 @@ counter, so its card has no message rate and its edges do not pulse.
 
 ## In the documentation site
 
-Each root stack has a page in the site: `viz/index.html?stack=<stack>`, opened from CATALOG.md's stack table and from
-each card (`stacks/<stack>.md`). The page reads the snapshot the catalog step commits, `stacks/<stack>/stack.json` (or
-`refusal.json` for a stack the resolver refuses, which the page draws as a refusal), and `core/scripts/catalog.sh -check`
-fails when one is stale. `scripts/gen-docs-symlinks.sh` puts the built app and the snapshots in `docs/viz/`, building
+The site carries the start page read-only at `viz/index.html` (the root stacks and the repository's components; it
+has no add-on repositories, no ticks and no Save) and a page per root stack, `viz/index.html?stack=<stack>`, opened
+from the start page, from CATALOG.md's stack table and from each card (`stacks/<stack>.md`). They read what the
+catalog step commits: `stacks/<stack>/stack.json` (or `refusal.json` for a stack the resolver refuses, which the page
+draws as a refusal), `stacks/<stack>/schemas.json` (the tables the simulation moves, for a stack that resolves) and
+`stacks/start.json` (the start page's model, `scripts/start.q -static 1`). `core/scripts/catalog.sh -check` fails
+when any of them is stale. `scripts/gen-docs-symlinks.sh` puts the built app and these files in `docs/viz/`, building
 `viz/dist` with `npm --prefix viz run build` when npm is on PATH and dist is missing or older than `viz/src` (the Pages
 job builds it in a Node image first). The snapshots carry no `sources.json` and no `deploy/`, so there the code panel and
 the deployment tabs report that they have nothing to show; `viz.sh` and `resolve-stacks.sh` give the full views.
@@ -180,5 +239,6 @@ npm --prefix viz test                           # the model, view, deployment an
 q viz/scripts/sources-test.q                    # the sources bundle, on iw
 q viz/scripts/schemas-test.q                    # the schema bundle, on core, iw and dm
 q viz/scripts/live-test.q                       # the bridge's rules: targets, TLS, states, the five unit reports (fixtures in test/fixtures/live)
-viz/scripts/viz-sh-test.sh [port]               # viz.sh end to end, --live and the bridge's refusals included
+viz/scripts/viz-sh-test.sh [port]               # viz.sh end to end: the start model, compositions, repositories, Save, --live and the bridge's refusals
+viz/scripts/catalog-test.sh                     # catalog.sh -check names a stale schemas.json or start.json (on a private copy)
 ```
