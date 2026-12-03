@@ -20,18 +20,19 @@
   --write: #e8b100;          /* KX Dark Yellow */
   --refused: #dc1e40;        /* KX Red */
   --replace: #5239f7;        /* KX Purple */
+  --addon-edge: #101820;     /* an add-on tag's outline: KX Black, KX Yellow on a dark card */
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #181c1f; --paper: #181c1f; --ink: #ffffff; --muted: #9fa3a6; --line: #343a3f;
-    --head: #101820; --row: #24292d; --card: #343a3f; --card-edge: #6c7e8b; --yellow-tint: #3d3410; --pull: #4d7dff; --replace: #8572ff;
+    --head: #101820; --row: #24292d; --card: #343a3f; --card-edge: #6c7e8b; --yellow-tint: #3d3410; --pull: #4d7dff; --replace: #8572ff; --addon-edge: #ffc300;
   }
 }
 :root[data-theme="dark"] {
   --bg: #181c1f; --paper: #181c1f; --ink: #ffffff; --muted: #9fa3a6; --line: #343a3f;
-  --head: #101820; --row: #24292d; --card: #343a3f; --card-edge: #6c7e8b; --yellow-tint: #3d3410; --pull: #4d7dff; --replace: #8572ff;
+  --head: #101820; --row: #24292d; --card: #343a3f; --card-edge: #6c7e8b; --yellow-tint: #3d3410; --pull: #4d7dff; --replace: #8572ff; --addon-edge: #ffc300;
 }
 
 * { box-sizing: border-box; }
@@ -204,13 +205,13 @@ ol.source li.def { background: var(--yellow-tint); }
 .live-event-eod-failed span { color: var(--refused); font-weight: 700; }
 
 /* add-ons (components attached from outside the repository) and a refused component */
-.prov-addon rect { fill: var(--head); stroke: var(--head); }
+.prov-addon rect { fill: var(--head); stroke: var(--addon-edge); }
 .prov-addon text { fill: var(--yellow); }
 .prov-addon.prov-replaced rect { fill: var(--head); stroke: var(--replace); stroke-width: 1.5; }
 .prov-addon.prov-replaced text { fill: var(--mixed); }
 .prov-addon.prov-extended rect { fill: none; stroke: var(--ink); stroke-dasharray: 3 2; }
 .prov-addon.prov-extended text { fill: var(--ink); }
-.chip-addon { background: var(--head); border-color: var(--head); color: var(--yellow); border-radius: 2px; }
+.chip-addon { background: var(--head); border-color: var(--addon-edge); color: var(--yellow); border-radius: 2px; }
 .prov-list li.from-addon { margin: 2px 0; }
 .addon-dir { font: 11px var(--mono); color: var(--muted); word-break: break-all; margin: 0; }
 .refused-body { fill: var(--card); stroke: var(--refused); stroke-width: 3; }
