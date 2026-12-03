@@ -38,6 +38,28 @@ abs() { case $1 in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac
 sq() { case $1 in ''|*[!A-Za-z0-9_./,:=@%+-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;; *) printf '%s' "$1" ;; esac; }   # a word, quoted for a shell when it must be
 join() { local a=$1 b=$2 o="" i; for i in ${a//,/ } ${b//,/ }; do case ",$o," in *",$i,"*) ;; *) o="$o${o:+,}$i" ;; esac; done; printf '%s' "$o"; }   # two comma lists, each item once
 
+# render_deploy DST TOKEN COMPONENTS EXTRA SCALE — resolve the stack for each target's host mode and render it, into
+# DST/deploy/<target>/ (stack.json, units.json) and DST/deploy/index.json; then clear DST/deploy-pending. Nothing is
+# written if the stack was opened again meanwhile (deploy-pending holds another token, or DST was replaced).
+render_deploy() {
+  local dst=$1 token=$2 comps=$3 extra=$4 scale=$5 w="$1/.deploy-work" targets="" tm t r
+  rm -rf "$w"; mkdir -p "$w" || return 1
+  for tm in compose:service helm:service systemd:local supervisord:local; do
+    t=${tm%%:*}; r="$w/.render-$t"; mkdir -p "$r/resolved" "$r/rendered"
+    if "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$r/resolved" -components "$comps" -hostMode "${tm##*:}" \
+         ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null > /dev/null 2>&1 &&
+       "$Q" "$RA_HOME/core/scripts/render.q" -in "$r/resolved" -target "$t" -out "$r/rendered" < /dev/null > /dev/null 2>&1 &&
+       [ -f "$r/rendered/units.json" ]; then
+      mkdir -p "$w/$t"; cp "$r/resolved/stack.json" "$r/rendered/units.json" "$w/$t/"
+      targets="$targets${targets:+,}\"$t\""
+    fi
+    rm -rf "$r"
+  done
+  printf '[%s]\n' "$targets" > "$w/index.json"
+  [ "$(cat "$dst/deploy-pending" 2>/dev/null)" = "$token" ] || { rm -rf "$w"; return 0; }
+  rm -rf "$dst/deploy"; mv "$w" "$dst/deploy" && rm -f "$dst/deploy-pending"
+}
+
 # resolve_into ID COMPONENTS EXTRA SCALE FILE HOW KNOBS — resolve one stack into OUT/stacks/ID/, replaced whole: stack.json
 # with sources.json and schemas.json, or refused.txt (and refusal.json when the resolver wrote one). FILE is a stack
 # file, whose settings are sourced; with HOW=add its components, add-on directories and scale stand and COMPONENTS and
@@ -68,25 +90,17 @@ resolve_into() (
     rm -f "$work/stack.tsv" "$work/stack.env" "$work/stack.modules" "$work/refusal.json"
     "$Q" "$VIZ/scripts/sources.q" -in "$work" -out "$work/sources.json" < /dev/null > /dev/null 2>&1 || rm -f "$work/sources.json"
     "$Q" "$VIZ/scripts/schemas.q" -in "$work" -out "$work/schemas.json" < /dev/null > /dev/null 2>&1 || rm -f "$work/schemas.json"
-    # the deployment views, as render-stacks.sh gives the root stacks: resolved for each target's host mode, then rendered
-    targets=""
-    for tm in compose:service helm:service systemd:local supervisord:local; do
-      t=${tm%%:*}; r="$work/.render-$t"; mkdir -p "$r/resolved" "$r/rendered"
-      if "$Q" "$RA_HOME/core/scripts/resolve.q" -out "$r/resolved" -components "$comps" -hostMode "${tm##*:}" \
-           ${scale:+-scale "$scale"} ${extra:+-extra "$extra"} < /dev/null > /dev/null 2>&1 &&
-         "$Q" "$RA_HOME/core/scripts/render.q" -in "$r/resolved" -target "$t" -out "$r/rendered" < /dev/null > /dev/null 2>&1 &&
-         [ -f "$r/rendered/units.json" ]; then
-        mkdir -p "$work/deploy/$t"; cp "$r/resolved/stack.json" "$r/rendered/units.json" "$work/deploy/$t/"
-        targets="$targets${targets:+,}\"$t\""
-      fi
-      rm -rf "$r"
-    done
-    [ -n "$targets" ] && printf '[%s]\n' "$targets" > "$work/deploy/index.json"
   else
     rm -f "$work/stack.json" "$work/stack.tsv" "$work/stack.env" "$work/stack.modules"
     printf '%s\n' "$msg" > "$work/refused.txt"
   fi
   rm -rf "$dst"; mv "$work" "$dst"
+  # the deployment views, as render-stacks.sh gives the root stacks, in the background: the stack view is drawn first and
+  # the page shows the tabs as rendering while deploy-pending holds this run's token (live mode renders its own target)
+  if [ $rc = 0 ] && ! { [ "$id" = local ] && [ -n "${live-}" ]; }; then
+    token="$$-$RANDOM"; printf '%s\n' "$token" > "$dst/deploy-pending"
+    ( render_deploy "$dst" "$token" "$comps" "$extra" "$scale" ) < /dev/null > /dev/null 2>&1 &
+  fi
   # the commands: the stack file alone when nothing was put beside it, else every flag (each replaces the file's line)
   args=""
   [ -n "$file" ] && args=" -f $(sq "$file")"

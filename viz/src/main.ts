@@ -44,6 +44,7 @@ const mountStackPage = () => app.replaceChildren(h('header', {}, h('div', { clas
 interface State {
   name: string; stack: StackJson; graph: Graph; view: View; expanded: Set<string>; focus: string | null; sources: Sources | null;
   targets: string[]; mode: string;                     // 'stack', or a deployment target
+  pending: boolean;                                    // viz.sh is still rendering the deployment views
   deploy: { stack: StackJson; units: Units } | null;   // the target's own resolve and render
   refusal: Refusal | null;
 }
@@ -142,13 +143,18 @@ function drawTools(s: State) {
     (all as HTMLButtonElement).textContent = allOpen ? 'Expand all scaled roles' : 'Collapse all scaled roles';
     draw();
   };
-  const views = s.targets.length ? h('div', { class: 'view-switch', role: 'group', 'aria-label': 'View' },
+  tools.replaceChildren(viewSwitch(s), sel, all);
+}
+
+/** The Stack tab and one per deployment target; while viz.sh still renders them, a status in their place. */
+function viewSwitch(s: State): HTMLElement | '' {
+  return s.targets.length || s.pending ? h('div', { class: 'view-switch', role: 'group', 'aria-label': 'View' },
     ...['stack', ...s.targets].map(m => {
       const b = h('button', { type: 'button', 'data-mode': m, class: m === s.mode ? 'active' : '' }, m === 'stack' ? 'Stack' : m);
       b.onclick = () => setMode(m);
       return b;
-    })) : '';
-  tools.replaceChildren(views, sel, all);
+    }),
+    ...(s.pending ? [h('span', { class: 'view-pending', role: 'status' }, 'Deployment views rendering…')] : [])) : '';
 }
 
 /** A stack's components for the title line, an add-on marked as one (with its directory on hover). */
@@ -183,9 +189,11 @@ async function show(name: string, heading: string, cmds: Commands | null, save?:
   title.replaceChildren(h('h1', {}, heading), componentsLine(s),
     ...(refusal ? [h('div', { class: 'refusal-box' }, h('strong', {}, `Refused (${refusal.kind}). `), h('code', {}, refusal.message), h('p', { class: 'muted' }, left))] : []));
   const targets = refusal ? [] : await source.targets(name);
+  const pending = !refusal && !targets.length && await source.pending(name);
   st = { name, stack: s, graph: buildGraph(s), view: { cards: [], links: [] }, expanded: new Set(), focus: null, sources: null,
-         targets, mode: 'stack', deploy: null, refusal };
+         targets, mode: 'stack', deploy: null, refusal, pending };
   const mine = st;
+  if (pending) awaitTargets(mine);
   source.sources(name).then(x => {          // a card opened before they came lists its files again, in load order
     mine.sources = x;
     if (st === mine && shownCard) ctx().selectCard(shownCard);
@@ -193,6 +201,23 @@ async function show(name: string, heading: string, cmds: Commands | null, save?:
   drawTools(st);
   const want = new URLSearchParams(location.search).get('view');
   if (want && targets.includes(want)) await setMode(want); else await draw();
+}
+
+/** viz.sh renders the deployment views after the stack view: ask again each second until they are there (or it gave
+ *  up), then show their tabs, opening the one ?view= names. */
+async function awaitTargets(s: State) {
+  for (let i = 0; i < 180 && st === s; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    if (st !== s) return;
+    const t = await source.targets(s.name);
+    if (t.length || !(await source.pending(s.name))) {
+      s.targets = t; s.pending = false;
+      tools.querySelector('.view-switch')?.replaceWith(viewSwitch(s) || '');   // only the tabs: the rest of the bar stays
+      const want = new URLSearchParams(location.search).get('view');
+      if (want && t.includes(want) && s.mode === 'stack') await setMode(want);
+      return;
+    }
+  }
 }
 
 /** The stack page of one composition. Under viz.sh the server resolves it (and says what to run); on the static
@@ -217,7 +242,7 @@ async function stackPage(comp: Composition) {
     return;
   }
   let opened;
-  opening(heading, 'Resolving the stack and rendering its deployment views…');
+  opening(heading, 'Resolving the stack…');
   try { opened = await source.open(comp); } catch (e) {
     document.body.classList.remove('opening');
     title.replaceChildren(h('h1', {}, heading), h('div', { class: 'refusal-box' }, 'This composition cannot be opened: ', h('code', {}, (e as Error).message)),

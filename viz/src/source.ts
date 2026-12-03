@@ -42,6 +42,8 @@ export interface Source {
   load(name: string): Promise<Loaded>;
   sources(name: string): Promise<Sources | null>;
   targets(name: string): Promise<string[]>;
+  /** viz.sh only: whether the deployment views are still rendering (it draws the stack view first). */
+  pending(name: string): Promise<boolean>;
   deployment(name: string, target: string): Promise<{ stack: StackJson; units: Units } | null>;
   info(): Promise<Info | null>;
   /** The start page's model: viz.sh's, else the site's start.json, else null. */
@@ -80,6 +82,10 @@ export const pickSource = (base = 'stacks'): Source => {
       return { kind: 'refused', name, message: refusal?.message ?? (t && t.ok ? await t.text() : `no stack named ${name}`), refusal };
     },
     async targets(name) { return (await json<string[]>(`${base}/${encodeURIComponent(name)}/deploy/index.json`)) ?? []; },
+    async pending(name) {
+      const r = await fetch(`${base}/${encodeURIComponent(name)}/deploy-pending`, { cache: 'no-store' }).catch(() => null);
+      return !!r && r.ok;
+    },
     async deployment(name, target) {
       const d = `${base}/${encodeURIComponent(name)}/deploy/${encodeURIComponent(target)}`;
       const [stack, units] = await Promise.all([json<StackJson>(`${d}/stack.json`), json<Units>(`${d}/units.json`)]);
