@@ -1,0 +1,48 @@
+# HELP kdbx_tick_up 1 while this process is serving.
+# TYPE kdbx_tick_up gauge
+kdbx_tick_up{proc="HDB"} 1
+# HELP kdbx_tick_uptime_seconds Seconds since process start.
+# TYPE kdbx_tick_uptime_seconds gauge
+kdbx_tick_uptime_seconds{proc="HDB"} 330
+# HELP kdbx_tick_start_time_seconds Process start time, unix epoch seconds.
+# TYPE kdbx_tick_start_time_seconds gauge
+kdbx_tick_start_time_seconds{proc="HDB"} 1796306316
+# HELP kdbx_tick_q_heap_bytes q heap size (.Q.w`heap).
+# TYPE kdbx_tick_q_heap_bytes gauge
+kdbx_tick_q_heap_bytes{proc="HDB"} 67108864
+# HELP kdbx_tick_q_used_bytes Bytes q reports as in use (.Q.w`used).
+# TYPE kdbx_tick_q_used_bytes gauge
+kdbx_tick_q_used_bytes{proc="HDB"} 771888
+# HELP kdbx_tick_q_peak_bytes Peak heap since start (.Q.w`peak).
+# TYPE kdbx_tick_q_peak_bytes gauge
+kdbx_tick_q_peak_bytes{proc="HDB"} 67108864
+# HELP kdbx_tick_q_wmax_bytes Heap limit from -w, 0 if unset (.Q.w`wmax).
+# TYPE kdbx_tick_q_wmax_bytes gauge
+kdbx_tick_q_wmax_bytes{proc="HDB"} 0
+# HELP kdbx_tick_q_mmap_bytes Bytes currently memory-mapped (.Q.w`mmap).
+# TYPE kdbx_tick_q_mmap_bytes gauge
+kdbx_tick_q_mmap_bytes{proc="HDB"} 0
+# HELP kdbx_tick_q_syms Interned symbol count (.Q.w`syms).
+# TYPE kdbx_tick_q_syms gauge
+kdbx_tick_q_syms{proc="HDB"} 1831
+# HELP kdbx_tick_q_syms_bytes Bytes held by the symbol table (.Q.w`symw).
+# TYPE kdbx_tick_q_syms_bytes gauge
+kdbx_tick_q_syms_bytes{proc="HDB"} 98723
+# HELP kdbx_tick_q_handles Open IPC/file handles (count .z.W).
+# TYPE kdbx_tick_q_handles gauge
+kdbx_tick_q_handles{proc="HDB"} 2
+# HELP kdbx_tick_timer_funcs Functions registered in .timer.funcs.
+# TYPE kdbx_tick_timer_funcs gauge
+kdbx_tick_timer_funcs{proc="HDB"} 4
+# HELP kdbx_tick_timer_interval_ms Timer period from \\t, 0 if the timer is off.
+# TYPE kdbx_tick_timer_interval_ms gauge
+kdbx_tick_timer_interval_ms{proc="HDB"} 5000
+# HELP kdbx_tick_build_info Always 1; carries version labels.
+# TYPE kdbx_tick_build_info gauge
+kdbx_tick_build_info{proc="HDB",qversion="5",qrelease="2026.10.23"} 1
+# HELP kdbx_tick_hdb_partitions Date partitions loaded (count .Q.pv); 0 for a non-partitioned/empty HDB.
+# TYPE kdbx_tick_hdb_partitions gauge
+kdbx_tick_hdb_partitions{proc="HDB"} 0
+# HELP kdbx_tick_hdb_registered 1 while registered with the TP (-tpPort) for end-of-day reloads.
+# TYPE kdbx_tick_hdb_registered gauge
+kdbx_tick_hdb_registered{proc="HDB"} 1

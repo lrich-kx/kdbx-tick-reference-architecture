@@ -246,7 +246,7 @@ Counts from `q tests/unit/run-unit.q -q` on 2026-11-17 (37 suites, 2232 assertio
 | --- | --- | --- |
 | `tests/unit/catalog-test.q` | `core/utils/catalog.q`: validate and every rejection, staging/persisted/allowed/addTier/checkSchemas, validators | 51 |
 | `tests/unit/catalog-gen-test.q` | `core/utils/catalog-gen.q` CLI: generated catalog, staging detection, validates, usage/missing-dir/no-table exits, the one-table `flip enlist` form (G1 fixed) and its 0/1/2-table and table-plus-staging boundaries | 32 |
-| `tests/unit/gw-dispatch-test.q` | `core/src/gw.q` target dispatch (GW-local vs routed), the entry-point registry, the marker, synchronous `.kxgw.queryThen` and chains, replaceable `.kxgw.dispatchThen` | 46 |
+| `tests/unit/gw-dispatch-test.q` | `core/src/gw.q` target dispatch (GW-local vs routed), the entry-point registry, the marker, synchronous `.kxgw.queryThen` and chains, replaceable `.kxgw.dispatchThen`, the `gw_queries_total` counter | 61 |
 | `tests/unit/gw-reconnect-test.q` | `core/src/gw.q` tier reconnect: the `GW_RECONNECT_MS` cadence (N4) | 28 |
 | `tests/unit/hooks-timer-test.q` | `core/utils/hooks.q`, `core/utils/timer.q`: ordering, protected evaluation, logging fallbacks | 14 |
 | `tests/unit/main-test.q` (+ `fixtures/main-cases.q`) | `core/utils/main.q`: paths, extension resolution/loading, `.main.loadDir`, core version, bootstrap results | 46 |
@@ -256,7 +256,7 @@ Counts from `q tests/unit/run-unit.q -q` on 2026-11-17 (37 suites, 2232 assertio
 | `tests/unit/rdb-partition-fill-test.q` | `core/src/rdb.q` `.rdb.fillPartitions` and `.rdb.i.eodTables` against a scratch root written by three writers: stubs, strays, idempotence, the filled root mounted and queried | 24 |
 | `tests/unit/rest-test.q` | `core/utils/rest.q`: requireDate, the 500->400 rewrite and its pass-throughs | 121 |
 | `tests/unit/tls-test.q` | `core/utils/tls.q`: `.tls.dial` plaintext/TLS/pinned, `.cli.host*` | 23 |
-| `tests/unit/tp-bootdate-test.q` | `core/src/tick.q` `.u.bootDate` (the pure rule) and the real `.u.tick` booted on seeded scratch tplog dirs: first start, same day, after midnight, after one and two forced EODs (N1), stray files, EOD then reboot, `-noPersist` | 30 |
+| `tests/unit/tp-bootdate-test.q` | `core/src/tick.q` `.u.bootDate` (the pure rule) and the real `.u.tick` booted on seeded scratch tplog dirs: first start, same day, after midnight, after one and two forced EODs (N1), stray files, EOD then reboot, `-noPersist`, the `tp_day` gauge | 35 |
 | `tests/unit/tp-reconnect-test.q` | the `TP_RECONNECT_MS` fast cadence of `rdb.q` and `rte.q`: parsing, arm/restore, periods left alone, the reconnect timer entry, the two namespaces independent | 22 |
 | `components/batch-ingest/tests/unit/batch-helpers-test.q` | `src/batch.q` helpers by definition: delimiter, type string, cell parsers, epoch detection/lock, nullFor, colMap (a missing source column named with the data's columns, B1 fixed), quote merging | 63 |
 | `components/batch-ingest/tests/unit/cellparsers-test.q` | `utils/cellparsers.q` | 16 |

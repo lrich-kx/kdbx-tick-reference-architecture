@@ -2,6 +2,12 @@
 # viz/scripts/viz-sh-test.sh [PORT] — viz.sh end to end: serves, resolves, re-resolves, refuses. Needs q and curl, and a built
 # viz/dist (viz.sh builds it when npm is on PATH). Starts one server (and a second for the -x case) on PORT and PORT+1,
 # writes under a temporary directory, and kills only the servers it started.
+#
+# Then --live, on PORT+2 (the page) and PORT+3 (the bridge), against no stack: two stand-in q processes on PORT+10 and
+# PORT+11 play an instance that serves /health, /ready and /metrics and one that serves none, and the other instances'
+# ports (PORT+12..17) have no listener. Checks who may open the bridge's socket, what it sends, that it sends nothing
+# without the token, and that it stops with the server. The socket checks need a node with WebSocket (22 or later)
+# and are skipped without one.
 set -u
 RA_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PORT=${1:-5180}; P2=$((PORT+1))
@@ -42,6 +48,91 @@ B=http://127.0.0.1:$P2
 c=$(get "$B/stacks/local/stack.json"); ok "core + probe resolves ($c)" $([ "$c" = 200 ] && [ "$(has PROBE)" = 1 ] && echo 1 || echo 0)
 c=$(get "$B/api/info.json"); ok "info lists the probe add-on, extra set" $([ "$(has '"probe"')" = 1 ] && [ "$(has 'fixtures/probe')" = 1 ] && echo 1 || echo 0)
 c=$(get "$B/api/resolve?components=probe"); ok "naming the -x add-on in components keeps it attached ($c)" $([ "$c" = 200 ] && [ "$(get "$B/stacks/local/stack.json" >/dev/null; has PROBE)" = 1 ] && echo 1 || echo 0)
+
+# ---- --live -----------------------------------------------------------------------------------------------------
+Q="${Q:-$HOME/.kx-modules/bin/q}"; [ -x "$Q" ] || Q=$(command -v q)
+P3=$((PORT+2)); PB=$((PORT+3)); I0=$((PORT+10))
+{ printf 'export %s\n' "PROCESS_LOG_DIR=$T/proclogs" "HDB_DIR=$T/hdb" "TPLOG_DIR=$T/tplogs" "IDB_DIR=$T/idb" METRICS_ENABLED=1 \
+    "TICK_PORT=$I0" "RDB_PORT=$((I0+1))" "HDB_PORT=$((I0+2))" "GW_PORT=$((I0+3))" "FH_PORT=$((I0+4))" "IDB_PORT=$((I0+5))" "RTE_PORT=$((I0+6))" "CHAINED_RDB_PORT=$((I0+7))"; } > "$T/live.env"
+# a stand-in for an instance with METRICS_ENABLED=1 (the TP's port), and one that answers HTTP with no such routes (the RDB's)
+cat > "$T/stub.q" <<'EOF'
+.z.ph:{[x] p:first "?" vs first x;
+  $[p~"health";.h.hn["200 OK";`txt;"ok\n"]; p~"ready";.h.hn["200 OK";`txt;"ready\n"];
+    p~"metrics";.h.hn["200 OK";`txt;"# TYPE kdbx_tick_up gauge\nkdbx_tick_up{proc=\"TP\"} 1\nkdbx_tick_tp_day{proc=\"TP\"} 20790\n"];
+    .h.hn["404 Not Found";`txt;"not found\n"]]};
+.z.pp:{[x] -2 "POST"; exit 3};            / the bridge only reads: a POST ends the stand-in, and the test sees it gone
+.z.pg:{[x] -2 "IPC"; exit 3}; .z.ps:{[x] -2 "IPC"; exit 3};
+EOF
+printf '.z.ph:{[x] .h.hn["404 Not Found";`txt;"not found\\n"]};\n' > "$T/plain.q"
+"$Q" "$T/stub.q" -p "127.0.0.1:$I0" < /dev/null > "$T/stub.log" 2>&1 & stub=$!; pids="$pids $stub"
+"$Q" "$T/plain.q" -p "127.0.0.1:$((I0+1))" < /dev/null > "$T/plain.log" 2>&1 & pids="$pids $!"
+"$RA_HOME/viz/viz.sh" --live -c intraday-writedown -e "$T/live.env" -port "$P3" -live-port "$PB" -o "$T/o3" > "$T/log3" 2>&1 & live=$!; pids="$pids $live"
+wait_up "$P3" || { echo "live server did not start"; cat "$T/log3"; exit 1; }
+B=http://127.0.0.1:$P3; W=http://127.0.0.1:$PB
+UP='-H Connection:\ Upgrade -H Upgrade:\ websocket -H Sec-WebSocket-Version:\ 13 -H Sec-WebSocket-Key:\ dGhlIHNhbXBsZSBub25jZQ=='
+upg() { eval curl -s -m 3 -o /dev/null -w '%{http_code}' $UP '"$@"'; }
+for _ in $(seq 1 20); do [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "$W/")" = 404 ] && break; sleep 0.5; done
+c=$(get "$B/api/info.json"); ok "live: info carries the bridge's port, a 32-hex token and the runner" $([ "$(python3 -c 'import json,sys,re;d=json.load(open(sys.argv[1]))["live"];print(d["port"]==int(sys.argv[2]) and bool(re.fullmatch("[0-9a-f]{32}",d["token"])) and d["runner"]=="bash")' "$T/body" "$PB")" = True ] && echo 1 || echo 0)
+tok=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["live"]["token"])' "$T/body")
+c=$(get "$B/api/resolve?components=query-scaling"); ok "live: re-resolving is refused ($c)" $([ "$c" = 409 ] && echo 1 || echo 0)
+c=$(get "$B/stacks/local/stack.json"); n=$(ninst "$T/body"); ok "live: the stack is drawn ($n instances)" $([ "$n" = 8 ] && echo 1 || echo 0)
+for u in /live/stack.env /stacks/../live/stack.env /stacks/local/stack.env /live/poll/poll.cfg /live/bridge.log; do
+  c=$(get "$B$u"); ok "live: $u is not served ($c)" $([ "$c" != 200 ] && echo 1 || echo 0); done
+ok "live: the token is not in the bridge's log or the server's" $(! grep -q "$tok" "$T/o3/live/bridge.log" "$T/log3" && echo 1 || echo 0)
+c=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "$W/"); ok "bridge: a GET is not served ($c)" $([ "$c" = 404 ] && echo 1 || echo 0)
+c=$(curl -s -m 3 -o /dev/null -w '%{http_code}' -X POST -d x "$W/"); ok "bridge: a POST is refused ($c)" $([ "$c" = 405 ] && echo 1 || echo 0)
+c=$(upg -H "Host: evil.example" "$W/"); ok "bridge: an upgrade with a foreign Host is refused ($c)" $([ "$c" = 403 ] && echo 1 || echo 0)
+c=$(upg -H "Host: 127.0.0.1.evil.example:$PB" "$W/"); ok "bridge: ... also a name that starts like the loopback ($c)" $([ "$c" = 403 ] && echo 1 || echo 0)
+c=$(upg -H "Origin: http://evil.example" "$W/"); ok "bridge: an upgrade from another site's page is refused ($c)" $([ "$c" = 403 ] && echo 1 || echo 0)
+c=$(upg -H "Origin: http://localhost:$((P3+50))" "$W/"); ok "bridge: ... also from another local port ($c)" $([ "$c" = 403 ] && echo 1 || echo 0)
+c=$(upg -H "Origin: http://localhost:$P3" "$W/"); ok "bridge: the page's own upgrade is accepted ($c)" $([ "$c" = 101 ] && echo 1 || echo 0)
+if command -v lsof > /dev/null; then
+  l=$(lsof -nP -iTCP:"$PB" -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $9}' | sort -u | tr '\n' ' ')
+  ok "bridge: it listens on the loopback only ($l)" $([ "$l" = "127.0.0.1:$PB " ] && echo 1 || echo 0)
+else echo "skip the bridge's listening address: no lsof"; fi
+if node -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' 2>/dev/null; then
+  cat > "$T/ws.mjs" <<'EOF'
+// node ws.mjs PORT FIRST-MESSAGE SECONDS -> one JSON line: what the socket received
+const [port, first, secs] = process.argv.slice(2);
+const got = [];
+const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
+let closed = false;
+ws.onopen = () => ws.send(first);
+ws.onmessage = e => got.push(JSON.parse(e.data));
+ws.onclose = () => { closed = true; };
+ws.onerror = () => {};
+setTimeout(() => {
+  const s = got.filter(m => m.type === 'sample').pop(), h = got.find(m => m.type === 'hello'), u = got.find(m => m.type === 'units');
+  console.log(JSON.stringify({ n: got.length, closed, hello: h ?? null, units: u ? { runner: u.runner, error: u.error, n: Object.keys(u.units).length } : null,
+    states: s ? Object.fromEntries(Object.entries(s.instances).map(([k, v]) => [k, v.state])) : null, tp: s ? s.instances.TP.metrics : null,
+    details: s ? Object.fromEntries(Object.entries(s.instances).map(([k, v]) => [k, v.detail])) : null }));
+  process.exit(0);
+}, Number(secs) * 1000);
+EOF
+  j() { python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(eval(sys.argv[2]))' "$T/ws.json" "$1" 2>/dev/null; }
+  node "$T/ws.mjs" "$PB" '{"token":"00000000000000000000000000000000"}' 3 > "$T/ws.json"
+  ok "bridge: a socket with a wrong token receives nothing and is closed" $([ "$(j 'd["n"]==0 and d["closed"]')" = True ] && echo 1 || echo 0)
+  node "$T/ws.mjs" "$PB" 'hello' 3 > "$T/ws.json"
+  ok "bridge: a socket that says anything else receives nothing and is closed" $([ "$(j 'd["n"]==0 and d["closed"]')" = True ] && echo 1 || echo 0)
+  node "$T/ws.mjs" "$PB" "{\"token\":\"$tok\"}" 5 > "$T/ws.json"
+  ok "bridge: with the token, hello names the runner and the 8 instances" $([ "$(j 'd["hello"]["runner"]=="bash" and len(d["hello"]["instances"])==8 and d["hello"]["tls"]==False and d["hello"]["prefix"]=="kdbx_tick_"')" = True ] && echo 1 || echo 0)
+  ok "bridge: an instance that serves /ready and /metrics is ready, with its exposition" $([ "$(j 'd["states"]["TP"]=="ready" and "kdbx_tick_tp_day" in d["tp"]')" = True ] && echo 1 || echo 0)
+  ok "bridge: an instance that answers without /health serves no metrics, and says so" $([ "$(j 'd["states"]["RDB"]=="nometrics" and "METRICS_ENABLED" in d["details"]["RDB"]')" = True ] && echo 1 || echo 0)
+  ok "bridge: an instance with no listener is dead" $([ "$(j 'all(d["states"][k]=="dead" for k in ("HDB","GW","FH","IDB","RTE","CHAINED_RDB"))')" = True ] && echo 1 || echo 0)
+  ok "bridge: the unit report says no stack is installed (stack.sh summary's own words)" $([ "$(j 'd["units"]["runner"]=="bash" and d["units"]["n"]==0 and "No stack installed" in d["units"]["error"]')" = True ] && echo 1 || echo 0)
+  ok "bridge: it only read: the stand-in instance saw no POST and no q IPC" $(kill -0 "$stub" 2>/dev/null && [ ! -s "$T/stub.log" ] && echo 1 || echo 0)
+  ok "bridge: nothing was created where the stack keeps its state" $([ ! -e "$T/proclogs" ] && [ ! -e "$T/hdb" ] && [ ! -e "$T/tplogs" ] && [ ! -e "$T/idb" ] && echo 1 || echo 0)
+else
+  echo "skip the bridge's socket checks: no node with WebSocket (22 or later) on PATH"
+fi
+kill "$live" 2>/dev/null
+gone=0; for _ in $(seq 1 16); do curl -s -m 1 -o /dev/null "$W/" || { gone=1; break; }; sleep 0.5; done
+ok "bridge: it stops when the server does" $gone
+c=$("$RA_HOME/viz/viz.sh" --live -runner nope -c '' -o "$T/o4" > "$T/log4" 2>&1; echo $?); ok "live: an unknown -runner is refused before anything starts ($c)" $([ "$c" = 1 ] && grep -q "runner" "$T/log4" && echo 1 || echo 0)
+c=$("$RA_HOME/viz/viz.sh" --live -runner compose -project 'a;b' -c '' -o "$T/o4" > "$T/log4" 2>&1; echo $?); ok "live: a -project that is not a name is refused ($c)" $([ "$c" = 1 ] && echo 1 || echo 0)
+c=$("$RA_HOME/viz/viz.sh" --live -runner kubernetes -prometheus 'http://x/$(id)' -c '' -o "$T/o4" > "$T/log4" 2>&1; echo $?); ok "live: a -prometheus with shell characters is refused ($c)" $([ "$c" = 1 ] && echo 1 || echo 0)
+cd "$RA_HOME" && git status --porcelain core components > "$T/git-after" 2>&1
+ok "the checkout's core and components are as they were" $(cmp -s "$T/git-before" "$T/git-after" && echo 1 || echo 0)
 
 echo "viz-sh-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

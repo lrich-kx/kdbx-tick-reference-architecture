@@ -96,6 +96,67 @@ http://localhost:5180/, building `viz/dist` first when it is missing and npm is 
 and the Components box re-resolves it when you tick a component; add-ons given with `-x` stay attached. Apart from that first
 build (`viz/node_modules`, `viz/dist`), it writes only under its output directory, starts no stack process, opens no handle to any instance, and listens on 127.0.0.1 only.
 
+## Live
+
+```bash
+core/scripts/stack.sh up -c intraday-writedown -e my.env        # METRICS_ENABLED=1 in my.env
+viz/viz.sh --live -c intraday-writedown -e my.env [-runner bash|compose|systemd|supervisord|kubernetes]
+           [-live-port P] [-project NAME] [-host H] [-namespace NS] [-prometheus URL|svc:<ns>/<service>:<port>]
+```
+
+`--live` draws a stack that is already running and keeps the drawing current. Give it the `-c`, `-x`, `-scale` and `-e`
+the stack was started with. Beside the page server it starts the bridge (`scripts/bridge.q`), a q process that is not
+a role and runs nothing in the stack, on `127.0.0.1:<live-port>` (the page's port plus one by default). The bridge
+reads, once a second, each instance's `/health`, `/ready` and `/metrics`, and every five seconds the runner's own
+report, and pushes both to the page over a websocket. In live mode the Components box is hidden and `/api/resolve`
+answers 409: the page shows the stack that runs, not one you compose.
+
+| Runner | Stack drawn | Unit report read | Instances reached at |
+|---|---|---|---|
+| `bash` (default) | the installed `$PROCESS_LOG_DIR/.stack/stack.json` | `stack.sh summary` | `127.0.0.1:<port>` |
+| `systemd` | resolved from `-c`, `deploy/systemd` | `systemctl show` of `<project>-*.service` | `-host` (127.0.0.1) |
+| `supervisord` | resolved from `-c`, `deploy/supervisord` | `supervisorctl status` | `-host` (127.0.0.1) |
+| `compose` | resolved from `-c` for service hosts | `docker compose -p <project> ps --all --format json` | the ports Compose publishes on this host |
+| `kubernetes` | resolved from `-c` for service hosts | `kubectl get pods -o json` in `-namespace` | Prometheus, named with `-prometheus` |
+
+What the page shows:
+
+- **Readiness per card**: `ready`, `starting` (health answers, ready does not yet), `busy` (it answered a moment ago
+  and now times out), `dead` (nothing listens), `no metrics` (it runs with `METRICS_ENABLED` off) or `unreachable`
+  with the reason (a TLS failure, a port Compose does not publish, a pod Prometheus does not scrape). A role with
+  several instances reads `2/3 ready · 1 dead`.
+- **Card rows** from `/metrics`: rows per table on the RDB, IDB and RTE (`rdb_rows`, `idb_rows`, `rte_rows`), int
+  partitions (`rdb_int_partitions`, `idb_int_partitions`), HDB partitions (`hdb_partitions`), the TP's messages and
+  rate (`tp_msgs_total` or `tp_msgs_logged_total`, whichever the TP's mode counts) and subscribers, the saving RDB
+  (`rdb_leader`), the gateway's queries and rate (`gw_queries_total`) and requests in flight, the query router's queue
+  depth and workers, and the FH and RTE link to the TP.
+- **Edges**: an edge out of the TP pulses at the sampled message rate (faster dashes for a higher rate, none at zero),
+  an edge into the gateway at the query rate, and an edge whose far end is dead is drawn broken.
+- **Unit status** in the deployment view: what the runner reports for each unit (`active`, `RUNNING`, `running`,
+  `exited`, a pod's phase and restarts), next to what the instance itself answers.
+- **Timeline**: events derived from successive samples, no hook in the stack. A state change; a restart
+  (`process_start_time_seconds` moves); end of day (`tp_day` moves); an intraday flush (`rdb_int_partitions` rises) and
+  a merge (it falls at end of day); an IDB reload (`idb_rows` rises as the RDB's fall); an HDB reload
+  (`hdb_partitions` rises or `hdb_last_refresh_time_seconds` moves); an election (`tp_leader_epoch` moves, `rdb_leader`
+  changes hands); a failed end of day (`eod_failures_total` rises).
+
+Security: the bridge listens on 127.0.0.1 only, answers no HTTP and no IPC, and refuses a websocket upgrade whose
+`Host` or `Origin` is not the loopback page (403). A socket must then present the token the page reads from its own
+origin's `/api/info.json` before anything is sent to it. It never sends a request that starts, stops or writes: GETs
+of the three endpoints and the five report commands above are all it runs, and it polls only while a page is
+connected. It exits when the page server does.
+
+TLS: with `TLS_MODE` 1 or 2 in the settings file the bridge GETs over https, verifying against `SSL_CA_CERT_FILE`
+with the name `TLS_HOST` (and not verifying when `SSL_VERIFY_SERVER=NO`). An instance it cannot connect to says why on
+its card (`unreachable: TLS: ...`).
+
+Limits. The bridge needs `curl`. A stack run with `METRICS_ENABLED` off shows readiness only, each card marked `no
+metrics`. Under Compose only published ports are reachable from the host (the gateway's, by default), so the other
+cards show their unit status and `unreachable: its port is not published to this host`. On Kubernetes the chart does
+not deploy Prometheus, so `-prometheus` must name one (a URL, or `svc:<ns>/<service>:<port>` read through `kubectl get
+--raw`); without it the cards show pod status only. A TP started with `-noPersist 1` serves neither message
+counter, so its card has no message rate and its edges do not pulse.
+
 ## In the documentation site
 
 Each root stack has a page in the site: `viz/index.html?stack=<stack>`, opened from CATALOG.md's stack table and from
@@ -112,5 +173,6 @@ the deployment tabs report that they have nothing to show; `viz.sh` and `resolve
 npm --prefix viz test                           # the model, view, deployment and simulation tests (after resolve-stacks.sh)
 q viz/scripts/sources-test.q                    # the sources bundle, on iw
 q viz/scripts/schemas-test.q                    # the schema bundle, on core, iw and dm
-viz/scripts/viz-sh-test.sh                      # viz.sh end to end
+q viz/scripts/live-test.q                       # the bridge's rules: targets, TLS, states, the five unit reports (fixtures in test/fixtures/live)
+viz/scripts/viz-sh-test.sh [port]               # viz.sh end to end, --live and the bridge's refusals included
 ```

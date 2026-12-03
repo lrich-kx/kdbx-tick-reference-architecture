@@ -1,0 +1,50 @@
+# HELP kdbx_tick_up 1 while this process is serving.
+# TYPE kdbx_tick_up gauge
+kdbx_tick_up{proc="IDB"} 1
+# HELP kdbx_tick_uptime_seconds Seconds since process start.
+# TYPE kdbx_tick_uptime_seconds gauge
+kdbx_tick_uptime_seconds{proc="IDB"} 329
+# HELP kdbx_tick_start_time_seconds Process start time, unix epoch seconds.
+# TYPE kdbx_tick_start_time_seconds gauge
+kdbx_tick_start_time_seconds{proc="IDB"} 1796306316
+# HELP kdbx_tick_q_heap_bytes q heap size (.Q.w`heap).
+# TYPE kdbx_tick_q_heap_bytes gauge
+kdbx_tick_q_heap_bytes{proc="IDB"} 67108864
+# HELP kdbx_tick_q_used_bytes Bytes q reports as in use (.Q.w`used).
+# TYPE kdbx_tick_q_used_bytes gauge
+kdbx_tick_q_used_bytes{proc="IDB"} 799376
+# HELP kdbx_tick_q_peak_bytes Peak heap since start (.Q.w`peak).
+# TYPE kdbx_tick_q_peak_bytes gauge
+kdbx_tick_q_peak_bytes{proc="IDB"} 67108864
+# HELP kdbx_tick_q_wmax_bytes Heap limit from -w, 0 if unset (.Q.w`wmax).
+# TYPE kdbx_tick_q_wmax_bytes gauge
+kdbx_tick_q_wmax_bytes{proc="IDB"} 0
+# HELP kdbx_tick_q_mmap_bytes Bytes currently memory-mapped (.Q.w`mmap).
+# TYPE kdbx_tick_q_mmap_bytes gauge
+kdbx_tick_q_mmap_bytes{proc="IDB"} 0
+# HELP kdbx_tick_q_syms Interned symbol count (.Q.w`syms).
+# TYPE kdbx_tick_q_syms gauge
+kdbx_tick_q_syms{proc="IDB"} 1805
+# HELP kdbx_tick_q_syms_bytes Bytes held by the symbol table (.Q.w`symw).
+# TYPE kdbx_tick_q_syms_bytes gauge
+kdbx_tick_q_syms_bytes{proc="IDB"} 99244
+# HELP kdbx_tick_q_handles Open IPC/file handles (count .z.W).
+# TYPE kdbx_tick_q_handles gauge
+kdbx_tick_q_handles{proc="IDB"} 1
+# HELP kdbx_tick_timer_funcs Functions registered in .timer.funcs.
+# TYPE kdbx_tick_timer_funcs gauge
+kdbx_tick_timer_funcs{proc="IDB"} 3
+# HELP kdbx_tick_timer_interval_ms Timer period from \\t, 0 if the timer is off.
+# TYPE kdbx_tick_timer_interval_ms gauge
+kdbx_tick_timer_interval_ms{proc="IDB"} 60000
+# HELP kdbx_tick_build_info Always 1; carries version labels.
+# TYPE kdbx_tick_build_info gauge
+kdbx_tick_build_info{proc="IDB",qversion="5",qrelease="2026.10.23"} 1
+# HELP kdbx_tick_idb_int_partitions Int-partitions currently in the staging dir.
+# TYPE kdbx_tick_idb_int_partitions gauge
+kdbx_tick_idb_int_partitions{proc="IDB"} 5
+# HELP kdbx_tick_idb_rows Rows loaded per table.
+# TYPE kdbx_tick_idb_rows gauge
+kdbx_tick_idb_rows{proc="IDB",table="energy"} 241
+kdbx_tick_idb_rows{proc="IDB",table="weather"} 242
+kdbx_tick_idb_rows{proc="IDB",table="weatherHeatIndex"} 241

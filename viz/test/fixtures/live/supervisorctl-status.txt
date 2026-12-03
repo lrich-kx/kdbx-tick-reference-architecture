@@ -1,0 +1,4 @@
+kdbx-tick-tp                     RUNNING   pid 4012, uptime 0:05:01
+kdbx-tick-rdb                    FATAL     Exited too quickly (process log may have details)
+kdbx-tick-hdb                    STARTING
+kdbx-tick-gw                     STOPPED   Not started

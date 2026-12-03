@@ -53,7 +53,7 @@ function rows(g: SVGGElement, c: Card, width: number, top: number) {
     g.append(el('text', { class: 'row-label', x: 14, y: y + 12.5 }, r.label.toUpperCase()));
     const room = Math.floor((width - 28 - (r.label.length * 5.8 + 10)) / 6.4);   // mono 10.5px ~ 6.4px a character
     const v = r.value.length > room ? `…${r.value.slice(r.value.length - room + 1)}` : r.value;
-    const t = el('text', { class: 'row-value', x: width - 14, y: y + 12.5, 'text-anchor': 'end' }, v);
+    const t = el('text', { class: 'row-value', x: width - 14, y: y + 12.5, 'text-anchor': 'end', 'data-row': r.label, 'data-room': room }, v);   // data-*: the live layer finds a row by its label
     if (v !== r.value) t.append(el('title', {}, r.value));
     g.append(t);
   });

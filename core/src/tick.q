@@ -140,6 +140,8 @@ if[not system"t";system"t 1000";
         .metrics.c[`tp_msgs_total;         "Total messages received (.u.j); null in ephemeral -noPersist mode.";msgsTotal];
         .metrics.c[`tp_msgs_logged_total;  "Messages written to the tplog (.u.i); null in ephemeral -noPersist mode.";msgsLogged];
         .metrics.g[`tp_log_bytes;          "Tplog file size in bytes; null when there is no tplog.";logBytes];
+        .metrics.g[`tp_day;                "The day the TP is on (.u.d), in days since 1970-01-01; it rises by one at each end of day.";
+            $[`d in key `.u; `long$.u.d - 1970.01.01; 0N]];
         .metrics.g[`tp_subscribers;        "Distinct subscriber handles across all tables (.u.w).";
             count distinct raze {x[;0]} each value .u.w];
         .metrics.g[`tp_rdb_connections;    "RDBs registered (.u.RDB_CONNECTIONS).";count .u.RDB_CONNECTIONS];

@@ -1,0 +1,56 @@
+# HELP kdbx_tick_up 1 while this process is serving.
+# TYPE kdbx_tick_up gauge
+kdbx_tick_up{proc="GW"} 1
+# HELP kdbx_tick_uptime_seconds Seconds since process start.
+# TYPE kdbx_tick_uptime_seconds gauge
+kdbx_tick_uptime_seconds{proc="GW"} 329
+# HELP kdbx_tick_start_time_seconds Process start time, unix epoch seconds.
+# TYPE kdbx_tick_start_time_seconds gauge
+kdbx_tick_start_time_seconds{proc="GW"} 1796306317
+# HELP kdbx_tick_q_heap_bytes q heap size (.Q.w`heap).
+# TYPE kdbx_tick_q_heap_bytes gauge
+kdbx_tick_q_heap_bytes{proc="GW"} 67108864
+# HELP kdbx_tick_q_used_bytes Bytes q reports as in use (.Q.w`used).
+# TYPE kdbx_tick_q_used_bytes gauge
+kdbx_tick_q_used_bytes{proc="GW"} 945664
+# HELP kdbx_tick_q_peak_bytes Peak heap since start (.Q.w`peak).
+# TYPE kdbx_tick_q_peak_bytes gauge
+kdbx_tick_q_peak_bytes{proc="GW"} 67108864
+# HELP kdbx_tick_q_wmax_bytes Heap limit from -w, 0 if unset (.Q.w`wmax).
+# TYPE kdbx_tick_q_wmax_bytes gauge
+kdbx_tick_q_wmax_bytes{proc="GW"} 0
+# HELP kdbx_tick_q_mmap_bytes Bytes currently memory-mapped (.Q.w`mmap).
+# TYPE kdbx_tick_q_mmap_bytes gauge
+kdbx_tick_q_mmap_bytes{proc="GW"} 0
+# HELP kdbx_tick_q_syms Interned symbol count (.Q.w`syms).
+# TYPE kdbx_tick_q_syms gauge
+kdbx_tick_q_syms{proc="GW"} 2247
+# HELP kdbx_tick_q_syms_bytes Bytes held by the symbol table (.Q.w`symw).
+# TYPE kdbx_tick_q_syms_bytes gauge
+kdbx_tick_q_syms_bytes{proc="GW"} 116205
+# HELP kdbx_tick_q_handles Open IPC/file handles (count .z.W).
+# TYPE kdbx_tick_q_handles gauge
+kdbx_tick_q_handles{proc="GW"} 3
+# HELP kdbx_tick_timer_funcs Functions registered in .timer.funcs.
+# TYPE kdbx_tick_timer_funcs gauge
+kdbx_tick_timer_funcs{proc="GW"} 4
+# HELP kdbx_tick_timer_interval_ms Timer period from \\t, 0 if the timer is off.
+# TYPE kdbx_tick_timer_interval_ms gauge
+kdbx_tick_timer_interval_ms{proc="GW"} 60000
+# HELP kdbx_tick_build_info Always 1; carries version labels.
+# TYPE kdbx_tick_build_info gauge
+kdbx_tick_build_info{proc="GW",qversion="5",qrelease="2026.10.23"} 1
+# HELP kdbx_tick_gw_tiers Registered query tiers.
+# TYPE kdbx_tick_gw_tiers gauge
+kdbx_tick_gw_tiers{proc="GW"} 3
+# HELP kdbx_tick_gw_connections_alive Alive DB connections across all tiers.
+# TYPE kdbx_tick_gw_connections_alive gauge
+kdbx_tick_gw_connections_alive{proc="GW"} 3
+# HELP kdbx_tick_gw_queries_total Queries clients have asked of this gateway (.kxgw.query / .kxgw.queryThen, each once).
+# TYPE kdbx_tick_gw_queries_total counter
+kdbx_tick_gw_queries_total{proc="GW"} 0
+# HELP kdbx_tick_gw_tier_connections_alive Alive connections per tier label.
+# TYPE kdbx_tick_gw_tier_connections_alive gauge
+kdbx_tick_gw_tier_connections_alive{proc="GW",tier="HDB_"} 1
+kdbx_tick_gw_tier_connections_alive{proc="GW",tier="IDB_"} 1
+kdbx_tick_gw_tier_connections_alive{proc="GW",tier="RDB_"} 1

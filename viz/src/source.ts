@@ -19,7 +19,7 @@ export interface Sources {
 }
 
 /** What viz.sh says about itself; absent on the static pages. */
-export interface Info { components: string[]; available: string[]; extra: string[]; }
+export interface Info { components: string[]; available: string[]; extra: string[]; live?: { port: number; token: string; runner: string }; }
 
 export interface Source {
   list(): Promise<string[]>;

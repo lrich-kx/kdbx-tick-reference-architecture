@@ -101,3 +101,14 @@ REPLIES:();
 .kxgw.reply:{[r] 'capfail};
 .ut.match["a reply that signals answers an `error`msg dictionary"; {.kxgw.query[`echo; 1]}; `error`msg!("Reply failed";"capfail")];
 .kxgw.reply:{[res] res};
+
+.ut.feature "metrics: gw_queries_total counts each client query once";
+// the gw collector's counter of queries asked of the gateway (the Stack Visualizer's live layer reads its rate)
+GWQ:{[] first exec mval from .metrics.collectors[`gw][] where mname=`gw_queries_total};
+.ut.match["the sample is a counter"; {first exec mtype from .metrics.collectors[`gw][] where mname=`gw_queries_total}; `counter];
+.ut.match["a query counts one"; {n:GWQ[]; .kxgw.query[`echo; 1]; GWQ[]-n}; 1];
+.ut.match["a query nested in a handler is part of its client's: one"; {n:GWQ[]; .kxgw.query[`nested; 2]; GWQ[]-n}; 1];
+.ut.match["a queryThen counts one"; {n:GWQ[]; .kxgw.queryThen[`echo; 7; {[r] r}]; GWQ[]-n}; 1];
+.ut.match["a queryThen chain counts one"; {n:GWQ[]; .kxgw.queryThen[`echo; 1; {[r1] .kxgw.queryThen[`echo; 2; {[r1;r2] (r1;r2)}[r1]]}]; GWQ[]-n}; 1];
+.ut.match["a query of an unknown target was still asked"; {n:GWQ[]; .kxgw.query[`nope; 1]; GWQ[]-n}; 1];
+.ut.match["a query whose handler signals counts, and the nesting count is back to 0"; {n:GWQ[]; @[.kxgw.query[`bang]; 1; {[e]}]; (GWQ[]-n; .kxgw.i.depth)}; (1; 0)];

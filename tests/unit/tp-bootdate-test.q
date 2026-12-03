@@ -100,6 +100,21 @@ D7:caseDir "eod-then-reboot"; seed[D7; T; 2];
 .ut.match["a reboot resumes tomorrow (durable state wins over the clock)"; {boot D7}; (T+1; logFile[D7;T+1]; 0; 0; -6h)];
 .ut.true["today's log kept its 2 messages"; {2=-11!(-2; logFile[D7;T])}];
 
+.ut.feature "metrics: tp_day is the day the TP is on";
+// The tp collector (the block at the foot of tick.q) on the real core/utils/metrics.q. The Stack Visualizer's live
+// layer reads an end of day as a rise of tp_day between two samples.
+CLI_ARGS:(enlist `procName)!enlist enlist "UT_TP"; .timer.funcs:()!(); NO_PERSIST:0b;
+setenv[`METRICS_ENABLED; ""]; setenv[`METRICS_PREFIX; ""];
+system"l ",home,"/core/utils/metrics.q";
+.ut.loadDefs["core/src/tick.q"; `$".metrics.collectors[[]`tp]"];
+TPM:{[nm] first exec mval from .metrics.collectors[`tp][] where mname=nm};
+D8:caseDir "metrics-day"; seed[D8; T; 2];
+.ut.match["after a boot it is the boot date, in days since 1970-01-01"; {boot D8; TPM `tp_day}; `long$T-1970.01.01];
+.ut.match["it is a gauge"; {first exec mtype from .metrics.collectors[`tp][] where mname=`tp_day}; `gauge];
+.ut.match["a forced end of day raises it by one"; {.u.endofday[]; TPM `tp_day}; 1+`long$T-1970.01.01];
+.ut.match["... and a second by one more, beside the message counters the collector already served"; {.u.endofday[]; (TPM `tp_day; TPM `tp_msgs_total)}; (2+`long$T-1970.01.01; 0)];
+.ut.match["before the TP has booted (no .u.d) the sample is null, so it is not rendered"; {d:.u.d; ![`.u;();0b;enlist `d]; r:TPM `tp_day; .u.d:d; r}; 0N];
+
 .ut.feature ".u.tick: -noPersist (no log directory)";
 .ut.match["boots on today with no log handle, whatever logs exist elsewhere"; {closeLog[]; .u.tick[P; ""]; (.u.d; .u.l)}; (T; 0)];
 closeLog[];

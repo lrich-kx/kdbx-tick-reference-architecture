@@ -1,0 +1,11 @@
+NAME           PORT   PID     STATE UP          AFTER
+TP             44010  788     up    00:31       
+HDB            44012  893     up    00:31       TP
+FH             44014  974     up    00:31       TP
+RTE            44016  1141    up    00:31       TP
+IDB            44015  1216    up    00:31       
+RDB            44011  -       DEAD  -           TP IDB
+CHAINED_RDB    44017  1407    up    00:31       TP
+GW             44013  1495    up    00:31       HDB IDB CHAINED_RDB
+
+8 instances: 7 up, 1 dead

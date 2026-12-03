@@ -10,6 +10,7 @@ import { pickSource, type Info, type Sources } from './source';
 import type { Instance, Refusal, StackJson, Units } from './types';
 import { filesOf } from './panel';
 import { simulation } from './simui';
+import { startLive, type LiveUi } from './liveui';
 
 const source = pickSource();
 
@@ -42,6 +43,7 @@ interface State {
 let st: State | null = null;
 let info: Info | null = null;           // set when viz.sh serves the page
 let shownCard: string | null = null;    // the card the panel shows, redrawn when the stack's sources arrive
+let live: LiveUi | null = null;         // the live layer, when viz.sh --live serves the page
 
 const setPanel = (n: HTMLElement, card: string | null = null) => { shownCard = card; panel.replaceChildren(n); };
 const filesFor = (i: Instance) => st?.sources?.instances[i.name] ?? filesOf(i);
@@ -94,6 +96,7 @@ async function draw() {
       extras.marked!.add(id); extras.marked!.add(`missing-link:${k}`);
     });
   }
+  if (live) s.view = live.decorate(s.view, s.mode);     // live rows, so the layout leaves room for them
   const placed = await layout(
     s.view.cards.map(c => ({ id: c.id, width: CARD_W, height: cardHeight(c) })),
     s.view.links.map(l => ({ id: l.id, source: l.source, target: l.target })),
@@ -104,7 +107,8 @@ async function draw() {
     onBackground: () => { select(svg, null); setPanel(emptyPanel()); },
   }, extras);
   highlight(svg, s.focus ? touchedBy(s.view, s.focus) : null);
-  sim.drawn(s.graph, s.view, placed, { name: s.name, off: !!(s.deploy || s.refusal) });
+  sim.drawn(s.graph, s.view, placed, { name: s.name, off: !!(s.deploy || s.refusal || live) });
+  live?.attach(svg, s.view);
 }
 
 async function setMode(mode: string) {
@@ -138,7 +142,7 @@ function drawTools(s: State) {
       b.onclick = () => setMode(m);
       return b;
     })) : '';
-  tools.replaceChildren(views, sel, all, ...(info ? [composer(info)] : []));
+  tools.replaceChildren(views, sel, all, ...(info && !info.live ? [composer(info)] : []));
 }
 
 /** viz.sh only: toggle components and re-resolve. Add-ons given with -x stay attached. */
@@ -194,6 +198,11 @@ async function show(name: string) {
 
 (async () => {
   info = await source.info();
+  if (info?.live) {
+    live = startLive(info.live, { redraw: () => (st ? draw() : Promise.resolve()), selectCard: id => { if (st) ctx().selectCard(id); },
+      refresh: async () => (await source.info())?.live ?? null });
+    legend.after(live.el);
+  }
   const names = await source.list();
   tabs.replaceChildren(...names.map(n => {
     const b = h('button', { 'data-stack': n }, n);

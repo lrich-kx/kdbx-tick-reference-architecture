@@ -1,0 +1,49 @@
+[
+ {
+  "ID": "0a1b2c3d4e5f",
+  "Name": "kdbx-tick-tp-1",
+  "Service": "tp",
+  "State": "running",
+  "Health": "healthy",
+  "ExitCode": 0,
+  "Status": "Up 2 minutes (healthy)",
+  "Publishers": []
+ },
+ {
+  "ID": "1a1b2c3d4e5f",
+  "Name": "kdbx-tick-rdb-1",
+  "Service": "rdb",
+  "State": "exited",
+  "Health": "",
+  "ExitCode": 137,
+  "Status": "Exited (137) 10 seconds ago",
+  "Publishers": []
+ },
+ {
+  "ID": "2a1b2c3d4e5f",
+  "Name": "kdbx-tick-hdb-1",
+  "Service": "hdb",
+  "State": "running",
+  "Health": "starting",
+  "ExitCode": 0,
+  "Status": "Up 3 seconds (health: starting)",
+  "Publishers": []
+ },
+ {
+  "ID": "3a1b2c3d4e5f",
+  "Name": "kdbx-tick-gw-1",
+  "Service": "gw",
+  "State": "running",
+  "Health": "unhealthy",
+  "ExitCode": 0,
+  "Status": "Up 2 minutes (unhealthy)",
+  "Publishers": [
+   {
+    "URL": "127.0.0.1",
+    "TargetPort": 5013,
+    "PublishedPort": 5013,
+    "Protocol": "tcp"
+   }
+  ]
+ }
+]

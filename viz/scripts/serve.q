@@ -4,6 +4,9 @@
 //   VIZ_OUT        the output directory, its stacks/ served at /stacks/
 //   VIZ_COMPONENTS the components now resolved (comma list), VIZ_AVAILABLE every attachable one, VIZ_EXTRA the -x dirs
 //   VIZ_SH         viz.sh, which re-resolves `local` for /api/resolve
+//   VIZ_LIVE_PORT, VIZ_LIVE_TOKEN, VIZ_LIVE_RUNNER  set by viz.sh --live: where the page finds the live bridge
+//                  (bridge.q) and the token it presents there; /api/info.json then carries them as `live`, and
+//                  /api/resolve is refused (the page shows the stack that runs)
 //
 // GET only, and only to a request whose Host is this machine's loopback (no page elsewhere can reach it through
 // a rebound name). Serves files under those two roots and the two /api routes; no listings, no `..` (a symlink
@@ -51,12 +54,15 @@
 
 .viz.query:{[q] d:(`$())!(); if[0=count q;:d]; kv:"=" vs/: "&" vs q; (`$.viz.unhex each first each kv)!{.viz.unhex $[1<count x;"="sv 1_x;""]} each kv};
 
-.viz.info:{"{\"components\":",.viz.jlist[.viz.comps],",\"available\":",.viz.jlist[.viz.avail],",\"extra\":",.viz.jlist[.viz.extra],"}"};
+.viz.live:(0<count .viz.env`VIZ_LIVE_TOKEN)&(0<count .viz.env`VIZ_LIVE_PORT)&all (.viz.env`VIZ_LIVE_PORT) in .Q.n;
+.viz.liveInfo:{$[.viz.live;",\"live\":{\"port\":",(.viz.env`VIZ_LIVE_PORT),",\"token\":",.viz.jstr[.viz.env`VIZ_LIVE_TOKEN],",\"runner\":",.viz.jstr[.viz.env`VIZ_LIVE_RUNNER],"}";""]};
+.viz.info:{"{\"components\":",.viz.jlist[.viz.comps],",\"available\":",.viz.jlist[.viz.avail],",\"extra\":",.viz.jlist[.viz.extra],.viz.liveInfo[],"}"};
 
 .viz.okname:{all x in .Q.an,"-_"};
 
 // re-resolve `local` with the components named; viz.sh --resolve writes OUT/stacks/local/ (stack.json, or refused.txt)
 .viz.resolve:{[cs]
+  if[.viz.live;:.viz.text["409 Conflict";"live mode shows the stack that runs; restart viz.sh without --live to compose\n"]];
   names:.viz.list cs;
   if[not all .viz.okname each names;:.viz.text["400 Bad Request";"bad component name\n"]];
   if[count bad:names where not names in .viz.avail;

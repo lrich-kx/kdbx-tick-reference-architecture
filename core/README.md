@@ -358,9 +358,9 @@ line overrides it for that process.
 
 With `METRICS_ENABLED=1` every process serves Prometheus text at `/metrics`, liveness at
 `/health` and readiness at `/ready` on its existing port (no sidecar). Names carry the prefix
-`kdbx_tick_` and a `proc` label; each process adds its own collectors (TP message counts and
-subscribers, RDB row counts and leader flag, HDB partitions and capabilities, GW tiers and
-live connections, FH and RTE connectivity).
+`kdbx_tick_` and a `proc` label; each process adds its own collectors (TP message counts,
+subscribers and current date `tp_day`, RDB row counts and leader flag, HDB partitions and capabilities, GW tiers, live
+connections and client queries `gw_queries_total`, FH and RTE connectivity).
 
 ## Testing
 

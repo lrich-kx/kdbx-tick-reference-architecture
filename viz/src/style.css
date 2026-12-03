@@ -176,3 +176,29 @@ ol.source li.def { background: var(--yellow-tint); }
 .composer { display: flex; flex-wrap: wrap; gap: 4px 12px; border: 1px solid var(--line); padding: 4px 10px 6px; margin: 0; font-size: 12px; }
 .composer legend { font: 700 11px var(--font); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .composer.busy { opacity: .5; pointer-events: none; }
+
+/* the live layer (liveui.ts): a state bar under each card's header, a pulse along the edges that carry rows, the timeline */
+.live-bar { fill: var(--muted); }
+.card[data-live="ready"] .live-bar { fill: var(--both); }
+.card[data-live="starting"] .live-bar, .card[data-live="busy"] .live-bar { fill: var(--yellow); }
+.card[data-live="dead"] .live-bar, .card[data-live="unreachable"] .live-bar { fill: var(--refused); }
+.card[data-live="dead"] .card-body { stroke: var(--refused); stroke-dasharray: 5 3; }
+.card[data-live="dead"] .row-value { fill: var(--muted); }
+.card.live-flash .card-body { stroke: var(--yellow-dark); stroke-width: 4; }
+.link-pulse { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 17; pointer-events: none; animation: live-march 1s linear infinite; }
+@keyframes live-march { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .link-pulse { animation: none; } }
+.link.live-broken .link-line { stroke: var(--refused); stroke-dasharray: 6 4; }
+.link.live-flash .link-line { stroke-width: 5; }
+.live { margin-top: 4px; border: 1px solid var(--line); background: var(--paper); }
+.live-status { padding: 8px 12px; font: 600 12px var(--font); letter-spacing: .04em; text-transform: uppercase; background: var(--head); color: var(--yellow); }
+.live-status.live-off { color: #fff; }
+.live-led { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--both); margin-right: 8px; }
+.live-off .live-led { background: var(--refused); }
+.live-heading { margin: 10px 12px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.live-timeline { list-style: none; margin: 0; padding: 0 12px 10px; max-height: 220px; overflow: auto; font-size: 12px; }
+.live-timeline li { display: grid; grid-template-columns: 70px 120px 1fr; gap: 8px; padding: 3px 0; border-top: 1px solid var(--line); }
+.live-timeline li.muted { display: block; border-top: 0; }
+.live-timeline time { font-family: var(--mono); color: var(--muted); }
+.live-event-eod span, .live-event-merge span, .live-event-elected span, .live-event-election span { font-weight: 700; }
+.live-event-eod-failed span { color: var(--refused); font-weight: 700; }

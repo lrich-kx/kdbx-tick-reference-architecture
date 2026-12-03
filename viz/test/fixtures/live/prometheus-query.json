@@ -1,0 +1,173 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "__name__": "kdbx_tick_up",
+     "proc": "TP",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "tp-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_start_time_seconds",
+     "proc": "TP",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "tp-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "1796288000"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_tp_msgs_total",
+     "proc": "TP",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "tp-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "1234"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_tp_day",
+     "proc": "TP",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "tp-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "20790"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_tp_subscribers",
+     "proc": "TP",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "tp-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "3"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_up",
+     "proc": "RDB",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "rdb-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_rdb_rows",
+     "proc": "RDB",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "rdb-7c9d8-abcde",
+     "table": "energy"
+    },
+    "value": [
+     1796288400.123,
+     "120"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_rdb_rows",
+     "proc": "RDB",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "rdb-7c9d8-abcde",
+     "table": "we\"ather"
+    },
+    "value": [
+     1796288400.123,
+     "60"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_rdb_leader",
+     "proc": "RDB",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "rdb-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_up",
+     "proc": "HDB_0",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "hdb_0-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "1"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_hdb_partitions",
+     "proc": "HDB_0",
+     "instance": "10.0.1.23:5010",
+     "job": "kubernetes-pods",
+     "namespace": "tick",
+     "pod": "hdb_0-7c9d8-abcde"
+    },
+    "value": [
+     1796288400.123,
+     "12"
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "kdbx_tick_up"
+    },
+    "value": [
+     1796288400.123,
+     "1"
+    ]
+   }
+  ]
+ }
+}

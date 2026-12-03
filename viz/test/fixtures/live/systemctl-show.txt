@@ -1,0 +1,27 @@
+Id=kdbx-tick-tp.service
+ActiveState=active
+SubState=running
+MainPID=4012
+ActiveEnterTimestamp=Thu 2026-12-03 09:14:02 UTC
+Result=success
+
+Id=kdbx-tick-rdb.service
+ActiveState=failed
+SubState=failed
+MainPID=0
+ActiveEnterTimestamp=
+Result=exit-code
+
+Id=kdbx-tick-hdb.service
+ActiveState=activating
+SubState=start
+MainPID=4188
+ActiveEnterTimestamp=
+Result=success
+
+Id=kdbx-tick-gw.service
+ActiveState=inactive
+SubState=dead
+MainPID=0
+ActiveEnterTimestamp=
+Result=success

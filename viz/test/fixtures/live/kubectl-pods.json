@@ -1,0 +1,257 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "tp-7c9d8-abcde",
+    "namespace": "tick",
+    "creationTimestamp": "2026-12-03T09:00:00Z",
+    "labels": {
+     "app.kubernetes.io/name": "tp",
+     "app.kubernetes.io/instance": "kdbx-tick",
+     "app.kubernetes.io/managed-by": "kdbx-stack",
+     "pod-template-hash": "7c9d8"
+    }
+   },
+   "spec": {
+    "nodeName": "ip-10-0-1-17.ec2.internal"
+   },
+   "status": {
+    "phase": "Running",
+    "conditions": [
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "restartCount": 0,
+      "state": {
+       "running": {
+        "startedAt": "2026-12-03T09:00:00Z"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "rdb-7c9d8-old00",
+    "namespace": "tick",
+    "creationTimestamp": "2026-12-03T08:00:00Z",
+    "labels": {
+     "app.kubernetes.io/name": "rdb",
+     "app.kubernetes.io/instance": "kdbx-tick",
+     "app.kubernetes.io/managed-by": "kdbx-stack",
+     "pod-template-hash": "7c9d8"
+    }
+   },
+   "spec": {
+    "nodeName": "ip-10-0-1-17.ec2.internal"
+   },
+   "status": {
+    "phase": "Running",
+    "conditions": [
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "restartCount": 0,
+      "state": {
+       "running": {
+        "startedAt": "2026-12-03T08:00:00Z"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "rdb-7c9d8-fghij",
+    "namespace": "tick",
+    "creationTimestamp": "2026-12-03T09:05:00Z",
+    "labels": {
+     "app.kubernetes.io/name": "rdb",
+     "app.kubernetes.io/instance": "kdbx-tick",
+     "app.kubernetes.io/managed-by": "kdbx-stack",
+     "pod-template-hash": "7c9d8"
+    }
+   },
+   "spec": {
+    "nodeName": "ip-10-0-1-17.ec2.internal"
+   },
+   "status": {
+    "phase": "Running",
+    "conditions": [
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "False"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": false,
+      "restartCount": 3,
+      "state": {
+       "waiting": {
+        "reason": "CrashLoopBackOff"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "hdb-0-7c9d8-klmno",
+    "namespace": "tick",
+    "creationTimestamp": "2026-12-03T09:00:00Z",
+    "labels": {
+     "app.kubernetes.io/name": "hdb-0",
+     "app.kubernetes.io/instance": "kdbx-tick",
+     "app.kubernetes.io/managed-by": "kdbx-stack",
+     "pod-template-hash": "7c9d8"
+    }
+   },
+   "spec": {},
+   "status": {
+    "phase": "Pending",
+    "conditions": [
+     {
+      "type": "PodScheduled",
+      "status": "False"
+     },
+     {
+      "type": "Ready",
+      "status": "False"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": false,
+      "restartCount": 0,
+      "state": {
+       "waiting": {
+        "reason": "ContainerCreating"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "gw-7c9d8-pqrst",
+    "namespace": "tick",
+    "creationTimestamp": "2026-12-03T09:00:00Z",
+    "labels": {
+     "app.kubernetes.io/name": "gw",
+     "app.kubernetes.io/instance": "kdbx-tick",
+     "app.kubernetes.io/managed-by": "kdbx-stack",
+     "pod-template-hash": "7c9d8"
+    }
+   },
+   "spec": {
+    "nodeName": "ip-10-0-1-17.ec2.internal"
+   },
+   "status": {
+    "phase": "Failed",
+    "conditions": [
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "False"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": false,
+      "restartCount": 0,
+      "state": {
+       "running": {
+        "startedAt": "2026-12-03T09:00:00Z"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "stray-xyz",
+    "namespace": "tick",
+    "creationTimestamp": "2026-12-03T09:00:00Z",
+    "labels": {}
+   },
+   "spec": {
+    "nodeName": "ip-10-0-1-17.ec2.internal"
+   },
+   "status": {
+    "phase": "Running",
+    "conditions": [
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "restartCount": 0,
+      "state": {
+       "running": {
+        "startedAt": "2026-12-03T09:00:00Z"
+       }
+      }
+     }
+    ]
+   }
+  }
+ ]
+}
