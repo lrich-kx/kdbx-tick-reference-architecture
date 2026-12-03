@@ -284,3 +284,12 @@ a.action { display: inline-block; text-decoration: none; font: 600 12px var(--fo
 .save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .save[hidden], .sim-controls[hidden] { display: none; }
 .save-said p { margin: 4px 0; font-size: 13px; }
+
+/* opening a composition: a status line under the title, the empty stage and tools hidden until it is drawn */
+body.opening main, body.opening .tools, body.opening .stackbar-slot { display: none; }
+.loading { margin: 18px 0 8px; }
+.loading p { margin: 8px 0 0; }
+.loading-bar { position: relative; width: 260px; height: 4px; background: var(--line); overflow: hidden; }
+.loading-bar::after { content: ""; position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: var(--yellow); animation: loading-slide 1.1s ease-in-out infinite; }
+@keyframes loading-slide { to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .loading-bar::after { animation: none; left: 0; } }

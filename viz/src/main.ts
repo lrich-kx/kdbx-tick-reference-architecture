@@ -217,12 +217,23 @@ async function stackPage(comp: Composition) {
     return;
   }
   let opened;
+  opening(heading, 'Resolving the stack and rendering its deployment views…');
   try { opened = await source.open(comp); } catch (e) {
+    document.body.classList.remove('opening');
     title.replaceChildren(h('h1', {}, heading), h('div', { class: 'refusal-box' }, 'This composition cannot be opened: ', h('code', {}, (e as Error).message)),
       h('p', {}, 'Choose again on the ', h('a', { href: home }, 'start page'), '.'));
     return;
   }
-  await show(opened.id, heading, { stack: opened.stackCommand, viz: opened.vizCommand }, info.live ? undefined : { source, info, comp });
+  try { await show(opened.id, heading, { stack: opened.stackCommand, viz: opened.vizCommand }, info.live ? undefined : { source, info, comp }); }
+  finally { document.body.classList.remove('opening'); }
+}
+
+/** While a composition is resolved (a few seconds under viz.sh): its title and a status line, with the empty
+ *  drawing surface and tools hidden until the stack is drawn. */
+function opening(heading: string, what: string) {
+  document.body.classList.add('opening');
+  title.replaceChildren(h('h1', {}, heading),
+    h('div', { class: 'loading', role: 'status', 'aria-live': 'polite' }, h('div', { class: 'loading-bar' }), h('p', { class: 'muted' }, what)));
 }
 
 (async () => {
