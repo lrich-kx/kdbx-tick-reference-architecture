@@ -14,9 +14,11 @@ const gen = rough.generator();
 // draw.io: sketch=1;curveFitting=1;jiggle=2;hachureGap=4 (jiggle is rough's roughness)
 const BASE: Options = { roughness: 1.6, bowing: 1, curveFitting: 1, hachureGap: 4, fillStyle: 'hachure', hachureAngle: -41 };
 
-/** The shapes that get a sketched copy; anything else (row boxes, hit paths, live and sim overlays) is left alone. */
-const SKETCHED = ['.card-body', '.card-shadow', '.dir-body', '.dir-top', '.refused-body', '.missing-body', '.badge-expose',
-  '.prov rect', '.copy-fix rect', '.frame rect', '.link-line'].join(',');
+/** The shapes that get a sketched copy; anything else (row boxes, hit paths, live and sim overlays) is left alone.
+ *  Badges and the copy button are not sketched: at 14px any wobble reads as a glitch (draw.io leaves labels crisp too),
+ *  so they keep their plain shape in the sketch palette (sketch.css). */
+const SKETCHED = ['.card-body', '.card-shadow', '.dir-body', '.dir-top', '.refused-body', '.missing-body',
+  '.frame rect', '.link-line'].join(',');
 /** Header bands become a sketched rule under the title. */
 const HEADS = '.card-head, .refused-head';
 
@@ -49,14 +51,12 @@ function sketchOne(e: SVGGraphicsElement, key: string) {
   const cs = getComputedStyle(e);
   const stroke = paint(cs.stroke), fill = paint(cs.fill);
   const sw = parseFloat(cs.strokeWidth) || 1;
-  const small = e.tagName === 'rect' && num(e, 'height') < 24;           // badges and buttons: less wobble, solid
   const isLink = e.classList.contains('link-line');
   const outlineOnly = e.classList.contains('card-shadow') || e.closest('.frame') !== null;
   const opts: Options = {
     ...BASE, seed: seedOf(key), stroke: stroke ?? 'none', strokeWidth: sw,
-    roughness: small ? 0.6 : isLink ? 1.2 : BASE.roughness,
-    fill: outlineOnly || isLink ? undefined : fill, fillStyle: small ? 'solid' : 'hachure', fillWeight: 0.5,
-    disableMultiStroke: small,
+    roughness: isLink ? 1.2 : BASE.roughness,
+    fill: outlineOnly || isLink ? undefined : fill, fillStyle: 'hachure', fillWeight: 0.5,
   };
   const dash = cs.strokeDasharray && cs.strokeDasharray !== 'none' ? cs.strokeDasharray : undefined;
   const g = document.createElementNS(NS, 'g') as SVGGElement;
@@ -65,7 +65,7 @@ function sketchOne(e: SVGGraphicsElement, key: string) {
   if (e.getAttribute('transform')) g.setAttribute('transform', e.getAttribute('transform')!);
 
   let d = '';
-  if (e.tagName === 'rect') d = roundRect(num(e, 'x'), num(e, 'y'), num(e, 'width'), num(e, 'height'), Math.max(num(e, 'rx'), small ? num(e, 'rx') : 8));
+  if (e.tagName === 'rect') d = roundRect(num(e, 'x'), num(e, 'y'), num(e, 'width'), num(e, 'height'), Math.max(num(e, 'rx'), 8));
   else if (e.tagName === 'path') d = e.getAttribute('d') ?? '';
   // a solid base under a filled shape: the stack-of-N mask, so what is behind (back boxes, edges) does not show through the hachure
   if (!isLink && (fill || outlineOnly) && !e.closest('.frame')) {
