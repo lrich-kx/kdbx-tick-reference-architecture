@@ -206,7 +206,11 @@ reset[]; TPI::5; TPL::L;
 .ut.match["no subscriptions: the collector returns no rows (nothing to scrape)"; {count .metrics.collectors[`sub][]}; 0];
 .ut.match["the collector publishes the status figures per subscription, labelled sub"; {TPI::5; TPL::L; .sub.add[`a; `tables`handler!(`energy; insertA)]; m:.metrics.collectors[`sub][]; (`#distinct m`mname; exec first mlabels from m where mname=`sub_connected; exec mval from m where mname in `sub_connected`sub_replayed_rows`sub_replay_ok)};
     (`sub_connected`sub_msgs_total`sub_replayed_rows`sub_replay_ok`sub_reconnects_total`sub_bad_rows_total`sub_fast_reconnect; (enlist `sub)!enlist enlist "a"; (1b; 6; 1b))];
-.ut.true["the figures render through the metrics exposition"; {r:.metrics.render[]; (r like "*sub_connected{proc=\"UT_SUB\",sub=\"a\"} 1*") and r like "*sub_replayed_rows{proc=\"UT_SUB\",sub=\"a\"} 6*"}];
+// the exposition is the prom module's: rendered only where prom is on the module search roots (.Q.m.SP)
+$[any {[r] 0<count key hsym `$r,"/prom/init.q"} each .Q.m.SP;
+    .ut.true["the figures render through the metrics exposition"; {if[not .metrics.i.promOk; .metrics.i.promOk:.metrics.i.loadProm[]]; r:.metrics.render[];
+        (r like "*sub_connected{proc=\"UT_SUB\",sub=\"a\"} 1*") and r like "*sub_replayed_rows{proc=\"UT_SUB\",sub=\"a\"} 6*"}];
+    .ut.skip["the figures render through the metrics exposition"; "the prom module is not on the module path (QPATH or QHOME/mod)"]];
 .ut.match["every subscription adds one .hooks.pc and one .timer.funcs entry in total, not one per subscription"; {(`sub in key .hooks.pc; `subReconnect in key .timer.funcs; count key .hooks.pc; count key .timer.funcs)}; (1b; 1b; 1; 1)];
 
 reset[]; system"t ",string saved;

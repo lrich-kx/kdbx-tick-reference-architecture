@@ -75,7 +75,7 @@ if[99h<>type .br.stack; .br.die "no stack.json at ",.br.stackFile];
 .br.unitRows:$[99h=type .br.unitsJson;.live.rows .br.unitsJson`units;()];
 .br.senv:.live.envOf[.br.read .br.out,"/live/stack.env";.br.home];
 .br.tls:.live.tlsOf[.br.senv;{[k] getenv k}];
-.br.prefix:{p:$[`METRICS_PREFIX in key x;x`METRICS_PREFIX;""]; $[count p;p;"kdbx_tick_"]} .br.senv;
+.br.prefix:{p:$[`METRICS_PREFIX in key x;x`METRICS_PREFIX;""]; $[count p;p;"kdb_tick_"]} .br.senv;
 // which ports this host reaches: all of them on one host; the published ones under Compose; none on Kubernetes
 .br.published:$[.br.runner=`compose;{.live.gs[x;`instance]} each .br.unitRows where {0<count .live.g[x;`ports]} each .br.unitRows;
                 .br.runner=`kubernetes;();

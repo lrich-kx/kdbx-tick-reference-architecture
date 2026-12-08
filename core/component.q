@@ -58,6 +58,7 @@
 .comp.defaults[`SSL_CA_CERT_FILE]:"";                                       // the CA every TLS client verifies a server against
 .comp.defaults[`SSL_VERIFY_SERVER]:"";                                      // NO skips that check (q's default is YES)
 .comp.defaults[`METRICS_ENABLED]:"0";                                       // 1 serves /metrics /health /ready on every port
+.comp.defaults[`METRICS_PREFIX]:"kdb_tick_";                                // prefix of the role metrics (prom's own names have none)
 // On (1) when REALTIME_PERSIST is 0: the TP and RDBs then take -noPersist 1. (TLS_MODE, when not 0, is -E on
 // every process; the resolver adds it.)
 .comp.defaults[`NO_PERSIST]:{[] $[(enlist "0")~.res.env`REALTIME_PERSIST;"1";""]};

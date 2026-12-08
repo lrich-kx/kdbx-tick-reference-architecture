@@ -5,7 +5,7 @@
   "result": [
    {
     "metric": {
-     "__name__": "kdbx_tick_up",
+     "__name__": "kdb_tick_up",
      "proc": "TP",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -19,7 +19,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_start_time_seconds",
+     "__name__": "kdb_tick_start_time_seconds",
      "proc": "TP",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -33,7 +33,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_tp_msgs_total",
+     "__name__": "kdb_tick_tp_msgs_total",
      "proc": "TP",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -47,7 +47,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_tp_day",
+     "__name__": "kdb_tick_tp_day",
      "proc": "TP",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -61,7 +61,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_tp_subscribers",
+     "__name__": "kdb_tick_tp_subscribers",
      "proc": "TP",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -75,7 +75,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_up",
+     "__name__": "kdb_tick_up",
      "proc": "RDB",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -89,7 +89,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_rdb_rows",
+     "__name__": "kdb_tick_rdb_rows",
      "proc": "RDB",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -104,7 +104,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_rdb_rows",
+     "__name__": "kdb_tick_rdb_rows",
      "proc": "RDB",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -119,7 +119,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_rdb_leader",
+     "__name__": "kdb_tick_rdb_leader",
      "proc": "RDB",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -133,7 +133,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_up",
+     "__name__": "kdb_tick_up",
      "proc": "HDB_0",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -147,7 +147,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_hdb_partitions",
+     "__name__": "kdb_tick_hdb_partitions",
      "proc": "HDB_0",
      "instance": "10.0.1.23:5010",
      "job": "kubernetes-pods",
@@ -161,7 +161,7 @@
    },
    {
     "metric": {
-     "__name__": "kdbx_tick_up"
+     "__name__": "kdb_tick_up"
     },
     "value": [
      1796288400.123,

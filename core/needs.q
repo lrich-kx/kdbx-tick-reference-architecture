@@ -10,7 +10,7 @@
   ("./utils/main.q";"7ad261015782ee9a352514d61d602f9f");
   ("./utils/logging.q";"739738cc364eb5ac9e2d2cb64a0aa641");
   ("./utils/tls.q";"9d687f31a21a36a96607d7e54f0b6266");
-  ("./utils/metrics.q";"3512a334fa177753e12f3a6322ab0d31");
+  ("./utils/metrics.q";"703d912b88ff75373215f3e3a028a740");
   ("./utils/sub.q";"57104b764671ee148c0eb8b7b430faa5");
   ("./utils/catalog.q";"2419c396099dc0f836806fc168484e05"));
 .comp.needs:flip `role`arg`provides`many`optional`pair`wait`flow!flip (
@@ -30,6 +30,6 @@
   ("./utils/main.q";`RA_HOME`RA_CORE`LOG_LEVEL);
   ("./utils/logging.q";`PROCESS_LOG_DIR`LOG_STDOUT`LOG_FILE);
   ("./utils/tls.q";`TLS_MODE`TLS_HOST`SSL_CERT_FILE`SSL_KEY_FILE`SSL_CA_CERT_FILE`SSL_VERIFY_SERVER);
-  ("./utils/metrics.q";enlist `METRICS_ENABLED);
+  ("./utils/metrics.q";`METRICS_ENABLED`METRICS_PREFIX);
   ("./utils/sub.q";enlist `TP_RECONNECT_MS);
   ("./utils/catalog.q";enlist `CATALOG_FILE));

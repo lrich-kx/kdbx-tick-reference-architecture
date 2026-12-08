@@ -1,83 +1,83 @@
-# HELP kdbx_tick_up 1 while this process is serving.
-# TYPE kdbx_tick_up gauge
-kdbx_tick_up{proc="RDB"} 1
-# HELP kdbx_tick_uptime_seconds Seconds since process start.
-# TYPE kdbx_tick_uptime_seconds gauge
-kdbx_tick_uptime_seconds{proc="RDB"} 328
-# HELP kdbx_tick_start_time_seconds Process start time, unix epoch seconds.
-# TYPE kdbx_tick_start_time_seconds gauge
-kdbx_tick_start_time_seconds{proc="RDB"} 1796306318
-# HELP kdbx_tick_q_heap_bytes q heap size (.Q.w`heap).
-# TYPE kdbx_tick_q_heap_bytes gauge
-kdbx_tick_q_heap_bytes{proc="RDB"} 67108864
-# HELP kdbx_tick_q_used_bytes Bytes q reports as in use (.Q.w`used).
-# TYPE kdbx_tick_q_used_bytes gauge
-kdbx_tick_q_used_bytes{proc="RDB"} 923200
-# HELP kdbx_tick_q_peak_bytes Peak heap since start (.Q.w`peak).
-# TYPE kdbx_tick_q_peak_bytes gauge
-kdbx_tick_q_peak_bytes{proc="RDB"} 67108864
-# HELP kdbx_tick_q_wmax_bytes Heap limit from -w, 0 if unset (.Q.w`wmax).
-# TYPE kdbx_tick_q_wmax_bytes gauge
-kdbx_tick_q_wmax_bytes{proc="RDB"} 0
-# HELP kdbx_tick_q_mmap_bytes Bytes currently memory-mapped (.Q.w`mmap).
-# TYPE kdbx_tick_q_mmap_bytes gauge
-kdbx_tick_q_mmap_bytes{proc="RDB"} 0
-# HELP kdbx_tick_q_syms Interned symbol count (.Q.w`syms).
-# TYPE kdbx_tick_q_syms gauge
-kdbx_tick_q_syms{proc="RDB"} 2330
-# HELP kdbx_tick_q_syms_bytes Bytes held by the symbol table (.Q.w`symw).
-# TYPE kdbx_tick_q_syms_bytes gauge
-kdbx_tick_q_syms_bytes{proc="RDB"} 129322
-# HELP kdbx_tick_q_handles Open IPC/file handles (count .z.W).
-# TYPE kdbx_tick_q_handles gauge
-kdbx_tick_q_handles{proc="RDB"} 1
-# HELP kdbx_tick_timer_funcs Functions registered in .timer.funcs.
-# TYPE kdbx_tick_timer_funcs gauge
-kdbx_tick_timer_funcs{proc="RDB"} 5
-# HELP kdbx_tick_timer_interval_ms Timer period from \\t, 0 if the timer is off.
-# TYPE kdbx_tick_timer_interval_ms gauge
-kdbx_tick_timer_interval_ms{proc="RDB"} 60000
-# HELP kdbx_tick_build_info Always 1; carries version labels.
-# TYPE kdbx_tick_build_info gauge
-kdbx_tick_build_info{proc="RDB",qversion="5",qrelease="2026.10.23"} 1
-# HELP kdbx_tick_rdb_flush_interval_minutes Configured -flushIntvMin.
-# TYPE kdbx_tick_rdb_flush_interval_minutes gauge
-kdbx_tick_rdb_flush_interval_minutes{proc="RDB"} 1
-# HELP kdbx_tick_rdb_int_partitions Int-partitions in the staging dir today.
-# TYPE kdbx_tick_rdb_int_partitions gauge
-kdbx_tick_rdb_int_partitions{proc="RDB"} 5
-# HELP kdbx_tick_rdb_watermark_seconds Flush watermark as seconds since midnight; null before the first flush.
-# TYPE kdbx_tick_rdb_watermark_seconds gauge
-kdbx_tick_rdb_watermark_seconds{proc="RDB"} 32557.627645
-# HELP kdbx_tick_rdb_tp_connected 1 if TP_H is a live handle.
-# TYPE kdbx_tick_rdb_tp_connected gauge
-kdbx_tick_rdb_tp_connected{proc="RDB"} 1
-# HELP kdbx_tick_rdb_leader 1 if this RDB owns the end-of-day save (MAIN_FLAG).
-# TYPE kdbx_tick_rdb_leader gauge
-kdbx_tick_rdb_leader{proc="RDB"} 1
-# HELP kdbx_tick_rdb_persist_enabled 1 unless launched with -noPersist 1.
-# TYPE kdbx_tick_rdb_persist_enabled gauge
-kdbx_tick_rdb_persist_enabled{proc="RDB"} 1
-# HELP kdbx_tick_rdb_eod_failed 1 if the last end-of-day save failed and that day's rows are still in memory (.rdb.eodFailed).
-# TYPE kdbx_tick_rdb_eod_failed gauge
-kdbx_tick_rdb_eod_failed{proc="RDB"} 0
-# HELP kdbx_tick_rdb_eod_priority End-of-day priority announced to the TP (lower wins); null when this RDB is never elected.
-# TYPE kdbx_tick_rdb_eod_priority gauge
-kdbx_tick_rdb_eod_priority{proc="RDB"} 0
-# HELP kdbx_tick_rdb_replay_ok 1 if the tplog replay of the current TP connection succeeded (readiness announced).
-# TYPE kdbx_tick_rdb_replay_ok gauge
-kdbx_tick_rdb_replay_ok{proc="RDB"} 1
-# HELP kdbx_tick_rdb_eod_held_days Closed days held in memory awaiting the leader's confirmation (.rdb.held).
-# TYPE kdbx_tick_rdb_eod_held_days gauge
-kdbx_tick_rdb_eod_held_days{proc="RDB"} 0
-# HELP kdbx_tick_rdb_eod_unconfirmed 1 if a held day has waited longer than RDB_EOD_ACK_TIMEOUT_MS for the leader's confirmation.
-# TYPE kdbx_tick_rdb_eod_unconfirmed gauge
-kdbx_tick_rdb_eod_unconfirmed{proc="RDB"} 0
-# HELP kdbx_tick_rdb_tp_fast_reconnect 1 while the timer runs at TP_RECONNECT_MS because the TP is unreachable.
-# TYPE kdbx_tick_rdb_tp_fast_reconnect gauge
-kdbx_tick_rdb_tp_fast_reconnect{proc="RDB"} 0
-# HELP kdbx_tick_rdb_rows Row count of each in-memory table.
-# TYPE kdbx_tick_rdb_rows gauge
-kdbx_tick_rdb_rows{proc="RDB",table="energy"} 88
-kdbx_tick_rdb_rows{proc="RDB",table="weather"} 88
-kdbx_tick_rdb_rows{proc="RDB",table="weatherHeatIndex"} 88
+# HELP kdb_tick_up 1 while this process is serving.
+# TYPE kdb_tick_up gauge
+kdb_tick_up{proc="RDB"} 1
+# HELP kdb_tick_uptime_seconds Seconds since process start.
+# TYPE kdb_tick_uptime_seconds gauge
+kdb_tick_uptime_seconds{proc="RDB"} 328
+# HELP kdb_tick_start_time_seconds Process start time, unix epoch seconds.
+# TYPE kdb_tick_start_time_seconds gauge
+kdb_tick_start_time_seconds{proc="RDB"} 1796306318
+# HELP kdb_tick_q_heap_bytes q heap size (.Q.w`heap).
+# TYPE kdb_tick_q_heap_bytes gauge
+kdb_tick_q_heap_bytes{proc="RDB"} 67108864
+# HELP kdb_tick_q_used_bytes Bytes q reports as in use (.Q.w`used).
+# TYPE kdb_tick_q_used_bytes gauge
+kdb_tick_q_used_bytes{proc="RDB"} 923200
+# HELP kdb_tick_q_peak_bytes Peak heap since start (.Q.w`peak).
+# TYPE kdb_tick_q_peak_bytes gauge
+kdb_tick_q_peak_bytes{proc="RDB"} 67108864
+# HELP kdb_tick_q_wmax_bytes Heap limit from -w, 0 if unset (.Q.w`wmax).
+# TYPE kdb_tick_q_wmax_bytes gauge
+kdb_tick_q_wmax_bytes{proc="RDB"} 0
+# HELP kdb_tick_q_mmap_bytes Bytes currently memory-mapped (.Q.w`mmap).
+# TYPE kdb_tick_q_mmap_bytes gauge
+kdb_tick_q_mmap_bytes{proc="RDB"} 0
+# HELP kdb_tick_q_syms Interned symbol count (.Q.w`syms).
+# TYPE kdb_tick_q_syms gauge
+kdb_tick_q_syms{proc="RDB"} 2330
+# HELP kdb_tick_q_syms_bytes Bytes held by the symbol table (.Q.w`symw).
+# TYPE kdb_tick_q_syms_bytes gauge
+kdb_tick_q_syms_bytes{proc="RDB"} 129322
+# HELP kdb_tick_q_handles Open IPC/file handles (count .z.W).
+# TYPE kdb_tick_q_handles gauge
+kdb_tick_q_handles{proc="RDB"} 1
+# HELP kdb_tick_timer_funcs Functions registered in .timer.funcs.
+# TYPE kdb_tick_timer_funcs gauge
+kdb_tick_timer_funcs{proc="RDB"} 5
+# HELP kdb_tick_timer_interval_ms Timer period from \\t, 0 if the timer is off.
+# TYPE kdb_tick_timer_interval_ms gauge
+kdb_tick_timer_interval_ms{proc="RDB"} 60000
+# HELP kdb_tick_build_info Always 1; carries version labels.
+# TYPE kdb_tick_build_info gauge
+kdb_tick_build_info{proc="RDB",qversion="5",qrelease="2026.10.23"} 1
+# HELP kdb_tick_rdb_flush_interval_minutes Configured -flushIntvMin.
+# TYPE kdb_tick_rdb_flush_interval_minutes gauge
+kdb_tick_rdb_flush_interval_minutes{proc="RDB"} 1
+# HELP kdb_tick_rdb_int_partitions Int-partitions in the staging dir today.
+# TYPE kdb_tick_rdb_int_partitions gauge
+kdb_tick_rdb_int_partitions{proc="RDB"} 5
+# HELP kdb_tick_rdb_watermark_seconds Flush watermark as seconds since midnight; null before the first flush.
+# TYPE kdb_tick_rdb_watermark_seconds gauge
+kdb_tick_rdb_watermark_seconds{proc="RDB"} 32557.627645
+# HELP kdb_tick_rdb_tp_connected 1 if TP_H is a live handle.
+# TYPE kdb_tick_rdb_tp_connected gauge
+kdb_tick_rdb_tp_connected{proc="RDB"} 1
+# HELP kdb_tick_rdb_leader 1 if this RDB owns the end-of-day save (MAIN_FLAG).
+# TYPE kdb_tick_rdb_leader gauge
+kdb_tick_rdb_leader{proc="RDB"} 1
+# HELP kdb_tick_rdb_persist_enabled 1 unless launched with -noPersist 1.
+# TYPE kdb_tick_rdb_persist_enabled gauge
+kdb_tick_rdb_persist_enabled{proc="RDB"} 1
+# HELP kdb_tick_rdb_eod_failed 1 if the last end-of-day save failed and that day's rows are still in memory (.rdb.eodFailed).
+# TYPE kdb_tick_rdb_eod_failed gauge
+kdb_tick_rdb_eod_failed{proc="RDB"} 0
+# HELP kdb_tick_rdb_eod_priority End-of-day priority announced to the TP (lower wins); null when this RDB is never elected.
+# TYPE kdb_tick_rdb_eod_priority gauge
+kdb_tick_rdb_eod_priority{proc="RDB"} 0
+# HELP kdb_tick_rdb_replay_ok 1 if the tplog replay of the current TP connection succeeded (readiness announced).
+# TYPE kdb_tick_rdb_replay_ok gauge
+kdb_tick_rdb_replay_ok{proc="RDB"} 1
+# HELP kdb_tick_rdb_eod_held_days Closed days held in memory awaiting the leader's confirmation (.rdb.held).
+# TYPE kdb_tick_rdb_eod_held_days gauge
+kdb_tick_rdb_eod_held_days{proc="RDB"} 0
+# HELP kdb_tick_rdb_eod_unconfirmed 1 if a held day has waited longer than RDB_EOD_ACK_TIMEOUT_MS for the leader's confirmation.
+# TYPE kdb_tick_rdb_eod_unconfirmed gauge
+kdb_tick_rdb_eod_unconfirmed{proc="RDB"} 0
+# HELP kdb_tick_rdb_tp_fast_reconnect 1 while the timer runs at TP_RECONNECT_MS because the TP is unreachable.
+# TYPE kdb_tick_rdb_tp_fast_reconnect gauge
+kdb_tick_rdb_tp_fast_reconnect{proc="RDB"} 0
+# HELP kdb_tick_rdb_rows Row count of each in-memory table.
+# TYPE kdb_tick_rdb_rows gauge
+kdb_tick_rdb_rows{proc="RDB",table="energy"} 88
+kdb_tick_rdb_rows{proc="RDB",table="weather"} 88
+kdb_tick_rdb_rows{proc="RDB",table="weatherHeatIndex"} 88

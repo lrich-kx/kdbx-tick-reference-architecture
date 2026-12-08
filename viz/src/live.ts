@@ -45,7 +45,7 @@ const num = (s: string) => (s === '+Inf' || s === 'Inf' ? Infinity : s === '-Inf
 
 /** Prometheus text exposition -> values. Comment lines, blank lines, samples that do not parse and NaN are
  *  skipped; a trailing timestamp is ignored. */
-export function parseProm(text: string, prefix = 'kdbx_tick_'): Metrics {
+export function parseProm(text: string, prefix = 'kdb_tick_'): Metrics {
   const m: Metrics = new Map();
   for (const raw of text.split('\n')) {
     const line = raw.trim();

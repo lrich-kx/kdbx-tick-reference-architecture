@@ -23,7 +23,7 @@ describe('Prometheus text -> values', () => {
     expect(byLabel(v, 'rdb_rows', 'table').map(([t]) => t).sort()).toEqual(['energy', 'weather', 'weatherHeatIndex']);
     expect(total(v, 'rdb_rows', 'table')).toBe(byLabel(v, 'rdb_rows', 'table').reduce((a, [, n]) => a + n, 0));
     expect([...v.keys()].some(k => k.includes('proc='))).toBe(false);
-    expect([...v.keys()].some(k => k.startsWith('kdbx_tick_'))).toBe(false);
+    expect([...v.keys()].some(k => k.startsWith('kdb_tick_'))).toBe(false);
   });
   it('reads the recorded TP, HDB, GW and IDB bodies', () => {
     const tp = parseProm(body('tp'));
@@ -47,13 +47,13 @@ describe('Prometheus text -> values', () => {
     expect(byLabel(v, 'rows', 'table')).toEqual([['a,b}c', 1], ['q"uo\\te', 2]]);
   });
   it('drops the labels a scrape adds, so a body read through Prometheus has the same keys', () => {
-    const direct = parseProm('kdbx_tick_rdb_rows{proc="RDB",table="trade"} 7\n');
-    const scraped = parseProm('kdbx_tick_rdb_rows{instance="10.0.1.23:5011",job="kubernetes-pods",namespace="tick",pod="rdb-1",proc="RDB",table="trade"} 7\n');
+    const direct = parseProm('kdb_tick_rdb_rows{proc="RDB",table="trade"} 7\n');
+    const scraped = parseProm('kdb_tick_rdb_rows{instance="10.0.1.23:5011",job="kubernetes-pods",namespace="tick",pod="rdb-1",proc="RDB",table="trade"} 7\n');
     expect([...scraped]).toEqual([...direct]);
     expect([...direct]).toEqual([['rdb_rows{table="trade"}', 7]]);
   });
   it('sorts the labels it keeps, and leaves a name without the prefix alone', () => {
-    const v = parseProm('kdbx_tick_x{b="2",a="1"} 1\nother_y 2\n');
+    const v = parseProm('kdb_tick_x{b="2",a="1"} 1\nother_y 2\n');
     expect([...v.keys()]).toEqual(['x{a="1",b="2"}', 'other_y']);
   });
   it('an empty body has no values', () => expect(parseProm('').size).toBe(0));

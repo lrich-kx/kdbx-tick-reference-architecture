@@ -174,7 +174,7 @@ export function startLive(first: LiveInfo, opts: LiveOpts): LiveUi {
   }
 
   async function onSample(msg: Extract<LiveMsg, { type: 'sample' }>) {
-    const prefix = hello?.prefix ?? 'kdbx_tick_';
+    const prefix = hello?.prefix ?? 'kdb_tick_';
     const fresh: LiveEvent[] = [];
     for (const [name, s] of Object.entries(msg.instances)) {
       const sample: Sample = { t: msg.t, state: s.state, detail: s.detail, metrics: s.metrics ? parseProm(s.metrics, prefix) : null };

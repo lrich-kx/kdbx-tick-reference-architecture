@@ -128,19 +128,19 @@ ku:.live.units.kubernetes .t.fx "kubectl-pods.json";
 pr:.live.k8s.prom .t.fx "prometheus-query.json";
 .t.eq["Prometheus: series grouped by their proc label; a series without one is dropped";asc key pr;asc `TP`RDB`HDB_0];
 tp:"\n" vs pr`TP;
-.t.check["Prometheus: each series is an exposition line, name{labels} value";any {(x like "kdbx_tick_tp_msgs_total{*")&(x like "* 1234")&0<count ss[x;"proc=\"TP\""]} each tp];
+.t.check["Prometheus: each series is an exposition line, name{labels} value";any {(x like "kdb_tick_tp_msgs_total{*")&(x like "* 1234")&0<count ss[x;"proc=\"TP\""]} each tp];
 .t.check["Prometheus: the text ends with a newline, as a /metrics body does";"\n"=last pr`TP];
-.t.check["Prometheus: a label value is escaped";any {(x like "kdbx_tick_rdb_rows{*")&(x like "* 60")&0<count ss[x;"table=\"we\\\"ather\""]} each "\n" vs pr`RDB];
+.t.check["Prometheus: a label value is escaped";any {(x like "kdb_tick_rdb_rows{*")&(x like "* 60")&0<count ss[x;"table=\"we\\\"ather\""]} each "\n" vs pr`RDB];
 .t.eq["Prometheus: an error answer -> nothing";count .live.k8s.prom .t.fx "prometheus-error.json";0];
 .t.eq["Prometheus: not JSON -> nothing";count .live.k8s.prom enlist "Error from server (NotFound): services \"prometheus\" not found";0];
-.t.eq["Prometheus: the query asks for every series with the stack's prefix";.live.k8s.query "kdbx_tick_";"%7B__name__%3D~%22kdbx_tick_.%2B%22%7D"];
+.t.eq["Prometheus: the query asks for every series with the stack's prefix";.live.k8s.query "kdb_tick_";"%7B__name__%3D~%22kdb_tick_.%2B%22%7D"];
 
 // ---- messages ----
-h:.j.k .live.msg.hello[`bash;1000;"kdbx_tick_";("TP";"RDB");0b;()];
-.t.eq["hello: runner, interval, prefix, instances";(h`runner;h`intervalMs;h`prefix;h`instances);("bash";1000f;"kdbx_tick_";("TP";"RDB"))];
-sm:.j.k .live.msg.sample[1796288400000;("TP";"RDB");`TP`RDB!((`ready;"");(`dead;"nothing listens on its port"));(enlist `TP)!enlist "kdbx_tick_up{proc=\"TP\"} 1\n"];
+h:.j.k .live.msg.hello[`bash;1000;"kdb_tick_";("TP";"RDB");0b;()];
+.t.eq["hello: runner, interval, prefix, instances";(h`runner;h`intervalMs;h`prefix;h`instances);("bash";1000f;"kdb_tick_";("TP";"RDB"))];
+sm:.j.k .live.msg.sample[1796288400000;("TP";"RDB");`TP`RDB!((`ready;"");(`dead;"nothing listens on its port"));(enlist `TP)!enlist "kdb_tick_up{proc=\"TP\"} 1\n"];
 .t.eq["sample: each instance's state, detail and metrics text";(sm[`instances;`TP]`state;sm[`instances;`TP]`metrics;sm[`instances;`RDB]`state;sm[`instances;`RDB]`metrics);
-  ("ready";"kdbx_tick_up{proc=\"TP\"} 1\n";"dead";"")];
+  ("ready";"kdb_tick_up{proc=\"TP\"} 1\n";"dead";"")];
 
 // ---- names that reach a command line ----
 .t.eq["a name, selector or unit is checked before it is put on a command line";.live.safe each ("kdbx-tick";"kdbx-tick-tp.service";"a;rm -rf /";"$(x)";"");11000b];

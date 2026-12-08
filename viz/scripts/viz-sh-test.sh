@@ -250,7 +250,7 @@ P3=$((PORT+2)); PB=$((PORT+3)); I0=$((PORT+10))
 cat > "$T/stub.q" <<'EOF'
 .z.ph:{[x] p:first "?" vs first x;
   $[p~"health";.h.hn["200 OK";`txt;"ok\n"]; p~"ready";.h.hn["200 OK";`txt;"ready\n"];
-    p~"metrics";.h.hn["200 OK";`txt;"# TYPE kdbx_tick_up gauge\nkdbx_tick_up{proc=\"TP\"} 1\nkdbx_tick_tp_day{proc=\"TP\"} 20790\n"];
+    p~"metrics";.h.hn["200 OK";`txt;"# TYPE kdb_tick_up gauge\nkdb_tick_up{proc=\"TP\"} 1\nkdb_tick_tp_day{proc=\"TP\"} 20790\n"];
     .h.hn["404 Not Found";`txt;"not found\n"]]};
 .z.pp:{[x] -2 "POST"; exit 3};            / the bridge only reads: a POST ends the stand-in, and the test sees it gone
 .z.pg:{[x] -2 "IPC"; exit 3}; .z.ps:{[x] -2 "IPC"; exit 3};
@@ -320,8 +320,8 @@ EOF
   node "$T/ws.mjs" "$PB" 'hello' 3 > "$T/ws.json"
   ok "bridge: a socket that says anything else receives nothing and is closed" $([ "$(j 'd["n"]==0 and d["closed"]')" = True ] && echo 1 || echo 0)
   node "$T/ws.mjs" "$PB" "{\"token\":\"$tok\"}" 5 > "$T/ws.json"
-  ok "bridge: with the token, hello names the runner and the 8 instances" $([ "$(j 'd["hello"]["runner"]=="bash" and len(d["hello"]["instances"])==8 and d["hello"]["tls"]==False and d["hello"]["prefix"]=="kdbx_tick_"')" = True ] && echo 1 || echo 0)
-  ok "bridge: an instance that serves /ready and /metrics is ready, with its exposition" $([ "$(j 'd["states"]["TP"]=="ready" and "kdbx_tick_tp_day" in d["tp"]')" = True ] && echo 1 || echo 0)
+  ok "bridge: with the token, hello names the runner and the 8 instances" $([ "$(j 'd["hello"]["runner"]=="bash" and len(d["hello"]["instances"])==8 and d["hello"]["tls"]==False and d["hello"]["prefix"]=="kdb_tick_"')" = True ] && echo 1 || echo 0)
+  ok "bridge: an instance that serves /ready and /metrics is ready, with its exposition" $([ "$(j 'd["states"]["TP"]=="ready" and "kdb_tick_tp_day" in d["tp"]')" = True ] && echo 1 || echo 0)
   ok "bridge: an instance that answers without /health serves no metrics, and says so" $([ "$(j 'd["states"]["RDB"]=="nometrics" and "METRICS_ENABLED" in d["details"]["RDB"]')" = True ] && echo 1 || echo 0)
   ok "bridge: an instance with no listener is dead" $([ "$(j 'all(d["states"][k]=="dead" for k in ("HDB","GW","FH","IDB","RTE","CHAINED_RDB"))')" = True ] && echo 1 || echo 0)
   ok "bridge: the unit report says no stack is installed (stack.sh summary's own words)" $([ "$(j 'd["units"]["runner"]=="bash" and d["units"]["n"]==0 and "No stack installed" in d["units"]["error"]')" = True ] && echo 1 || echo 0)

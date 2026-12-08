@@ -15,12 +15,15 @@ The design is in [ARCHITECTURE.md](ARCHITECTURE.md); the core's own settings and
 ### Everything
 
 - A licensed KDB-X runtime with `q` on `PATH` and these modules under `$QPATH` (default
-  `~/.kx/mod`): `kx.log`, `kx.printf`, `kx.rest` (install steps in
+  `~/.kx/mod`): `kx.log`, `kx.printf`, `kx.rest`, and `prom` where `METRICS_ENABLED=1` (install steps in
   [core/README.md](core/README.md#prerequisites)). Check once:
 
   ```bash
   q -q <<'EOF'
   .l:use`kx.log; .r:use`kx.rest; .p:use`kx.printf; -1 "modules ok"; exit 0
+  EOF
+  q -q <<'EOF'
+  .m:use`prom; -1 "prom ok"; exit 0
   EOF
   ```
 

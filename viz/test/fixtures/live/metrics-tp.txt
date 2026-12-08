@@ -1,73 +1,73 @@
-# HELP kdbx_tick_up 1 while this process is serving.
-# TYPE kdbx_tick_up gauge
-kdbx_tick_up{proc="TP"} 1
-# HELP kdbx_tick_uptime_seconds Seconds since process start.
-# TYPE kdbx_tick_uptime_seconds gauge
-kdbx_tick_uptime_seconds{proc="TP"} 330
-# HELP kdbx_tick_start_time_seconds Process start time, unix epoch seconds.
-# TYPE kdbx_tick_start_time_seconds gauge
-kdbx_tick_start_time_seconds{proc="TP"} 1796306316
-# HELP kdbx_tick_q_heap_bytes q heap size (.Q.w`heap).
-# TYPE kdbx_tick_q_heap_bytes gauge
-kdbx_tick_q_heap_bytes{proc="TP"} 67108864
-# HELP kdbx_tick_q_used_bytes Bytes q reports as in use (.Q.w`used).
-# TYPE kdbx_tick_q_used_bytes gauge
-kdbx_tick_q_used_bytes{proc="TP"} 794192
-# HELP kdbx_tick_q_peak_bytes Peak heap since start (.Q.w`peak).
-# TYPE kdbx_tick_q_peak_bytes gauge
-kdbx_tick_q_peak_bytes{proc="TP"} 67108864
-# HELP kdbx_tick_q_wmax_bytes Heap limit from -w, 0 if unset (.Q.w`wmax).
-# TYPE kdbx_tick_q_wmax_bytes gauge
-kdbx_tick_q_wmax_bytes{proc="TP"} 0
-# HELP kdbx_tick_q_mmap_bytes Bytes currently memory-mapped (.Q.w`mmap).
-# TYPE kdbx_tick_q_mmap_bytes gauge
-kdbx_tick_q_mmap_bytes{proc="TP"} 0
-# HELP kdbx_tick_q_syms Interned symbol count (.Q.w`syms).
-# TYPE kdbx_tick_q_syms gauge
-kdbx_tick_q_syms{proc="TP"} 1848
-# HELP kdbx_tick_q_syms_bytes Bytes held by the symbol table (.Q.w`symw).
-# TYPE kdbx_tick_q_syms_bytes gauge
-kdbx_tick_q_syms_bytes{proc="TP"} 99972
-# HELP kdbx_tick_q_handles Open IPC/file handles (count .z.W).
-# TYPE kdbx_tick_q_handles gauge
-kdbx_tick_q_handles{proc="TP"} 5
-# HELP kdbx_tick_timer_funcs Functions registered in .timer.funcs.
-# TYPE kdbx_tick_timer_funcs gauge
-kdbx_tick_timer_funcs{proc="TP"} 3
-# HELP kdbx_tick_timer_interval_ms Timer period from \\t, 0 if the timer is off.
-# TYPE kdbx_tick_timer_interval_ms gauge
-kdbx_tick_timer_interval_ms{proc="TP"} 1000
-# HELP kdbx_tick_build_info Always 1; carries version labels.
-# TYPE kdbx_tick_build_info gauge
-kdbx_tick_build_info{proc="TP",qversion="5",qrelease="2026.10.23"} 1
-# HELP kdbx_tick_tp_shed_subscribers Chained RDBs registered for watermark relay.
-# TYPE kdbx_tick_tp_shed_subscribers gauge
-kdbx_tick_tp_shed_subscribers{proc="TP"} 1
-# HELP kdbx_tick_tp_msgs_total Total messages received (.u.j); null in ephemeral -noPersist mode.
-# TYPE kdbx_tick_tp_msgs_total counter
-kdbx_tick_tp_msgs_total{proc="TP"} 0
-# HELP kdbx_tick_tp_msgs_logged_total Messages written to the tplog (.u.i); null in ephemeral -noPersist mode.
-# TYPE kdbx_tick_tp_msgs_logged_total counter
-kdbx_tick_tp_msgs_logged_total{proc="TP"} 1318
-# HELP kdbx_tick_tp_log_bytes Tplog file size in bytes; null when there is no tplog.
-# TYPE kdbx_tick_tp_log_bytes gauge
-kdbx_tick_tp_log_bytes{proc="TP"} 121936
-# HELP kdbx_tick_tp_day The day the TP is on (.u.d), in days since 1970-01-01; it rises by one at each end of day.
-# TYPE kdbx_tick_tp_day gauge
-kdbx_tick_tp_day{proc="TP"} 20790
-# HELP kdbx_tick_tp_subscribers Distinct subscriber handles across all tables (.u.w).
-# TYPE kdbx_tick_tp_subscribers gauge
-kdbx_tick_tp_subscribers{proc="TP"} 3
-# HELP kdbx_tick_tp_rdb_connections RDBs registered (.u.RDB_CONNECTIONS).
-# TYPE kdbx_tick_tp_rdb_connections gauge
-kdbx_tick_tp_rdb_connections{proc="TP"} 2
-# HELP kdbx_tick_tp_hdbs_registered HDBs registered (.u.hdbs), each reloaded after the end-of-day save.
-# TYPE kdbx_tick_tp_hdbs_registered gauge
-kdbx_tick_tp_hdbs_registered{proc="TP"} 1
-# HELP kdbx_tick_tp_persist_enabled 1 unless launched with -noPersist 1.
-# TYPE kdbx_tick_tp_persist_enabled gauge
-kdbx_tick_tp_persist_enabled{proc="TP"} 1
-# HELP kdbx_tick_tp_rdb_connection_alive Per-peer RDB connection alive flag.
-# TYPE kdbx_tick_tp_rdb_connection_alive gauge
-kdbx_tick_tp_rdb_connection_alive{proc="TP",peer="RDB"} 1
-kdbx_tick_tp_rdb_connection_alive{proc="TP",peer="CHAINED_RDB"} 1
+# HELP kdb_tick_up 1 while this process is serving.
+# TYPE kdb_tick_up gauge
+kdb_tick_up{proc="TP"} 1
+# HELP kdb_tick_uptime_seconds Seconds since process start.
+# TYPE kdb_tick_uptime_seconds gauge
+kdb_tick_uptime_seconds{proc="TP"} 330
+# HELP kdb_tick_start_time_seconds Process start time, unix epoch seconds.
+# TYPE kdb_tick_start_time_seconds gauge
+kdb_tick_start_time_seconds{proc="TP"} 1796306316
+# HELP kdb_tick_q_heap_bytes q heap size (.Q.w`heap).
+# TYPE kdb_tick_q_heap_bytes gauge
+kdb_tick_q_heap_bytes{proc="TP"} 67108864
+# HELP kdb_tick_q_used_bytes Bytes q reports as in use (.Q.w`used).
+# TYPE kdb_tick_q_used_bytes gauge
+kdb_tick_q_used_bytes{proc="TP"} 794192
+# HELP kdb_tick_q_peak_bytes Peak heap since start (.Q.w`peak).
+# TYPE kdb_tick_q_peak_bytes gauge
+kdb_tick_q_peak_bytes{proc="TP"} 67108864
+# HELP kdb_tick_q_wmax_bytes Heap limit from -w, 0 if unset (.Q.w`wmax).
+# TYPE kdb_tick_q_wmax_bytes gauge
+kdb_tick_q_wmax_bytes{proc="TP"} 0
+# HELP kdb_tick_q_mmap_bytes Bytes currently memory-mapped (.Q.w`mmap).
+# TYPE kdb_tick_q_mmap_bytes gauge
+kdb_tick_q_mmap_bytes{proc="TP"} 0
+# HELP kdb_tick_q_syms Interned symbol count (.Q.w`syms).
+# TYPE kdb_tick_q_syms gauge
+kdb_tick_q_syms{proc="TP"} 1848
+# HELP kdb_tick_q_syms_bytes Bytes held by the symbol table (.Q.w`symw).
+# TYPE kdb_tick_q_syms_bytes gauge
+kdb_tick_q_syms_bytes{proc="TP"} 99972
+# HELP kdb_tick_q_handles Open IPC/file handles (count .z.W).
+# TYPE kdb_tick_q_handles gauge
+kdb_tick_q_handles{proc="TP"} 5
+# HELP kdb_tick_timer_funcs Functions registered in .timer.funcs.
+# TYPE kdb_tick_timer_funcs gauge
+kdb_tick_timer_funcs{proc="TP"} 3
+# HELP kdb_tick_timer_interval_ms Timer period from \\t, 0 if the timer is off.
+# TYPE kdb_tick_timer_interval_ms gauge
+kdb_tick_timer_interval_ms{proc="TP"} 1000
+# HELP kdb_tick_build_info Always 1; carries version labels.
+# TYPE kdb_tick_build_info gauge
+kdb_tick_build_info{proc="TP",qversion="5",qrelease="2026.10.23"} 1
+# HELP kdb_tick_tp_shed_subscribers Chained RDBs registered for watermark relay.
+# TYPE kdb_tick_tp_shed_subscribers gauge
+kdb_tick_tp_shed_subscribers{proc="TP"} 1
+# HELP kdb_tick_tp_msgs_total Total messages received (.u.j); null in ephemeral -noPersist mode.
+# TYPE kdb_tick_tp_msgs_total counter
+kdb_tick_tp_msgs_total{proc="TP"} 0
+# HELP kdb_tick_tp_msgs_logged_total Messages written to the tplog (.u.i); null in ephemeral -noPersist mode.
+# TYPE kdb_tick_tp_msgs_logged_total counter
+kdb_tick_tp_msgs_logged_total{proc="TP"} 1318
+# HELP kdb_tick_tp_log_bytes Tplog file size in bytes; null when there is no tplog.
+# TYPE kdb_tick_tp_log_bytes gauge
+kdb_tick_tp_log_bytes{proc="TP"} 121936
+# HELP kdb_tick_tp_day The day the TP is on (.u.d), in days since 1970-01-01; it rises by one at each end of day.
+# TYPE kdb_tick_tp_day gauge
+kdb_tick_tp_day{proc="TP"} 20790
+# HELP kdb_tick_tp_subscribers Distinct subscriber handles across all tables (.u.w).
+# TYPE kdb_tick_tp_subscribers gauge
+kdb_tick_tp_subscribers{proc="TP"} 3
+# HELP kdb_tick_tp_rdb_connections RDBs registered (.u.RDB_CONNECTIONS).
+# TYPE kdb_tick_tp_rdb_connections gauge
+kdb_tick_tp_rdb_connections{proc="TP"} 2
+# HELP kdb_tick_tp_hdbs_registered HDBs registered (.u.hdbs), each reloaded after the end-of-day save.
+# TYPE kdb_tick_tp_hdbs_registered gauge
+kdb_tick_tp_hdbs_registered{proc="TP"} 1
+# HELP kdb_tick_tp_persist_enabled 1 unless launched with -noPersist 1.
+# TYPE kdb_tick_tp_persist_enabled gauge
+kdb_tick_tp_persist_enabled{proc="TP"} 1
+# HELP kdb_tick_tp_rdb_connection_alive Per-peer RDB connection alive flag.
+# TYPE kdb_tick_tp_rdb_connection_alive gauge
+kdb_tick_tp_rdb_connection_alive{proc="TP",peer="RDB"} 1
+kdb_tick_tp_rdb_connection_alive{proc="TP",peer="CHAINED_RDB"} 1

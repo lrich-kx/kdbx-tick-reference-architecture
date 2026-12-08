@@ -34,6 +34,9 @@ A licensed KDB-X runtime with `q` on `PATH` and these modules in `$QPATH` (defau
 - [logging](https://github.com/KxSystems/logging) (`kx.log`) — loaded by every process
 - [printf](https://github.com/KxSystems/printf) (`kx.printf`)
 - [kx.rest](https://code.kx.com/kdb-x/modules/rest-server/overview.html) — the GW's REST listener
+- [prom](https://github.com/KxSystems/prometheus-kdb-exporter) 2.x (`prom`) — only with `METRICS_ENABLED=1`,
+  for `/metrics`. 2.0.0 is not yet released: until it is, take the `prom/` directory of the commit the
+  Docker image pins (`PROM_REPO`, `PROM_REF` in [render/docker/Dockerfile](scripts/render/docker/Dockerfile))
 
 ```bash
 git clone https://github.com/KxSystems/logging.git /tmp/logging
@@ -41,6 +44,10 @@ git clone https://github.com/KxSystems/printf.git  /tmp/printf
 mkdir -p ~/.kx/mod/kx
 cp /tmp/logging/log.q    ~/.kx/mod/kx/log.q
 cp /tmp/printf/printf.q  ~/.kx/mod/kx/printf.q
+# metrics only: the prom module, as its own directory
+git clone https://github.com/lrich-kx/prometheus-kdb-exporter.git /tmp/prom
+git -C /tmp/prom checkout c06ee659792234778f81456c23d5b7df7747be86
+cp -R /tmp/prom/prom ~/.kx/mod/prom
 export QPATH="$QPATH:$HOME/.kx/mod"     # add to .bashrc / .zshrc
 ```
 
@@ -357,10 +364,26 @@ line overrides it for that process.
 ## Metrics
 
 With `METRICS_ENABLED=1` every process serves Prometheus text at `/metrics`, liveness at
-`/health` and readiness at `/ready` on its existing port (no sidecar). Names carry the prefix
-`kdbx_tick_` and a `proc` label; each process adds its own collectors (TP message counts,
-subscribers and current date `tp_day`, RDB row counts and leader flag, HDB partitions and capabilities, GW tiers, live
-connections and client queries `gw_queries_total`, FH and RTE connectivity).
+`/health` and readiness at `/ready` on its existing port (no sidecar). The exposition is the
+[`prom`](https://github.com/KxSystems/prometheus-kdb-exporter) module's; `core/utils/metrics.q` keeps the
+routes and the collector registry (`.metrics.collectors`) and hands prom every sample at scrape time.
+
+- **Role metrics** carry the prefix `kdb_tick_` (`METRICS_PREFIX`) and a `proc` label; each process adds
+  its own collectors (TP message counts, subscribers and current date `tp_day`, RDB row counts and leader
+  flag, HDB partitions and capabilities, GW tiers, live connections and client queries `gw_queries_total`,
+  FH and RTE connectivity). A gauge series a collector stops reporting is gone from the next scrape. A
+  counter (`.metrics.c`, `.cl`) reports the running total the process keeps; each scrape adds the change,
+  and a total that falls (the TP's counts at end of day) adds the new total, so the counter never goes down.
+- **Process metrics** are prom's, without the prefix: `memory_*`, `kdb_syms_*`, `kdb_handles_total`,
+  `process_start_time_seconds`, `kdb_info`. `up`, `uptime_seconds`, `start_time_seconds`, `build_info` and
+  the timer gauges stay under the prefix.
+- **Request metrics** come from prom's wrappers on `.z.po`, `.z.pc`, `.z.pg` and `.z.ts`
+  (`kdb_sync_total`, `kdb_sync_histogram_seconds`, …), with buckets from 100 µs to 5 s
+  (`PROM_REQUEST_BUCKETS`) and the request summaries off (`PROM_REQUEST_SUMMARIES=1` turns them on).
+  `.z.ps` is never wrapped: it is the TP's and the RDB's ingest path.
+
+Without prom on the module path a process still starts and serves `/health` and `/ready`; `/metrics`
+answers 503 and the log says why.
 
 ## Testing
 
