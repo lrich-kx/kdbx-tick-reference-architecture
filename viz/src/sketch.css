@@ -59,9 +59,13 @@
 .sketched .link.flow-register .link-line { stroke-width: 1.2; }
 
 /* selection, focus, refusal and live state on the sketched strokes */
+/* selected: the shape keeps its own colour, a little heavier, with a soft blue glow */
 .sketched .card.selected .sk-of-card-body .sk-line, .sketched .card:focus .sk-of-card-body .sk-line,
-.sketched .card-dir.selected .sk-of-dir-body .sk-line { stroke: #1a1a1a; stroke-width: 3; }
-.sketched .link.selected .sk-line { stroke-width: 4; }
+.sketched .card-dir.selected .sk-of-dir-body .sk-line, .sketched .card-dir.selected .sk-of-dir-top .sk-line { stroke-width: 2.2; }
+.sketched .card.selected .sk-of-card-body, .sketched .card:focus .sk-of-card-body,
+.sketched .card-dir.selected .sk-of-dir-body, .sketched .card-dir.selected .sk-of-dir-top,
+.sketched .link.selected .sk { filter: drop-shadow(0 0 3px rgba(91, 155, 213, .75)) drop-shadow(0 0 7px rgba(91, 155, 213, .35)); }
+.sketched .link.selected .sk-line { stroke-width: 2.8; }
 .sketched .card.refused .sk-of-card-body .sk-line, .sketched .card.refused .sk-of-dir-body .sk-line,
 .sketched .link.refused .sk-line { stroke: var(--refused); stroke-width: 3; }
 .sketched .card[data-live="dead"] .sk-of-card-body .sk-line { stroke: var(--refused); stroke-dasharray: 5 3; }
