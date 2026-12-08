@@ -1,4 +1,6 @@
 import './style.css';
+import './sketch.css';
+import { sketch } from './sketch';
 import { buildGraph, type Graph } from './model';
 import { layout } from './layout';
 import { CARD_W, buildView, cardHeight, touchedBy, type View } from './view';
@@ -127,6 +129,7 @@ async function draw() {
     onLink: l => { select(svg, l.id); setPanel(linkPanel(l, ctx())); },
     onBackground: () => { select(svg, null); setPanel(emptyPanel()); },
   }, extras);
+  sketch(svg);
   highlight(svg, s.focus ? touchedBy(s.view, s.focus) : null);
   sim.drawn(s.graph, s.view, placed, { name: s.name, off: !!(s.deploy || s.refusal || live) });
   live?.attach(svg, s.view);

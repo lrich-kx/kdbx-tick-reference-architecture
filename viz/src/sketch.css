@@ -1,0 +1,163 @@
+/* Spike: the draw.io sketch house style (arch/STYLE.md) — Verdana, the semantic pastel palette, hachure fills.
+   sketch.ts reads the computed fill and stroke of each original shape, so the palette is set here on those shapes. */
+:root[data-style="sketch"] {
+  --font: Verdana, Geneva, sans-serif;
+  --pull: #5B9BD5;       /* control-plane blue, the house edge colour */
+  --push: #9673a6;       /* temporal / state purple */
+  --both: #70AD47;       /* data-plane green */
+  --register: #9e9e9e;
+  --mixed: #6c8ebf;
+  --write: #D6B656;      /* external / sample yellow, for the shared directories' edges */
+  --refused: #B85450;
+  --replace: #9673a6;
+}
+
+/* the originals stay for hit-testing and the live layer, unpainted */
+.sketched .sk-src { fill-opacity: 0 !important; stroke-opacity: 0 !important; }
+.sketched .sk-base { fill: #ffffff; stroke: none; }
+.sketched .row-box { fill: none; stroke: none; }
+
+/* q processes: data plane */
+.sketched .card-body { fill: #E2EFDA; stroke: #70AD47; stroke-width: 1.5; }
+.sketched .card-shadow { fill: none; stroke: #70AD47; stroke-width: 1.2; }
+.sketched .card-title { fill: #1a1a1a; font: 700 13px var(--font); letter-spacing: 0; }
+.sketched .card-subtitle { fill: #555; opacity: 1; font: 9px var(--font); letter-spacing: .02em; }
+.sketched .row-label { fill: #666; font: 8px var(--font); letter-spacing: .03em; }
+.sketched .row-value { fill: #1a1a1a; font: 10px var(--font); }
+.sketched .badge-expose { fill: #FFF2CC; stroke: #D6B656; stroke-width: 1; }
+.sketched .badge-expose-text { fill: #1a1a1a; font: 700 7.5px var(--font); }
+
+/* shared directories: neutral drums, as in the diagrams */
+.sketched .dir-body, .sketched .dir-top { fill: #F5F5F5; stroke: #9e9e9e; stroke-width: 1.5; }
+.sketched .dir-title { fill: #1a1a1a; font: 700 12px var(--font); letter-spacing: 0; }
+.sketched .dir-subtitle { fill: #555; font: 9px var(--font); }
+
+/* provenance badges */
+.sketched .prov rect { fill: #FFF2CC; stroke: #D6B656; stroke-width: 1; }
+.sketched .prov text { fill: #1a1a1a; font: 700 8px var(--font); }
+.sketched .prov-replaced rect { fill: #e1d5e7; stroke: #9673a6; }
+.sketched .prov-extended rect { fill: none; stroke: #666; }
+.sketched .prov-addon rect { fill: #dae8fc; stroke: #6c8ebf; }
+.sketched .prov-addon.prov-extended rect { fill: none; stroke: #6c8ebf; stroke-dasharray: 3 2; }
+.sketched .prov-replaced text, .sketched .prov-addon text, .sketched .prov-addon.prov-replaced text { fill: #1a1a1a; }
+
+/* refusals */
+.sketched .refused-body { fill: #F8CECC; stroke: #B85450; stroke-width: 2; }
+.sketched .refused-title { fill: #B85450; font: 700 13px var(--font); }
+.sketched .refused-subtitle { fill: #B85450; font: 700 8.5px var(--font); }
+.sketched .refused-line { fill: #1a1a1a; font: 10px var(--font); }
+.sketched .missing-body { fill: none; stroke: #B85450; stroke-width: 1.5; stroke-dasharray: 6 4; }
+.sketched .missing-title { fill: #B85450; font: 700 12px var(--font); }
+.sketched .copy-fix rect { fill: #F5F5F5; stroke: #666; stroke-width: 1; }
+.sketched .copy-fix text { fill: #1a1a1a; font: 700 8px var(--font); }
+.sketched .frame rect { stroke: #9e9e9e; stroke-width: 1.2; stroke-dasharray: 8 5; }
+.sketched .frame text { font: 700 11px var(--font); }
+
+/* edges: the house width, the arrowheads as draw.io's block */
+.sketched .link-line { stroke-width: 2; }
+.sketched .link.flow-both .link-line { stroke-width: 2.5; }
+.sketched .link.flow-register .link-line { stroke-width: 1.2; }
+
+/* selection, focus, refusal and live state on the sketched strokes */
+.sketched .card.selected .sk-of-card-body .sk-line, .sketched .card:focus .sk-of-card-body .sk-line,
+.sketched .card-dir.selected .sk-of-dir-body .sk-line { stroke: #1a1a1a; stroke-width: 3; }
+.sketched .link.selected .sk-line { stroke-width: 4; }
+.sketched .card.refused .sk-of-card-body .sk-line, .sketched .card.refused .sk-of-dir-body .sk-line,
+.sketched .link.refused .sk-line { stroke: var(--refused); stroke-width: 3; }
+.sketched .card[data-live="dead"] .sk-of-card-body .sk-line { stroke: var(--refused); stroke-dasharray: 5 3; }
+.sketched .link.live-broken .sk-line { stroke: var(--refused); stroke-dasharray: 6 4; }
+
+/* the legend's and panels' provenance chips, in the same palette */
+:root[data-style="sketch"] .chip-added { background: #FFF2CC; border-color: #D6B656; color: #1a1a1a; }
+:root[data-style="sketch"] .chip-replaced { background: #e1d5e7; border-color: #9673a6; color: #1a1a1a; }
+:root[data-style="sketch"] .chip-extended { border-color: #666; }
+:root[data-style="sketch"] .chip-addon { background: #dae8fc; border-color: #6c8ebf; color: #1a1a1a; }
+
+/* ---- the page around the diagram: header, buttons, tabs, panels ----
+   Hand-drawn edges are uneven border radii; hachure is a repeating gradient at rough.js's -41°, 4px apart.
+   Controls are control-plane blue, the brand external yellow, stack cards data-plane green. */
+:root[data-style="sketch"] {
+  --sk-wobble: 255px 12px 225px 12px / 12px 225px 12px 255px;
+  --sk-wobble-box: 14px 6px 12px 5px / 5px 12px 6px 14px;
+  --sk-ink: #1a1a1a;
+  --sk-edge: #555;
+  --sk-hatch-blue: repeating-linear-gradient(-41deg, #c6dcf1 0 .6px, transparent .6px 4px), #fff;
+  --sk-hatch-yellow: repeating-linear-gradient(-41deg, #efdf9f 0 .6px, transparent .6px 4px), #fff;
+  --sk-hatch-green: repeating-linear-gradient(-41deg, #d3e7c8 0 .6px, transparent .6px 4px), #fff;
+  --sk-hatch-red: repeating-linear-gradient(-41deg, #f2c3c1 0 .6px, transparent .6px 4px), #fff;
+  --yellow-dark: #D6B656;
+  --yellow-tint: #FFF2CC;
+  --line: #d0d0d0;
+  --row: #f7f7f7;
+}
+:root[data-style="sketch"] header { border-bottom: 0; background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 6' preserveAspectRatio='none'%3E%3Cpath d='M0,3 C150,1 260,5 420,3 S760,1 1000,4' fill='none' stroke='%239e9e9e' stroke-width='1.5'/%3E%3C/svg%3E") bottom / 100% 6px no-repeat; }
+:root[data-style="sketch"] .brand { background: var(--sk-hatch-yellow); color: var(--sk-ink); border: 1.5px solid #D6B656; border-radius: var(--sk-wobble); letter-spacing: .04em; padding: 6px 12px; }
+
+/* the title's underline: a stroke drawn by hand */
+:root[data-style="sketch"] .title h1, :root[data-style="sketch"] .compose-title { border-bottom: 0; padding-bottom: 6px; text-transform: none; font-weight: 700; background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M2,5 C40,2 90,7 140,4 S190,3 198,5' fill='none' stroke='%23D6B656' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M6,6 C60,4 120,6 194,4' fill='none' stroke='%23D6B656' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") bottom / 100% 8px no-repeat; }
+:root[data-style="sketch"] .title h1 { font-size: 26px; }
+
+/* buttons, links that act, selects and inputs */
+:root[data-style="sketch"] button.action, :root[data-style="sketch"] a.action, :root[data-style="sketch"] .tools select,
+:root[data-style="sketch"] .compose-row select, :root[data-style="sketch"] .compose-row input, :root[data-style="sketch"] .register input,
+:root[data-style="sketch"] .save input, :root[data-style="sketch"] .save select {
+  border: 1.5px solid var(--sk-edge); border-radius: var(--sk-wobble); background: #fff; color: var(--sk-ink); font-weight: 400; padding: 5px 12px;
+}
+:root[data-style="sketch"] button.action:hover, :root[data-style="sketch"] a.action:hover { background: var(--sk-hatch-blue); border-color: #5B9BD5; }
+:root[data-style="sketch"] .action.primary { background: var(--sk-hatch-blue); color: var(--sk-ink); border-color: #5B9BD5; font-weight: 700; }
+:root[data-style="sketch"] .tools select:focus, :root[data-style="sketch"] button.action:focus-visible { outline: 2px dashed #5B9BD5; outline-offset: 2px; }
+
+/* segmented groups: the views, the nav, the tabs, the speeds */
+:root[data-style="sketch"] .view-switch, :root[data-style="sketch"] .nav, :root[data-style="sketch"] .tabs {
+  border: 1.5px solid var(--sk-edge); border-radius: var(--sk-wobble); overflow: hidden; background: #fff;
+}
+:root[data-style="sketch"] .view-switch button, :root[data-style="sketch"] .nav a, :root[data-style="sketch"] .tabs button {
+  background: transparent; color: var(--sk-ink); border-right: 1px dashed #9e9e9e; font-weight: 400; letter-spacing: .03em;
+}
+:root[data-style="sketch"] .view-switch button:last-child, :root[data-style="sketch"] .nav a:last-child, :root[data-style="sketch"] .tabs button:last-child { border-right: 0; }
+:root[data-style="sketch"] .view-switch button.active, :root[data-style="sketch"] .tabs button.active,
+:root[data-style="sketch"] .nav a:hover, :root[data-style="sketch"] .nav a:focus,
+:root[data-style="sketch"] .view-switch button:hover:not(.active) { background: var(--sk-hatch-blue); color: var(--sk-ink); }
+:root[data-style="sketch"] .view-switch button.active, :root[data-style="sketch"] .tabs button.active { font-weight: 700; box-shadow: inset 0 -2px 0 #5B9BD5; }
+
+/* the simulation's bar */
+:root[data-style="sketch"] .sim-controls { border: 1.5px solid var(--sk-edge); border-radius: var(--sk-wobble-box); padding: 5px 10px; }
+:root[data-style="sketch"] .sim-tag, :root[data-style="sketch"] .chip-today { background: var(--sk-hatch-yellow); color: var(--sk-ink); border: 1px solid #D6B656; border-radius: var(--sk-wobble); }
+:root[data-style="sketch"] .sim-controls button.active { background: var(--sk-hatch-blue); color: var(--sk-ink); border-color: #5B9BD5; font-weight: 700; }
+:root[data-style="sketch"] .sim-speeds { gap: 4px; }
+:root[data-style="sketch"] .sim-speeds button, :root[data-style="sketch"] .sim-speeds button:first-child { border-left-width: 1.5px; }
+:root[data-style="sketch"] .sim-block { border: 1.5px solid #9e9e9e; border-left: 1.5px solid #D6B656; border-radius: var(--sk-wobble-box); }
+
+/* boxes: the canvas, the panels, the code, the live log */
+:root[data-style="sketch"] .canvas, :root[data-style="sketch"] .panel, :root[data-style="sketch"] .code, :root[data-style="sketch"] .live {
+  border: 1.5px solid #9e9e9e; border-radius: var(--sk-wobble-box);
+}
+:root[data-style="sketch"] .panel h2 { font-weight: 700; }
+:root[data-style="sketch"] .panel pre.cmd, :root[data-style="sketch"] .command code { border: 1px dashed #bdbdbd; border-radius: 6px 3px 5px 3px; }
+:root[data-style="sketch"] .need { border-radius: 0 8px 4px 0; }
+:root[data-style="sketch"] .flow-chip { border-radius: var(--sk-wobble); color: var(--sk-ink); font-weight: 700; }
+:root[data-style="sketch"] .flow-chip.flow-pull { background: #DAEAF7; box-shadow: inset 0 0 0 1px #5B9BD5; }
+:root[data-style="sketch"] .flow-chip.flow-push { background: #e1d5e7; box-shadow: inset 0 0 0 1px #9673a6; }
+:root[data-style="sketch"] .flow-chip.flow-both { background: #E2EFDA; box-shadow: inset 0 0 0 1px #70AD47; }
+:root[data-style="sketch"] .flow-chip.flow-register { background: #F5F5F5; box-shadow: inset 0 0 0 1px #9e9e9e; }
+:root[data-style="sketch"] .live-status { background: var(--sk-hatch-blue); color: var(--sk-ink); border-bottom: 1.5px solid #5B9BD5; }
+:root[data-style="sketch"] .live-status.live-off { background: var(--sk-hatch-red); color: var(--sk-ink); border-bottom-color: #B85450; }
+:root[data-style="sketch"] .refusal-box { border-left: 0; border: 1.5px solid #B85450; background: #fdf1f0; border-radius: var(--sk-wobble-box); }
+:root[data-style="sketch"] .loading-bar { border-radius: 3px; }
+:root[data-style="sketch"] .loading-bar::after { background: #5B9BD5; }
+:root[data-style="sketch"] .chip { border-radius: var(--sk-wobble); }
+
+/* the start page: each stack a green sketched box */
+:root[data-style="sketch"] .stack-card { background: var(--sk-hatch-green); border: 1.5px solid #70AD47; border-radius: var(--sk-wobble-box); }
+:root[data-style="sketch"] .stack-card.is-refused { background: var(--sk-hatch-red); border-color: #B85450; }
+:root[data-style="sketch"] .stack-card.is-base { outline: 2px dashed #D6B656; outline-offset: 3px; }
+:root[data-style="sketch"] .stack-card h3 { text-transform: none; font-weight: 700; }
+:root[data-style="sketch"] .start h2 { letter-spacing: .04em; }
+:root[data-style="sketch"] .chip-ok { background: #E2EFDA; border-color: #70AD47; color: var(--sk-ink); }
+:root[data-style="sketch"] .chip-refused { background: #F8CECC; border-color: #B85450; color: var(--sk-ink); }
+:root[data-style="sketch"] .fact.is-on { background: var(--sk-hatch-yellow); }
+:root[data-style="sketch"] .repo { border-left: 2px dashed var(--sk-edge); }
+:root[data-style="sketch"] .repo.is-missing { border-left-color: #B85450; }
+:root[data-style="sketch"] .composer { border: 1.5px solid #9e9e9e; border-radius: var(--sk-wobble-box); }

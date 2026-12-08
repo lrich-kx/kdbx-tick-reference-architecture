@@ -16,6 +16,7 @@
     "vitest": "^2.1.8"
   },
   "dependencies": {
-    "elkjs": "^0.9.3"
+    "elkjs": "^0.9.3",
+    "roughjs": "^4.6.6"
   }
 }
