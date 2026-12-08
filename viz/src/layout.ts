@@ -1,11 +1,13 @@
 // The graph -> positions, with ELK's layered algorithm. Edges are given to ELK in the direction data moves, so
 // the layers run down the data path: feeds, tickerplant, real-time, history, query. An edge with no data
-// (register) or data both ways is laid out from provider to needer.
+// (register) or data both ways is laid out from provider to needer. An edge from an exposed instance (a gateway:
+// what clients reach) to an internal one is laid out the other way and its route turned back, so the way in sits at
+// the bottom even when the query path runs on from it (GW -> QR -> QP in query-scaling).
 
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 
-export interface LNode { id: string; width: number; height: number; }
+export interface LNode { id: string; width: number; height: number; exposed?: boolean; }
 export interface LEdge { id: string; source: string; target: string; }
 export interface Point { x: number; y: number; }
 export interface Placed {
@@ -18,6 +20,8 @@ export interface Placed {
 const elk = new ELK();
 
 export async function layout(nodes: LNode[], edges: LEdge[], opts: { top?: number } = {}): Promise<Placed> {
+  const exposed = new Set(nodes.filter(n => n.exposed).map(n => n.id));
+  const flipped = new Set(edges.filter(e => exposed.has(e.source) && !exposed.has(e.target)).map(e => e.id));
   const graph: ElkNode = {
     id: 'root',
     layoutOptions: {
@@ -33,7 +37,7 @@ export async function layout(nodes: LNode[], edges: LEdge[], opts: { top?: numbe
       'elk.padding': `[top=${opts.top ?? 24},left=24,bottom=24,right=24]`,
     },
     children: nodes.map(n => ({ id: n.id, width: n.width, height: n.height })),
-    edges: edges.map(e => ({ id: e.id, sources: [e.source], targets: [e.target] }) as ElkExtendedEdge),
+    edges: edges.map(e => (flipped.has(e.id) ? { id: e.id, sources: [e.target], targets: [e.source] } : { id: e.id, sources: [e.source], targets: [e.target] }) as ElkExtendedEdge),
   };
   const out = await elk.layout(graph);
   const placed: Placed = { nodes: new Map(), edges: new Map(), width: out.width ?? 0, height: out.height ?? 0 };
@@ -41,7 +45,8 @@ export async function layout(nodes: LNode[], edges: LEdge[], opts: { top?: numbe
   for (const e of (out.edges ?? []) as ElkExtendedEdge[]) {
     const s = e.sections?.[0];
     if (!s) continue;
-    placed.edges.set(e.id, [s.startPoint, ...(s.bendPoints ?? []), s.endPoint]);
+    const pts = [s.startPoint, ...(s.bendPoints ?? []), s.endPoint];
+    placed.edges.set(e.id, flipped.has(e.id) ? pts.reverse() : pts);
   }
   return placed;
 }

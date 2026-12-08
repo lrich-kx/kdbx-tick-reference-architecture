@@ -122,7 +122,7 @@ async function draw() {
   }
   if (live) s.view = live.decorate(s.view, s.mode);     // live rows, so the layout leaves room for them
   const placed = await layout(
-    s.view.cards.map(c => ({ id: c.id, width: CARD_W, height: cardHeight(c) })),
+    s.view.cards.map(c => ({ id: c.id, width: CARD_W, height: cardHeight(c), exposed: 'expose' in c && !!c.expose && c.expose !== 'internal' })),
     s.view.links.map(l => ({ id: l.id, source: l.source, target: l.target })),
     { top: extras.frame ? 48 : 24 });
   render(svg, s.view, placed, {
