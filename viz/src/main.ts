@@ -13,8 +13,9 @@ import type { Instance, Refusal, StackJson, Units } from './types';
 import { filesOf } from './panel';
 import { simulation } from './simui';
 import { startLive, type LiveUi } from './liveui';
-import { compositionTitle, decodeComposition, editUrl, sharedNames, type Composition, type StartModel } from './start';
+import { compositionTitle, decodeComposition, fallbackModel, sharedNames, type Composition, type StartModel } from './start';
 import { startPage } from './startui';
+import { crumbs } from './crumbs';
 import { stackBar, type Commands } from './stackbar';
 
 // One page, two faces: with no stack named in the URL (or with edit=1) it is the start page (startui.ts); with
@@ -22,7 +23,7 @@ import { stackBar, type Commands } from './stackbar';
 const source = pickSource();
 
 const app = document.getElementById('app')!;
-const nav = h('nav', { class: 'nav' });
+const nav = h('div', { class: 'crumbs-slot' });           // the breadcrumb (crumbs.ts), once the composition is known
 const bar = h('div', { class: 'stackbar-slot' });
 const title = h('div', { class: 'title' });
 const tools = h('div', { class: 'tools' });
@@ -40,7 +41,7 @@ const legend = h('div', { class: 'legend' },
   h('span', { class: 'legend-item' }, h('b', { class: 'chip chip-addon' }, 'auth'), 'add-on'));
 const code = h('section', { class: 'code', hidden: '' });
 const sim = simulation({ tools, svg, canvas });
-const mountStackPage = () => app.replaceChildren(h('header', {}, h('div', { class: 'brand' }, 'KDB-X STACKS · STACK VISUALIZER'), nav), title, bar, tools,
+const mountStackPage = () => app.replaceChildren(h('header', {}, nav), title, bar, tools,
   h('main', {}, h('div', { class: 'stage' }, canvas, legend), panel), code);
 
 interface State {
@@ -250,11 +251,12 @@ async function awaitTargets(s: State) {
 async function stackPage(comp: Composition) {
   mountStackPage();
   const home = location.pathname;
-  nav.replaceChildren(h('a', { href: home }, 'Start page'),
-    ...(info && !info.live ? [h('a', { href: editUrl(comp) }, 'Edit composition')] : []));
+  nav.replaceChildren(h('span', { class: 'brand' }, 'KDB-X Stacks'));   // until the menu's stacks are read
   let model: StartModel | null = null;
   try { model = await source.start(); } catch { model = null; }
+  const menuModel = model ?? fallbackModel(await source.list().catch(() => []));   // no start.json: the menu still lists the stacks
   const heading = compositionTitle(comp, model ? sharedNames(model) : undefined);
+  nav.replaceChildren(crumbs({ comp, heading, model: menuModel, hasLocal: !!info?.local, live: !!info?.live, editable: !!info && !info.live }));
   document.title = `${heading} · Stack Visualizer`;
   if (info?.live) {
     live = startLive(info.live, { redraw: () => (st ? draw() : Promise.resolve()), selectCard: id => { if (st) ctx().selectCard(id); },

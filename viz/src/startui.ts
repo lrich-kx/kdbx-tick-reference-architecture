@@ -21,7 +21,7 @@ export async function startPage(app: HTMLElement, source: Source, info: Info | n
   let comp: Composition = normalize(model, initial ?? { base: model.roots.some(r => r.name === 'core') ? 'core' : model.roots[0]?.name ?? '', file: '', components: [], addons: [], scale: null }, local);
   let notice = '';                                                      // what the last register or remove said
   const page = h('div', { class: 'start' });
-  app.replaceChildren(h('header', {}, h('div', { class: 'brand' }, 'KDB-X STACKS · STACK VISUALIZER')), page);
+  app.replaceChildren(h('header', {}, h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, h('span', { class: 'brand' }, 'KDB-X Stacks'), h('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '›'), h('span', { class: 'crumb-here' }, 'Start'))), page);
 
   const reload = async (refresh = false) => {
     if (info) Object.assign(info, (await source.info()) ?? info);

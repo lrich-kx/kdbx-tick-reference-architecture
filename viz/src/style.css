@@ -295,3 +295,27 @@ body.opening main, body.opening .tools, body.opening .stackbar-slot { display: n
 .view-pending { align-self: center; padding: 0 12px; font-size: 12px; color: var(--muted); }
 @keyframes loading-slide { to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .loading-bar::after { animation: none; left: 0; } }
+
+/* the stack page's breadcrumb (crumbs.ts): KDB-X Stacks › <composition> ▾ */
+.crumbs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+a.brand { text-decoration: none; }
+a.brand:hover, a.brand:focus-visible { text-decoration: underline; }
+.crumb-sep { color: var(--muted); font-size: 18px; line-height: 1; }
+.crumb-menu { position: relative; }
+.crumb-menu summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font: 700 14px var(--font); padding: 5px 10px; border: 1px solid transparent; }
+.crumb-menu summary::-webkit-details-marker { display: none; }
+.crumb-menu summary:hover, .crumb-menu[open] summary, .crumb-menu summary:focus-visible { border-color: var(--ink); }
+.crumb-caret { font-size: 11px; color: var(--muted); }
+.crumb-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; min-width: 280px; max-height: 70vh; overflow: auto; background: var(--paper); border: 1px solid var(--ink); padding: 8px 12px 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); }
+.crumb-group h4 { margin: 8px 0 4px; font: 700 10px var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.crumb-group ul { list-style: none; margin: 0; padding: 0; }
+.crumb-group a { display: block; padding: 4px 8px; color: var(--ink); text-decoration: none; font-size: 13px; }
+.crumb-group a:hover, .crumb-group a:focus-visible { background: var(--yellow-tint); }
+.crumb-group a.is-current { font-weight: 700; }
+.crumb-group a.is-current::after { content: " ✓"; color: var(--muted); }
+.crumb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.crumb-here { font-weight: 700; }
+.crumb-tag { font: 700 10px var(--font); letter-spacing: .06em; text-transform: uppercase; padding: 2px 6px; background: var(--both); color: #101820; }
+/* in the breadcrumb the brand is the first crumb, not a box */
+.crumbs .brand { background: none; color: var(--ink); padding: 5px 0; font: 800 14px var(--font); letter-spacing: .02em; }
+.crumbs a.brand:hover, .crumbs a.brand:focus-visible { color: var(--pull); }
